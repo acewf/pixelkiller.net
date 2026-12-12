@@ -1,12 +1,8 @@
 "use client";
 
 import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
-import type { ThemeDefinition } from "@/theme/themes";
 import type { SceneRenderer } from "@/webgl/core/types";
-import { heroRenderers } from "@/webgl/renderers";
-import { mountScene, type SceneController } from "./mountScene";
-
-const selectHeroRenderer = (theme: ThemeDefinition) => heroRenderers[theme.renderer];
+import type { SceneController } from "./mountScene";
 
 /** Client coordinates to canvas NDC (y up), or null before layout. */
 function toCanvasNdc(canvas: HTMLCanvasElement, clientX: number, clientY: number): [number, number] | null {
@@ -38,61 +34,84 @@ export function HeroScene({ labelledBy, children }: { labelledBy: string; childr
       return;
     }
 
-    const headline = section.querySelector<HTMLElement>("[data-hero-safe]");
-    let live: SceneRenderer | null = null;
-    let phase = -1;
+    const start = (
+      mountScene: typeof import("./mountScene").mountScene,
+      select: Parameters<typeof import("./mountScene").mountScene>[1],
+      section: HTMLElement,
+      canvas: HTMLCanvasElement,
+    ) => {
+      const headline = section.querySelector<HTMLElement>("[data-hero-safe]");
+      let live: SceneRenderer | null = null;
+      let phase = -1;
 
-    // Keep the particles quiet behind the headline.
-    const updateSafeZone = () => {
-      if (!live?.setSafeZone || !headline) return;
-      const c = canvas.getBoundingClientRect();
-      const h = headline.getBoundingClientRect();
-      if (!c.width || !c.height) return;
-      live.setSafeZone({
-        x0: ((h.left - c.left) / c.width) * 2 - 1,
-        x1: ((h.right - c.left) / c.width) * 2 - 1,
-        y0: 1 - ((h.bottom - c.top) / c.height) * 2,
-        y1: 1 - ((h.top - c.top) / c.height) * 2,
+      // Keep the particles quiet behind the headline.
+      const updateSafeZone = () => {
+        if (!live?.setSafeZone || !headline) return;
+        const c = canvas.getBoundingClientRect();
+        const h = headline.getBoundingClientRect();
+        if (!c.width || !c.height) return;
+        live.setSafeZone({
+          x0: ((h.left - c.left) / c.width) * 2 - 1,
+          x1: ((h.right - c.left) / c.width) * 2 - 1,
+          y0: 1 - ((h.bottom - c.top) / c.height) * 2,
+          y1: 1 - ((h.top - c.top) / c.height) * 2,
+        });
+      };
+
+      // Scrolling past the hero disperses the field; a resting pointer moves with the page.
+      const updateScroll = () => {
+        const r = section.getBoundingClientRect();
+        live?.setScroll?.(r.height > 0 ? Math.min(1, Math.max(0, -r.top / r.height)) : 0);
+        const pointer = pointerRef.current;
+        const ndc = pointer && toCanvasNdc(canvas, pointer.x, pointer.y);
+        if (ndc) live?.setPointer?.(ndc[0], ndc[1], true);
+      };
+
+      const controller = mountScene(canvas, select, {
+        onPhase: (state) => {
+          if (state.phase !== phase) {
+            phase = state.phase;
+            section.dataset.phase = String(state.phase);
+          }
+          section.style.setProperty("--pk-phase-progress", state.progress.toFixed(4));
+        },
+        onStatus: (status, renderer) => {
+          live = renderer;
+          phase = -1;
+          section.dataset.webgl = status;
+          updateSafeZone();
+          updateScroll();
+        },
       });
+      controllerRef.current = controller;
+
+      const resizeObserver = new ResizeObserver(updateSafeZone);
+      resizeObserver.observe(canvas);
+      if (headline) resizeObserver.observe(headline);
+      window.addEventListener("scroll", updateScroll, { passive: true });
+
+      return () => {
+        window.removeEventListener("scroll", updateScroll);
+        resizeObserver.disconnect();
+        controller.dispose();
+        controllerRef.current = null;
+      };
     };
 
-    // Scrolling past the hero disperses the field; a resting pointer moves with the page.
-    const updateScroll = () => {
-      const r = section.getBoundingClientRect();
-      live?.setScroll?.(r.height > 0 ? Math.min(1, Math.max(0, -r.top / r.height)) : 0);
-      const pointer = pointerRef.current;
-      const ndc = pointer && toCanvasNdc(canvas, pointer.x, pointer.y);
-      if (ndc) live?.setPointer?.(ndc[0], ndc[1], true);
-    };
-
-    const controller = mountScene(canvas, selectHeroRenderer, {
-      onPhase: (state) => {
-        if (state.phase !== phase) {
-          phase = state.phase;
-          section.dataset.phase = String(state.phase);
-        }
-        section.style.setProperty("--pk-phase-progress", state.progress.toFixed(4));
+    // Dynamic imports keep the WebGL code (renderers, shaders, stage) out of the
+    // css tier's downloads; they load only once the tier check has passed.
+    let cancelled = false;
+    let teardown: (() => void) | null = null;
+    void Promise.all([import("./mountScene"), import("@/webgl/renderers")]).then(
+      ([{ mountScene }, { heroRenderers }]) => {
+        if (cancelled) return;
+        teardown = start(mountScene, (theme) => heroRenderers[theme.renderer], section, canvas);
       },
-      onStatus: (status, renderer) => {
-        live = renderer;
-        phase = -1;
-        section.dataset.webgl = status;
-        updateSafeZone();
-        updateScroll();
-      },
-    });
-    controllerRef.current = controller;
-
-    const resizeObserver = new ResizeObserver(updateSafeZone);
-    resizeObserver.observe(canvas);
-    if (headline) resizeObserver.observe(headline);
-    window.addEventListener("scroll", updateScroll, { passive: true });
+    );
 
     return () => {
-      window.removeEventListener("scroll", updateScroll);
-      resizeObserver.disconnect();
-      controller.dispose();
-      controllerRef.current = null;
+      cancelled = true;
+      teardown?.();
     };
   }, []);
 

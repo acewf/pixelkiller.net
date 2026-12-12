@@ -458,6 +458,13 @@
 }
 
 /* The ruler and readout only make sense on wide screens. */
+/* The ruler needs the shell's side padding to clear the text: wide screens only. */
+@media (max-width: 1039.98px) {
+  .pk-ruler {
+    display: none;
+  }
+}
+
 @media (max-width: 719.98px) {
   .pk-ruler,
   .pk-readout__static {
@@ -499,6 +506,7 @@
 .pk-sep {
   position: relative;
   padding-top: 20px;
+  container-type: inline-size;
 }
 
 .pk-sep::before {
@@ -544,9 +552,9 @@
 
 /* Out along the hairline with the line (ease-out), then back to the park. */
 @keyframes pk-ride {
-  0% { left: 0; animation-timing-function: var(--pk-ease-out); }
-  63.6% { left: calc(100% - 6px); animation-timing-function: var(--pk-ease-inout); }
-  100% { left: 0; }
+  0% { translate: 0 0; animation-timing-function: var(--pk-ease-out); }
+  63.6% { translate: calc(100cqw - 6px) 0; animation-timing-function: var(--pk-ease-inout); }
+  100% { translate: 0 0; }
 }
 
 /* ------------------------------------------------------------------- header --
@@ -653,7 +661,7 @@
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .pk-btn:hover .pk-arrow,
+  .pk-btn[data-hover] .pk-arrow,
   .pk-btn:focus-visible .pk-arrow {
     translate: 8px 0;
   }
@@ -697,31 +705,36 @@
   border: 1px solid color-mix(in srgb, var(--pk-line) 30%, transparent);
 }
 
-@media (hover: hover) {
-  .pk-btn:hover,
-  .pk-btn:focus-visible {
-    color: var(--pk-on-accent);
-  }
+/* The pointer state is the data-hover attribute PointerEdge sets after it has
+   picked the entry edge; :hover alone would start the wipe from the last edge. */
+.pk-btn[data-hover],
+.pk-btn:focus-visible {
+  color: var(--pk-on-accent);
+}
 
-  .pk-btn:hover::before,
-  .pk-btn:focus-visible::before {
-    clip-path: inset(0);
-  }
+.pk-btn[data-hover]::before,
+.pk-btn:focus-visible::before {
+  clip-path: inset(0);
+}
 
-  .pk-btn--ghost:hover {
-    border-color: var(--pk-accent);
-  }
+.pk-btn--ghost[data-hover] {
+  border-color: var(--pk-accent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .pk-btn {
+    /* ease-in on the colour, so the label turns only as the fill reaches it. */
     transition:
-      color var(--pk-dur-3) var(--pk-ease-out),
+      color var(--pk-dur-3) var(--pk-ease-in),
       scale var(--pk-dur-1) var(--pk-ease-out);
   }
 
   .pk-btn::before {
     transition: clip-path var(--pk-dur-3) var(--pk-ease-out);
+  }
+
+  .pk-btn[data-reset]::before {
+    transition: none;
   }
 
   .pk-btn:active {

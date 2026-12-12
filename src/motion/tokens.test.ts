@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { bezier, dur, ease, grainCycle, scrambleAt, stagger, staggerLine } from "./tokens";
@@ -42,5 +42,29 @@ describe("scrambleAt", () => {
     expect(scrambleAt(text, 0, fixed)[4]).toBe(" ");
     expect(scrambleAt(text, 0.5, fixed).slice(0, 8)).toBe(text.slice(0, 8));
     expect(scrambleAt(text, 1, fixed)).toBe(text);
+  });
+});
+
+describe("no literal durations or easings outside the token block", () => {
+  const LITERAL = /cubic-bezier\(|\bduration-\d|\bdelay-\d|\b(?!0s\b)\d*\.?\d+m?s\b/;
+  const stripComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const files = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [],
+    );
+
+  it("globals.css", () => {
+    const start = css.indexOf("--pk-ease-out:");
+    const end = css.indexOf("}", start);
+    const outside = stripComments(css.slice(0, start) + css.slice(end));
+    expect(outside.match(new RegExp(LITERAL, "g")) ?? []).toEqual([]);
+  });
+
+  it("src/components", () => {
+    const hits = files(join(__dirname, "../components")).flatMap((file) => {
+      const found = stripComments(readFileSync(file, "utf8")).match(new RegExp(LITERAL, "g")) ?? [];
+      return found.map((m) => `${file}: ${m}`);
+    });
+    expect(hits).toEqual([]);
   });
 });

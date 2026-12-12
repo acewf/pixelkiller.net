@@ -75,6 +75,8 @@ export interface SiteContent {
   months: string[];
   contact: SectionMeta & { prompt: string; title: string; line: string; email: Link; linksLabel: string; links: Link[] };
   footer: { line: string; backToTop: string };
+  /** Fixed bottom-right readout (the chrome layer). */
+  chrome: { readout: string };
   notFound: { title: string; code: string; label: string; heading: string; body: string; cta: Link };
 }
 
@@ -242,6 +244,7 @@ export const site: SiteContent = {
       { label: "GitHub", href: "https://github.com/acewf", event: "outbound-github" },
     ],
   },
+  chrome: { readout: "27 cells" },
   footer: {
     line: "Pixelkiller Ltd · United Kingdom · © 2026",
     backToTop: "Back to top ↑",

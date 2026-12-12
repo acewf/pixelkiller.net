@@ -22,7 +22,7 @@ export function Nav() {
             <VoxelMark className="block h-[30px] w-[26px] flex-none" />
             <span className="text-[15px] font-extrabold tracking-[0.06em] uppercase [font-stretch:125%]">{site.name}</span>
           </a>
-          <nav aria-label={nav.label} className="relative">
+          <nav aria-label={nav.label} className="min-[720px]:relative">
             <ul className="label-mono flex flex-wrap items-center gap-x-[26px] max-[720px]:hidden">
               {nav.links.map((link) => (
                 <li key={link.href}>
@@ -38,7 +38,7 @@ export function Nav() {
                 {/* Older WebKit ignores display:flex on <summary>, so the row lives on a span. */}
                 <span className={`${LINK} label-mono gap-2.5`}>
                   {nav.menu}
-                  <Plus className="block size-3.5 transition-transform duration-(--pk-dur-2) ease-(--pk-ease-out) group-open:rotate-45" />
+                  <Plus className="block size-3.5 motion-safe:transition-transform motion-safe:duration-(--pk-dur-2) motion-safe:ease-(--pk-ease-out) group-open:rotate-45" />
                 </span>
               </summary>
               <ul className="label-mono shell absolute inset-x-0 top-full flex flex-col border-y border-hairline bg-ground py-2">

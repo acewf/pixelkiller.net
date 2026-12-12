@@ -16,7 +16,8 @@ function nearestEdge(rect: DOMRect, x: number, y: number): Edge {
 
 /**
  * Tells every `.pk-btn` which edge the pointer came in through (`data-from`),
- * so its fill can wipe in from there. One delegated listener, no render output.
+ * and drives `data-hover`, so the wipe starts from that edge (CSS :hover would
+ * apply before this handler runs and wipe from the previous edge). Delegated, no output.
  */
 export function PointerEdge() {
   useEffect(() => {
@@ -24,10 +25,27 @@ export function PointerEdge() {
       if (event.pointerType === "touch") return;
       const button = (event.target as Element | null)?.closest<HTMLElement>(".pk-btn");
       if (!button || (event.relatedTarget instanceof Node && button.contains(event.relatedTarget))) return;
+      // Set the edge while the fill is still at rest, flush it, then start the wipe.
+      // Changing the edge must not itself animate the resting clip, so it is committed with transitions off.
+      button.dataset.reset = "";
+      delete button.dataset.hover;
       button.dataset.from = nearestEdge(button.getBoundingClientRect(), event.clientX, event.clientY);
+      void button.offsetWidth;
+      delete button.dataset.reset;
+      void button.offsetWidth;
+      button.dataset.hover = "";
+    };
+    const onOut = (event: PointerEvent) => {
+      const button = (event.target as Element | null)?.closest<HTMLElement>(".pk-btn");
+      if (!button || (event.relatedTarget instanceof Node && button.contains(event.relatedTarget))) return;
+      delete button.dataset.hover;
     };
     document.addEventListener("pointerover", onOver, { passive: true });
-    return () => document.removeEventListener("pointerover", onOver);
+    document.addEventListener("pointerout", onOut, { passive: true });
+    return () => {
+      document.removeEventListener("pointerover", onOver);
+      document.removeEventListener("pointerout", onOut);
+    };
   }, []);
   return null;
 }
