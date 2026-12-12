@@ -1,6 +1,6 @@
 import type { SectionMeta } from "@/content/site";
 
-/** "02 / Thesis ··· Why a developer" row that opens every section. */
+/** "02 / Work ··· Selected, newest first" row that opens every section. */
 export function SectionLabel({
   meta,
   className = "mb-[clamp(40px,5vw,64px)]",

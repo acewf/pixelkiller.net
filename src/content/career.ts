@@ -56,7 +56,7 @@ export interface Project {
   end: When | null;
   what: string; // one line
   why: string; // 1–2 sentences
-  how: string[]; // 2–8 bullets: what was built and how
+  how: string[]; // 1–8 bullets: what was built and how
   stack: string[];
   outcome?: string; // verifiable fact only; leave it out rather than invent one
   link?: Link;

@@ -34,19 +34,20 @@ export function Roles() {
                 </p>
                 <div>
                   <h3 className="font-display text-[22px] leading-[1.15] font-bold [font-stretch:110%]">
-                    {role.org}
+                    {role.org}{" "}
                     <span className="block text-[16px] font-medium text-ink-soft [font-stretch:100%]">{role.title}</span>
                   </h3>
                   <p className="mt-3 max-w-[64ch] text-[16px] leading-[1.55] text-ink-soft">{role.remit}</p>
                   {projects.length > 0 && (
                     <a
-                      href={`#work-${projects[0].slug}`}
+                      href={`#project-${projects[0].slug}`}
+                      aria-label={`${role.org}: ${(projects.length === 1 ? roles.projectsOne : roles.projectsOther).replace("{n}", String(projects.length)).replace(" ↑", "")}`}
                       className="label-mono mt-3 inline-flex min-h-11 items-center text-ink transition-colors duration-200 hover:text-accent"
                     >
-                      {(projects.length === 1 ? roles.projectsOne : roles.projectsOther).replace(
-                        "{n}",
-                        String(projects.length),
-                      )}
+                      {(projects.length === 1 ? roles.projectsOne : roles.projectsOther)
+                        .replace("{n}", String(projects.length))
+                        .replace(" ↑", "")}
+                      <span aria-hidden="true">{" ↑"}</span>
                     </a>
                   )}
                 </div>

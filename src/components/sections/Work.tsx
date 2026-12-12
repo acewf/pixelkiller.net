@@ -23,14 +23,14 @@ export function Work() {
           {career.projects.map((p, i) => {
             const role = roleById.get(p.role)!;
             return (
-              <li key={p.slug} id={`work-${p.slug}`} className="reveal scroll-mt-24 border-t border-line/16 pt-[22px]">
-                <article aria-labelledby={`work-${p.slug}-title`}>
+              <li key={p.slug} id={`project-${p.slug}`} className="reveal scroll-mt-24 border-t border-line/16 pt-[22px]">
+                <article aria-labelledby={`project-${p.slug}-title`}>
                   <p className="label-mono mb-3.5 text-muted">
                     <span className="text-accent">{pad(i + 1)}</span> · {role.org} ·{" "}
                     {formatRange(p.start, p.end, months, roles.present)}
                   </p>
                   <h3
-                    id={`work-${p.slug}-title`}
+                    id={`project-${p.slug}-title`}
                     className="font-display text-row font-bold text-balance [font-stretch:112%]"
                   >
                     {p.title}
