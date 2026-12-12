@@ -14,10 +14,11 @@ export function Contact() {
         <h2 id="contact-title" className="font-display text-closing font-extrabold text-balance [font-stretch:120%]">
           {contact.title}
         </h2>
+        <p className="mt-6 text-[clamp(17px,1.35vw,19px)] leading-[1.55] text-ink-quiet">{contact.line}</p>
         <a
           href={contact.email.href}
           data-event={contact.email.event}
-          className="link-underline mt-[clamp(40px,5vw,72px)] inline-block font-display text-email font-semibold wrap-anywhere text-ink [font-stretch:106%]"
+          className="link-underline mt-[clamp(28px,3vw,44px)] inline-block font-display text-email font-semibold wrap-anywhere text-ink [font-stretch:106%]"
         >
           {contact.email.label}
         </a>

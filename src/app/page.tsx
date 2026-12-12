@@ -1,12 +1,11 @@
 import { Footer } from "@/components/Footer";
 import { Nav } from "@/components/Nav";
-import { Ai } from "@/components/sections/Ai";
 import { Contact } from "@/components/sections/Contact";
+import { Craft } from "@/components/sections/Craft";
 import { Hero } from "@/components/sections/Hero";
-import { Method } from "@/components/sections/Method";
-import { Story } from "@/components/sections/Story";
-import { Thesis } from "@/components/sections/Thesis";
-import { Ventures } from "@/components/sections/Ventures";
+import { Practices } from "@/components/sections/Practices";
+import { Roles } from "@/components/sections/Roles";
+import { Work } from "@/components/sections/Work";
 import { baseOpenGraph } from "@/content/seo";
 import type { Metadata } from "next";
 
@@ -21,11 +20,10 @@ export default function Home() {
       <Nav />
       <main id="main">
         <Hero />
-        <Thesis />
-        <Ventures />
-        <Method />
-        <Ai />
-        <Story />
+        <Work />
+        <Roles />
+        <Practices />
+        <Craft />
         <Contact />
       </main>
       <Footer />
