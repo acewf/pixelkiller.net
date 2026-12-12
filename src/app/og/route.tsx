@@ -58,6 +58,7 @@ export async function GET() {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- ImageResponse (Satori) needs <img> */}
           <img src={mark} width={52} height={60} alt="" />
           <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: 3 }}>{wordmark}</div>
         </div>

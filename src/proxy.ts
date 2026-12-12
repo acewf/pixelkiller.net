@@ -15,7 +15,8 @@ export function proxy(request: NextRequest) {
   // Direct tier paths are internal: send them to the public URL. 308 keeps the method.
   const [, first, ...rest] = pathname.split("/");
   if (isTier(first)) {
-    const url = new URL(`/${rest.join("/")}${search}`, request.url);
+    const url = request.nextUrl.clone();
+    url.pathname = `/${rest.filter(Boolean).join("/")}`;
     return NextResponse.redirect(url, 308);
   }
 
@@ -29,7 +30,8 @@ export function proxy(request: NextRequest) {
   const target = new URL(`/${tier}${pathname === "/" ? "" : pathname}${search}`, request.url);
   const response = NextResponse.rewrite(target);
 
-  // append, not set: Next adds its own Vary (RSC headers) and both must survive.
+  // Next overwrites Vary on prerendered pages, so this does not reach the client;
+  // nginx (#15) adds the cache-keying Vary. Kept for any future non-prerendered route.
   response.headers.append("Vary", VARY);
   response.headers.set("Server-Timing", `tier;desc="${tier}", why;desc="${reason}"`);
 
@@ -46,5 +48,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: "/((?!api|_next/static|_next/image|og|icon|apple-icon|favicon.ico|robots.txt|sitemap.xml|lab/|.*\\..*).*)",
+  matcher:
+    "/((?!(?:api|og|icon|apple-icon)(?:/|$)|_next/static|_next/image|favicon\\.ico$|robots\\.txt$|sitemap\\.xml$|lab/|.*\\.[a-z0-9]{2,5}$).*)",
 };

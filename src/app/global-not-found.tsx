@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Analytics } from "@/components/Analytics";
 import { NotFoundView } from "@/components/NotFoundView";
 import { site } from "@/content/site";
-import { defaultTheme } from "@/theme/themes";
+import { defaultTheme, themes } from "@/theme/themes";
 import { fontClassNames } from "./fonts";
 import "./globals.css";
 
@@ -13,12 +14,19 @@ export const metadata: Metadata = { title: site.notFound.title };
 // sits under a dynamic segment and bypasses layouts, so it supplies its own
 // <html> and imports the styles itself. Docs:
 // node_modules/next/dist/docs/app/api-reference/file-conventions/not-found.md
-// A 404 carries no per-tier enhancement, so it is marked as the css tier.
+// A 404 carries no per-tier enhancement, so it is always the css tier, even when
+// Server-Timing names another tier (the proxy chose one before the miss).
+export const viewport: Viewport = {
+  themeColor: themes[defaultTheme].swatch.ground,
+  colorScheme: themes[defaultTheme].colorScheme,
+};
+
 export default function GlobalNotFound() {
   return (
     <html lang="en-GB" data-tier="css" data-theme={defaultTheme} className={fontClassNames}>
       <body className="bg-ground font-sans text-ink antialiased">
         <NotFoundView />
+        <Analytics domain={new URL(site.url).hostname} />
       </body>
     </html>
   );

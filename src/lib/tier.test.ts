@@ -53,6 +53,13 @@ const cases: (Case & { tier: string; remember?: boolean; reason?: string })[] = 
   { name: "cookie with an unknown tier is ignored", headers: { "sec-ch-ua": CHROME_158 }, cookie: "bogus.v1.c158", tier: "hic" },
   { name: "?tier=css wins over cookie and hints", headers: { "sec-ch-ua": CHROME_158 }, cookie: "overlay.v1.c158", query: "tier=css", tier: "css", remember: false, reason: "query" },
   { name: "?tier=hic&remember", query: "tier=hic&remember", tier: "hic", remember: true },
+  { name: "Save-Data + Chrome 158 hints", headers: { "save-data": "on", "sec-ch-ua": CHROME_158 }, tier: "css", reason: "save-data" },
+  { name: "Save-Data + Safari UA", headers: { "save-data": "on", "user-agent": SAFARI }, tier: "css" },
+  { name: "Save-Data + valid cookie", headers: { "save-data": "on", "sec-ch-ua": CHROME_158 }, cookie: "overlay.v1.c158", tier: "css" },
+  { name: "?tier=hic + Save-Data", headers: { "save-data": "on" }, query: "tier=hic", tier: "hic", reason: "query" },
+  { name: "Googlebot UA + Chromium hints", headers: { "user-agent": GOOGLEBOT, "sec-ch-ua": CHROME_158 }, tier: "css", reason: "crawler" },
+  { name: "cookie with extra parts is ignored", headers: { "sec-ch-ua": CHROME_158 }, cookie: "overlay.v1.c158.x", tier: "hic" },
+  { name: "cookie with oversized major is ignored", headers: { "user-agent": SAFARI }, cookie: "css.v1.c12345", tier: "overlay" },
   { name: "?tier=bogus is ignored", headers: { "sec-ch-ua": CHROME_158 }, query: "tier=bogus", tier: "hic" },
 ];
 
@@ -71,7 +78,7 @@ describe("cookie and header helpers", () => {
     expect(readTierCookie(formatTierCookie("hic", 158))).toEqual({ tier: "hic", major: 158 });
   });
   it("rejects malformed cookies", () => {
-    for (const v of ["", "hic", "hic.v1", "hic.v1.158", "hic.v1.cx", undefined]) expect(readTierCookie(v)).toBeNull();
+    for (const v of ["", "hic", "hic.v1", "hic.v1.158", "hic.v1.cx", "hic.v1.c158.x", "hic.v1.c12345", undefined]) expect(readTierCookie(v)).toBeNull();
   });
   it("reads the Chromium major only", () => {
     expect(parseChUa(CHROME_158)).toBe(158);

@@ -24,7 +24,7 @@ export function isTier(value: unknown): value is Tier {
 /** Chromium major from a Sec-CH-UA header, or null when absent or not Chromium. */
 export function parseChUa(header: string | null | undefined): number | null {
   if (!header) return null;
-  for (const m of header.matchAll(/"([^"]*)"\s*;\s*v="(\d+)"/g)) {
+  for (const m of header.matchAll(/"([^"]*)"\s*;\s*v="(\d{1,4})"/g)) {
     if (m[1] === "Chromium") return Number(m[2]);
   }
   return null;
@@ -43,9 +43,8 @@ export function parseUa(ua: string | null | undefined): Tier | "crawler" | null 
 /** Cookie value `<tier>.v1.c<major>`; null unless tier and version are valid. */
 export function readTierCookie(value: string | null | undefined): { tier: Tier; major: number } | null {
   if (!value) return null;
-  const [tier, version, c] = value.split(".");
-  if (!isTier(tier) || version !== DETECT_VERSION || !c || !/^c\d+$/.test(c)) return null;
-  return { tier, major: Number(c.slice(1)) };
+  const m = /^(hic|overlay|css)\.v1\.c(\d{1,4})$/.exec(value);
+  return m ? { tier: m[1] as Tier, major: Number(m[2]) } : null;
 }
 
 export function formatTierCookie(tier: Tier, major: number): string {
@@ -65,6 +64,9 @@ export function chooseTier(input: {
   const forced = searchParams.get("tier");
   if (isTier(forced)) return { tier: forced, reason: "query", remember: searchParams.has("remember") };
 
+  // Save-Data demotes every tier except an explicit ?tier=, even a remembered one.
+  if (headers.get("save-data")?.toLowerCase() === "on") return { tier: "css", reason: "save-data", remember: false };
+
   const major = parseChUa(headers.get("sec-ch-ua"));
 
   const cookie = readTierCookie(cookies.get(TIER_COOKIE)?.value);
@@ -72,15 +74,15 @@ export function chooseTier(input: {
   // hints the major is 0, which is what the client writes for non-Chromium.
   if (cookie && cookie.major === (major ?? 0)) return { tier: cookie.tier, reason: "cookie", remember: false };
 
+  // Crawlers can carry Chromium hints or a Chrome UA, so test them before either.
+  const ua = parseUa(headers.get("user-agent"));
+  if (ua === "crawler") return { tier: "css", reason: "crawler", remember: false };
+
   if (major !== null) {
     return { tier: major >= HIC_MIN_CHROMIUM ? "hic" : "overlay", reason: "client-hints", remember: false };
   }
 
-  const ua = parseUa(headers.get("user-agent"));
-  if (ua === "crawler") return { tier: "css", reason: "crawler", remember: false };
   if (ua) return { tier: ua, reason: "ua", remember: false };
-
-  if (headers.get("save-data")?.toLowerCase() === "on") return { tier: "css", reason: "save-data", remember: false };
 
   return { tier: "overlay", reason: "default", remember: false };
 }
