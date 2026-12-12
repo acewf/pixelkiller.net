@@ -21,21 +21,31 @@ export interface Stage {
   readonly canvas: HTMLCanvasElement;
   /** True once the context has been lost: GL objects made before that died with it. */
   readonly contextLost: boolean;
-  start(draw: (frame: StageFrame) => void): void;
-  /** Request a redraw (needed while still or after an input changes). */
+  /**
+   * Starts the loop. A draw that returns `false` parks it: no further frames
+   * until invalidate() (or a resize, or the canvas coming back on screen).
+   */
+  start(draw: (frame: StageFrame) => void | false): void;
+  /** Request a redraw (needed while still, while parked, or after an input changes). */
   invalidate(): void;
+  /** Changes the device-pixel-ratio cap (the quality ladder lowers it) and redraws. */
+  setMaxDpr(maxDpr: number): void;
   /** Stops the loop and observers. Leaves the context alive so the canvas can be mounted again. */
   dispose(): void;
 }
 
 /**
- * The one attribute set every renderer gets. A canvas keeps the attributes of
- * its first getContext call, so a renderer remounted on the same canvas
- * (StrictMode, theme change, context restore) must ask for exactly these:
- * opaque, no MSAA, no depth or stencil (the scenes are additive point clouds),
- * and no context at all rather than a software-rendered one.
+ * The default attribute set: opaque, no MSAA, no depth or stencil (the band
+ * scenes are additive point clouds), and no context at all rather than a
+ * software-rendered one.
+ *
+ * A canvas keeps the attributes of its first getContext call, so a renderer
+ * remounted on the same canvas (StrictMode, theme change, context restore)
+ * must ask for exactly the set it asked for the first time. Each canvas
+ * therefore has one set: the renderer that owns it passes the same constant to
+ * createStage and isCanvasContextLost.
  */
-const CONTEXT_ATTRIBUTES: WebGLContextAttributes = {
+export const POINT_ATTRIBUTES: WebGLContextAttributes = {
   alpha: false,
   antialias: false,
   depth: false,
@@ -45,14 +55,37 @@ const CONTEXT_ATTRIBUTES: WebGLContextAttributes = {
 };
 
 /**
- * Whether the canvas's context is lost. Asks with the stage's own attributes, so
- * the check can never create a context configured any other way.
+ * The cube scene's set: a transparent canvas over the page (premultiplied, so
+ * light can be added to it), a depth buffer for the cells, and MSAA for their edges.
  */
-export function isCanvasContextLost(canvas: HTMLCanvasElement): boolean {
-  return canvas.getContext("webgl2", CONTEXT_ATTRIBUTES)?.isContextLost() ?? false;
+export const SCENE_ATTRIBUTES: WebGLContextAttributes = {
+  alpha: true,
+  antialias: true,
+  depth: true,
+  stencil: false,
+  premultipliedAlpha: true,
+  failIfMajorPerformanceCaveat: true,
+};
+
+export interface StageOptions {
+  /** Context attributes; the same object (or an equal one) on every mount of one canvas. */
+  attributes?: WebGLContextAttributes;
+  /** Cap on devicePixelRatio. */
+  maxDpr?: number;
 }
 
-const MAX_DPR = 1.5;
+/**
+ * Whether the canvas's context is lost. Asks with the attributes the stage
+ * used, so the check can never create a context configured any other way.
+ */
+export function isCanvasContextLost(
+  canvas: HTMLCanvasElement,
+  attributes: WebGLContextAttributes = POINT_ATTRIBUTES,
+): boolean {
+  return canvas.getContext("webgl2", attributes)?.isContextLost() ?? false;
+}
+
+const DEFAULT_MAX_DPR = 1.5;
 /** Rebase the shader clock once it is this old (s), but only where the jump cannot be seen. */
 const SHADER_REBASE_AFTER = 3600;
 /** Hard wrap (s), reachable only by a canvas left on screen for a whole day. */
@@ -70,8 +103,8 @@ function resetState(gl: WebGL2RenderingContext) {
  * Creates the stage on `canvas`. A lost context pauses drawing; remounting on
  * restore (with fresh GL objects) is the owner's job, see mountScene.
  */
-export function createStage(canvas: HTMLCanvasElement): Stage | null {
-  const gl = canvas.getContext("webgl2", CONTEXT_ATTRIBUTES);
+export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {}): Stage | null {
+  const gl = canvas.getContext("webgl2", options.attributes ?? POINT_ATTRIBUTES);
   if (!gl || gl.isContextLost()) return null;
   resetState(gl);
 
@@ -82,14 +115,15 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
   let lost = false;
   let disposed = false;
   let raf = 0;
-  let draw: ((frame: StageFrame) => void) | null = null;
+  let maxDpr = options.maxDpr ?? DEFAULT_MAX_DPR;
+  let draw: ((frame: StageFrame) => void | false) | null = null;
   const startedAt = performance.now();
   let shaderEpoch = startedAt;
 
   // Size comes from a ResizeObserver, so an idle stage never touches layout.
   let { width: cssWidth, height: cssHeight } = canvas.getBoundingClientRect();
   const backingSize = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     return { dpr, width: Math.max(1, Math.round(cssWidth * dpr)), height: Math.max(1, Math.round(cssHeight * dpr)) };
   };
 
@@ -105,7 +139,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
     if (still && !dirty) return;
     dirty = false;
     const now = performance.now();
-    draw({
+    const result = draw({
       time: still ? 0 : (now - startedAt) / 1000,
       shaderTime: still ? 0 : ((now - shaderEpoch) / 1000) % SHADER_WRAP,
       width: gl.drawingBufferWidth,
@@ -113,7 +147,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
       dpr,
       still,
     });
-    if (!still) schedule();
+    if (!still && result !== false) schedule();
   };
 
   // Frames are requested only while there is something to draw: on screen, and
@@ -192,6 +226,11 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
       schedule();
     },
     invalidate,
+    setMaxDpr(next) {
+      if (next === maxDpr) return;
+      maxDpr = next;
+      invalidate();
+    },
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);

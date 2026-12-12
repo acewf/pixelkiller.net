@@ -1,0 +1,735 @@
+/**
+ * Hero renderer for the Signal theme: the career cube over the Datum floor.
+ *
+ * One fixed, transparent canvas over the page. Everything except the cells is
+ * drawn as light added to the page (premultiplied, alpha 0) with one dark
+ * footprint shadow; the cells themselves are opaque. Draw order: halo and
+ * shaft, floor (grid, pool, torch, plan projection, shadow), the cells'
+ * reflection, the cells, dust.
+ *
+ * Ported from the design-datum prototype (public/lab/design-datum), changed
+ * to be transparent, to take its cells from career.ts and its timings from the
+ * motion tokens, and to stop drawing when nothing moves.
+ */
+import { career } from "../../content/career";
+import { dur } from "../../motion/tokens";
+import { createFrameSampler, type FrameSampler } from "../core/perf";
+import { linkProgram, uniformLocations } from "../core/program";
+import { createStage, SCENE_ATTRIBUTES, type Stage } from "../core/stage";
+import type { CellEvent, NdcRect, QualityLevel, RendererOptions, SceneRenderer } from "../core/types";
+import { EASING, GRAIN, GRID_LINE, SAFE_ZONE } from "../glsl/chunks";
+import { createCameraRig, MOBILE_WIDTH, projectToNdc, rayFloor, rayThrough, type CameraState } from "../scene/camera";
+import {
+  buildCells,
+  CELL_SCALE,
+  cellCentre,
+  PITCH,
+  pickCell,
+  Tween,
+} from "../scene/cells";
+import { createRng } from "../scene/random";
+
+/** World height of the floor, below the cube. */
+const FLOOR = -3;
+const BOB = 0.09;
+/** Seconds per bob cycle. */
+const BOB_PERIOD = 9;
+const DUST_COUNT = 420;
+const DUST_COUNT_MOBILE = 150;
+const DPR_CAP = 2;
+const DPR_CAP_MOBILE = 1.5;
+/** Device-pixel-ratio cap per quality level, never above the device cap. */
+const DPR_AT_QUALITY: Record<QualityLevel, number> = { 2: Infinity, 1: 1.25, 0: 1 };
+/** Quality drops a level when the mean frame takes longer than this (ms) over LADDER_FRAMES. */
+const LADDER_MS = 20;
+const LADDER_FRAMES = 30;
+/** A gap longer than this between frames (s) is a pause, not a slow frame. */
+const PAUSE_GAP = 0.1;
+const SEED = 20040611;
+const FLOATS_PER_INSTANCE = 12;
+
+const HEAD = "#version 300 es\nprecision highp float;\n";
+
+/** The quality the session has settled at. The ladder only steps down, and stays down. */
+let sessionQuality: QualityLevel = 2;
+
+const BACKGROUND_VERTEX = `${HEAD}
+void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); }`;
+
+/** Halo behind the cube, a faint shaft from the upper left, grain: light only. */
+const BACKGROUND_FRAGMENT = `${HEAD}
+uniform vec2 uRes, uCube;
+uniform float uTime, uHalo, uBeam, uScroll;
+uniform vec3 uInk, uAcc;
+uniform vec4 uSafe;
+out vec4 o;
+${EASING}${GRAIN}${SAFE_ZONE}
+void main(){
+  float L = mix(1.0, 0.25, pkEaseInOut(uScroll));
+  vec2 ndc = gl_FragCoord.xy / uRes * 2.0 - 1.0;
+  float asp = uRes.x / uRes.y;
+  vec2 d = (ndc - uCube) * vec2(asp, 1.0);
+  vec3 col = uInk * exp(-dot(d, d) / 0.22) * uHalo * L;
+  vec2 e = d - vec2(-0.1, 0.05);
+  col += uAcc * exp(-dot(e, e) / 0.05) * uHalo * 0.22 * L;
+  vec2 dir = normalize(vec2(-0.5, 1.0));
+  float along = dot(d, dir), perp = dot(d, vec2(dir.y, -dir.x));
+  col += uInk * exp(-perp * perp / (0.012 + max(along, 0.0) * 0.09)) * smoothstep(-0.1, 0.5, along) * uBeam * L;
+  col *= 1.0 - 0.85 * pkSafeMask(ndc, uSafe);
+  col *= 1.0 + (pkGrain(gl_FragCoord.xy, uTime) - 0.5) * 0.3;
+  o = vec4(col, 0.0);
+}`;
+
+const FLOOR_VERTEX = `${HEAD}
+layout(location=0) in vec3 aPos;
+uniform mat4 uVP;
+out vec3 vW;
+void main(){ vW = aPos; gl_Position = uVP * vec4(aPos, 1.0); }`;
+
+/**
+ * The datum floor. Light: a grid at cell pitch with a heavier line every three
+ * cells, lit in a pool round the cube and under the cursor's torch, the accent
+ * glow, and the 3x3 plan projection (each square filled by how much of its
+ * column is solid). The footprint shadow is the only dark thing: alpha.
+ */
+const FLOOR_FRAGMENT = `${HEAD}
+in vec3 vW;
+out vec4 o;
+uniform vec3 uCam, uInk, uAcc, uAccPos;
+uniform vec4 uCur, uSafe, uHot;
+uniform vec2 uRes, uAccColumn;
+uniform float uPitch, uBob, uScroll, uFog, uAccOn, uTime;
+uniform float uOcc[9];
+${EASING}${GRAIN}${GRID_LINE}${SAFE_ZONE}
+float sdBox(vec2 p, vec2 b){ vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+float column(vec2 ci, vec2 target){ return step(abs(ci.x - target.x), 0.1) * step(abs(ci.y - target.y), 0.1); }
+void main(){
+  float L = mix(1.0, 0.25, pkEaseInOut(uScroll));
+  float vd = length(vW - uCam);
+  vec2 p = vW.xz;
+  float pool = exp(-dot(p, p) / 150.0) * L;
+  vec2 tc = p - uCur.xy;
+  float torch = exp(-dot(tc, tc) / 5.0) * uCur.z;
+  float lit = pool + torch * 0.7;
+  vec2 q = p / uPitch;
+  float minor = pkGridLine(q) * exp(-vd * 0.035);
+  float major = pkGridLine((q - 1.5) / 3.0 - 0.5) * exp(-vd * 0.012);
+  float sd = sdBox(p, vec2(1.62));
+  float shade = 1.0 - smoothstep(-0.6, 1.2 + (uBob + 0.1) * 2.2, sd);
+  vec3 col = uInk * (0.06 * lit + minor * 0.17 * lit + major * 0.36 * lit) * (1.0 - 0.85 * shade);
+  vec2 ac = p - uAccPos.xz;
+  col += uAcc * exp(-dot(ac, ac) / 6.0) * 0.34 * uAccOn * L;
+  col += uInk * (1.0 - smoothstep(0.0, 0.06, abs(sd - 0.5))) * 0.10 * lit;
+  col *= exp(-vd * uFog);
+
+  // Plan projection: the footprint as 3x3 squares, filled by the solid share of each column.
+  vec2 ci = floor(q + 1.5), f = fract(q + 1.5);
+  float inside = step(0.0, ci.x) * step(ci.x, 2.0) * step(0.0, ci.y) * step(ci.y, 2.0);
+  float occ = uOcc[int(clamp(ci.y, 0.0, 2.0)) * 3 + int(clamp(ci.x, 0.0, 2.0))];
+  float m = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+  float sq = smoothstep(0.06, 0.09, m);
+  float ol = sq * (1.0 - smoothstep(0.10, 0.13, m));
+  vec3 plan = uInk * (sq * occ * 0.16 + ol * 0.26);
+  plan += uAcc * column(ci, uAccColumn) * uAccOn * sq * (0.1 + 0.5 * occ);
+  plan += uAcc * column(ci, uHot.xy) * uHot.z * (sq * 0.22 + ol * 0.9);
+  col += plan * inside * L;
+
+  col *= 1.0 - 0.8 * pkSafeMask(gl_FragCoord.xy / uRes * 2.0 - 1.0, uSafe);
+  col *= 1.0 + (pkGrain(gl_FragCoord.xy, uTime) - 0.5) * 0.3;
+  o = vec4(col, shade * 0.55 * exp(-vd * uFog));
+}`;
+
+const CUBE_VERTEX = `${HEAD}
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNor;
+layout(location=2) in vec2 aUv;
+layout(location=3) in vec4 iA;   // centre xyz, scale
+layout(location=4) in vec4 iB;   // rgb, wire
+layout(location=5) in vec4 iC;   // outline, emissive
+uniform mat4 uVP;
+uniform float uMirror, uFloor;
+out vec3 vW, vN, vCol;
+out vec2 vUv;
+out vec4 vS;
+out float vWire;
+void main(){
+  vec3 p = aPos * iA.w + iA.xyz, n = aNor;
+  if (uMirror > 0.5) { p.y = 2.0 * uFloor - p.y; n.y = -n.y; }
+  vW = p; vN = n; vUv = aUv; vCol = iB.rgb; vWire = iB.a; vS = iC;
+  gl_Position = uVP * vec4(p, 1.0);
+}`;
+
+/**
+ * The cells. Three tones from a key light at the upper left (top 0.84, left
+ * 0.63, right 0.39), a height gradient and a seam darkening for ambient
+ * occlusion, a rim, and the accent cell as a point light that tints its
+ * neighbours. Hollow cells are wire; a hovered cell gets an accent outline.
+ */
+const CUBE_FRAGMENT = `${HEAD}
+in vec3 vW, vN, vCol;
+in vec2 vUv;
+in vec4 vS;
+in float vWire;
+out vec4 o;
+uniform vec3 uCam, uGround, uInk, uAcc, uAccPos, uAccPos2;
+uniform vec4 uSafe;
+uniform vec2 uRes;
+uniform float uAccOn, uMirror, uFloor, uFogK, uFogStart, uCubeY, uAlpha, uScroll;
+${EASING}${SAFE_ZONE}
+void main(){
+  float L = mix(1.0, 0.25, pkEaseInOut(uScroll));
+  vec3 n = normalize(vN), V = normalize(uCam - vW);
+  vec2 dd = min(vUv, 1.0 - vUv);
+  float e = min(dd.x, dd.y);
+  vec2 fw = fwidth(vUv);
+  float ep = min(dd.x / fw.x, dd.y / fw.y);
+  vec3 col;
+  if (vWire > 0.5) {
+    if (ep > 1.4) discard;
+    col = mix(uInk * 0.34, uAcc, vS.x);
+  } else {
+    float lam = max(dot(n, normalize(vec3(0.25, 0.8, 0.55))), 0.0);
+    float tone = 0.15 + 0.85 * lam;
+    float ao = mix(0.72, 1.0, smoothstep(-1.7, 1.7, vW.y - uCubeY)) * (0.86 + 0.14 * smoothstep(0.0, 0.16, e));
+    col = vCol * tone * ao * L;
+    col += uInk * pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.16 * L;
+    col += vCol * max(dot(n, vec3(0.0, -1.0, 0.0)), 0.0) * 0.10;
+    vec3 toA = uAccPos - vW;
+    float d2 = dot(toA, toA);
+    col += uAcc * max(dot(n, normalize(toA)), 0.0) * 1.5 / (1.0 + d2 * 1.1) * uAccOn * (1.0 - vS.y);
+    if (vS.y > 0.5) col = uAcc * (0.72 + 0.5 * lam) * (0.9 + 0.1 * L);
+    col += uInk * (1.0 - smoothstep(1.0, 2.2, ep)) * 0.10 * step(0.5, n.y);
+    col = mix(col, uAcc, (1.0 - smoothstep(1.2, 2.6, ep)) * vS.x);
+  }
+  float vd = length(uCam - vW);
+  col = mix(col, uGround, 1.0 - exp(-max(vd - uFogStart, 0.0) * uFogK));
+  float a = 1.0;
+  if (uMirror > 0.5) {
+    a = uAlpha * exp(-(uFloor - vW.y) * 0.55);
+    a *= 1.0 - 0.8 * pkSafeMask(gl_FragCoord.xy / uRes * 2.0 - 1.0, uSafe);
+  }
+  o = vec4(col * a, a);
+}`;
+
+const DUST_VERTEX = `${HEAD}
+layout(location=0) in vec4 aP;
+uniform mat4 uVP;
+uniform float uTime, uDpr, uH, uScroll;
+uniform vec3 uCam;
+uniform vec4 uSafe;
+out float vA;
+${EASING}${SAFE_ZONE}
+void main(){
+  vec3 p = aP.xyz;
+  p.y = mod(p.y + uTime * (0.05 + aP.w * 0.12) + 7.0, 14.0) - 7.0;
+  p.x += sin(uTime * 0.21 + aP.w * 40.0) * 0.5;
+  p.z += cos(uTime * 0.17 + aP.w * 31.0) * 0.5;
+  vec4 clip = uVP * vec4(p, 1.0);
+  gl_Position = clip;
+  float d = length(uCam - p);
+  gl_PointSize = uDpr * uH * (0.6 + aP.w * 1.6) * 0.0032 / d * 30.0;
+  float cone = exp(-dot(p.xz, p.xz) / 40.0);
+  float L = mix(1.0, 0.25, pkEaseInOut(uScroll));
+  vA = (0.25 + 0.75 * cone) * (0.4 + 0.6 * aP.w) * exp(-max(d - 30.0, 0.0) * 0.05) * L;
+  vA *= 1.0 - 0.85 * pkSafeMask(clip.xy / clip.w, uSafe);
+}`;
+
+const DUST_FRAGMENT = `${HEAD}
+in float vA;
+out vec4 o;
+uniform vec3 uInk;
+void main(){
+  float a = smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)) * vA;
+  o = vec4(uInk * a, 0.0);
+}`;
+
+const BACKGROUND_UNIFORMS = ["uRes", "uCube", "uTime", "uHalo", "uBeam", "uScroll", "uInk", "uAcc", "uSafe"] as const;
+const FLOOR_UNIFORMS = [
+  "uVP", "uCam", "uInk", "uAcc", "uAccPos", "uCur", "uSafe", "uHot", "uRes", "uAccColumn", "uPitch", "uBob",
+  "uScroll", "uFog", "uAccOn", "uTime", "uOcc",
+] as const;
+const CUBE_UNIFORMS = [
+  "uVP", "uMirror", "uFloor", "uCam", "uGround", "uInk", "uAcc", "uAccPos", "uSafe", "uRes", "uAccOn", "uFogK",
+  "uFogStart", "uCubeY", "uAlpha", "uScroll",
+] as const;
+const DUST_UNIFORMS = ["uVP", "uTime", "uDpr", "uH", "uScroll", "uCam", "uSafe", "uInk"] as const;
+
+/** Off-screen rect: nothing is dimmed. */
+const NO_SAFE_ZONE: NdcRect = { x0: 3, y0: 3, x1: 3, y1: 3 };
+
+/** 36 vertices: position, normal, uv. */
+function cubeGeometry(): Float32Array {
+  const faces = [
+    [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    [[-1, 0, 0], [0, 1, 0], [0, 0, -1]],
+    [[0, 1, 0], [0, 0, 1], [1, 0, 0]],
+    [[0, -1, 0], [0, 0, 1], [-1, 0, 0]],
+    [[0, 0, 1], [1, 0, 0], [0, 1, 0]],
+    [[0, 0, -1], [-1, 0, 0], [0, 1, 0]],
+  ];
+  const corners = [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]];
+  const out: number[] = [];
+  for (const [n, u, v] of faces) {
+    for (const [a, b] of corners) {
+      const s = a - 0.5;
+      const t = b - 0.5;
+      out.push(n[0] * 0.5 + u[0] * s + v[0] * t, n[1] * 0.5 + u[1] * s + v[1] * t, n[2] * 0.5 + u[2] * s + v[2] * t);
+      out.push(n[0], n[1], n[2], a, b);
+    }
+  }
+  return new Float32Array(out);
+}
+
+function dustField(): Float32Array {
+  const rng = createRng(SEED);
+  const out = new Float32Array(DUST_COUNT * 4);
+  for (let i = 0; i < DUST_COUNT; i++) {
+    const r = 1.5 + rng() * 13;
+    const a = rng() * Math.PI * 2;
+    out.set([Math.cos(a) * r, rng() * 14 - 7, Math.sin(a) * r, rng()], i * 4);
+  }
+  return out;
+}
+
+export function createCubeSceneRenderer(): SceneRenderer {
+  let stage: Stage | null = null;
+  const programs: WebGLProgram[] = [];
+  const buffers: WebGLBuffer[] = [];
+  const arrays: WebGLVertexArrayObject[] = [];
+  const abort = new AbortController();
+
+  const cells = buildCells(career);
+  const live = cells.filter((c) => !c.reserved);
+  const accent = cells.find((c) => c.accent && !c.reserved) ?? null;
+  const tweens = cells.map(() => new Tween());
+  const rig = createCameraRig();
+  const centres = cells.map((c) => cellCentre(c, 0, 0));
+
+  /** Solid share of each footprint column, index `z * 3 + x`. */
+  const columnFill = new Float32Array(9);
+  for (const c of cells) if (c.solid) columnFill[c.z * 3 + c.x] += 1 / 3;
+
+  let scroll = 0;
+  let safe = NO_SAFE_ZONE;
+  let paused = false;
+  let pickable = true;
+  let dragging = false;
+  let pointer = { x: 0, y: 0, active: false };
+  let external: number | null = null;
+  let hovered: number | null = null;
+  let quality: QualityLevel = sessionQuality;
+  let pinned = false;
+  let lastTime = 0;
+  const torch = { x: 0, z: 0, k: 0 };
+  let still = false;
+  let camera: CameraState | null = null;
+  let onCell: RendererOptions["onCell"];
+  let frames = 0;
+  const ladder = { sum: 0, count: 0 };
+
+  const info = (index: number): CellEvent["cell"] => {
+    const { cell, slug, title } = cells[index];
+    return { index, cell, slug, title };
+  };
+
+  const parked = () => paused || scroll >= 1;
+  const wake = () => stage?.invalidate();
+
+  return {
+    async mount(canvas, options) {
+      const { palette } = options;
+      onCell = options.onCell;
+      if (options.quality !== undefined) {
+        quality = options.quality;
+        pinned = true;
+      }
+      const created = createStage(canvas, { attributes: SCENE_ATTRIBUTES, maxDpr: DPR_CAP });
+      if (!created) return false;
+      stage = created;
+      const { gl } = created;
+
+      const [bgProgram, floorProgram, cubeProgram, dustProgram] = await Promise.all([
+        linkProgram(gl, BACKGROUND_VERTEX, BACKGROUND_FRAGMENT, "cube background", abort.signal),
+        linkProgram(gl, FLOOR_VERTEX, FLOOR_FRAGMENT, "cube floor", abort.signal),
+        linkProgram(gl, CUBE_VERTEX, CUBE_FRAGMENT, "cube cells", abort.signal),
+        linkProgram(gl, DUST_VERTEX, DUST_FRAGMENT, "cube dust", abort.signal),
+      ]);
+      const linked = [bgProgram, floorProgram, cubeProgram, dustProgram];
+      if (linked.some((p) => !p) || abort.signal.aborted) {
+        if (!created.contextLost) for (const p of linked) if (p) gl.deleteProgram(p);
+        return false;
+      }
+      programs.push(bgProgram!, floorProgram!, cubeProgram!, dustProgram!);
+      const bg = { p: bgProgram!, u: uniformLocations(gl, bgProgram!, BACKGROUND_UNIFORMS) };
+      const fl = { p: floorProgram!, u: uniformLocations(gl, floorProgram!, FLOOR_UNIFORMS) };
+      const cb = { p: cubeProgram!, u: uniformLocations(gl, cubeProgram!, CUBE_UNIFORMS) };
+      const du = { p: dustProgram!, u: uniformLocations(gl, dustProgram!, DUST_UNIFORMS) };
+
+      // Cells: one cube mesh, instanced. Per instance: centre and scale, colour and wire flag, outline and emissive.
+      const cubeVao = gl.createVertexArray();
+      const instances = new Float32Array(live.length * FLOATS_PER_INSTANCE);
+      const instanceBuffer = gl.createBuffer();
+      const meshBuffer = gl.createBuffer();
+      gl.bindVertexArray(cubeVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, cubeGeometry(), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24);
+      gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, instances.byteLength, gl.DYNAMIC_DRAW);
+      for (let i = 0; i < 3; i++) {
+        gl.enableVertexAttribArray(3 + i);
+        gl.vertexAttribPointer(3 + i, 4, gl.FLOAT, false, 48, i * 16);
+        gl.vertexAttribDivisor(3 + i, 1);
+      }
+
+      // Floor: one big quad.
+      const BIG = 300;
+      const floorVao = gl.createVertexArray();
+      const floorBuffer = gl.createBuffer();
+      gl.bindVertexArray(floorVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, floorBuffer);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-BIG, FLOOR, -BIG, BIG, FLOOR, -BIG, BIG, FLOOR, BIG, -BIG, FLOOR, -BIG, BIG, FLOOR, BIG, -BIG, FLOOR, BIG]),
+        gl.STATIC_DRAW,
+      );
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+
+      const dustVao = gl.createVertexArray();
+      const dustBuffer = gl.createBuffer();
+      gl.bindVertexArray(dustVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, dustBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, dustField(), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+
+      const emptyVao = gl.createVertexArray();
+      gl.bindVertexArray(null);
+      gl.bindBuffer(gl.ARRAY_BUFFER, null);
+      buffers.push(meshBuffer!, instanceBuffer!, floorBuffer!, dustBuffer!);
+      arrays.push(cubeVao, floorVao, dustVao, emptyVao);
+
+      const sampler: FrameSampler | null = options.perf ? createFrameSampler(gl) : null;
+      if (options.perf) {
+        (window as unknown as { __pkScene?: unknown }).__pkScene = {
+          get frames() {
+            return frames;
+          },
+          get quality() {
+            return quality;
+          },
+          /** The cube's bounding box on screen, as fractions of the viewport (0..1, y down). */
+          bounds() {
+            if (!camera) return null;
+            const half = PITCH + 0.5;
+            const bob = centres[13][1];
+            let x0 = 1, x1 = -1, y0 = 1, y1 = -1;
+            for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+              const [x, y] = projectToNdc(camera, [sx * half, bob + sy * half, sz * half]);
+              x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+            }
+            return { left: (x0 + 1) / 2, right: (x1 + 1) / 2, top: (1 - y1) / 2, bottom: (1 - y0) / 2 };
+          },
+          /** Centre of a cell on screen, in fractions of the viewport (y down). */
+          cell(index: number) {
+            if (!camera) return null;
+            const [x, y] = projectToNdc(camera, centres[index]);
+            return { x: (x + 1) / 2, y: (1 - y) / 2 };
+          },
+        };
+      }
+
+      const [gr, gg, gb] = palette.ground;
+      const ink = palette.ink;
+      const acc = palette.accent;
+      const inkBase = ink.map((c) => c * 0.93) as [number, number, number];
+      const dustVertices = (mobile: boolean) =>
+        Math.round((mobile ? DUST_COUNT_MOBILE : DUST_COUNT) * (quality === 2 ? 1 : quality === 1 ? 0.5 : 0));
+
+      created.start((frame) => {
+        sampler?.begin(quality);
+        frames++;
+        still = frame.still;
+        const { width, height, dpr } = frame;
+        const cssWidth = width / dpr;
+        const mobile = cssWidth < MOBILE_WIDTH;
+
+        const gap = frame.time - lastTime;
+        const dt = Math.min(0.05, Math.max(0, gap));
+        lastTime = frame.time;
+
+        // Quality ladder: step down when 30 frames average over 20 ms, and stay down.
+        if (!still && !pinned && quality > 0) {
+          if (gap > PAUSE_GAP || gap <= 0) {
+            ladder.sum = 0;
+            ladder.count = 0;
+          } else {
+            ladder.sum += gap;
+            if (++ladder.count === LADDER_FRAMES) {
+              if ((ladder.sum / LADDER_FRAMES) * 1000 > LADDER_MS) {
+                quality = (quality - 1) as QualityLevel;
+                sessionQuality = quality;
+              }
+              ladder.sum = 0;
+              ladder.count = 0;
+            }
+          }
+        }
+        created.setMaxDpr(Math.min(mobile ? DPR_CAP_MOBILE : DPR_CAP, DPR_AT_QUALITY[quality]));
+
+        rig.step(dt, still);
+        const effectiveScroll = still ? 0 : Math.min(1, scroll);
+        const cam = rig.update(width / height, cssWidth, effectiveScroll);
+        camera = cam;
+        const bob = still ? 0 : Math.sin((frame.time / BOB_PERIOD) * Math.PI * 2) * BOB;
+        const time = quality === 0 ? 0 : frame.shaderTime;
+
+        // Pick against last frame's centres, then move the cells.
+        let under: number | null = null;
+        const ray = pointer.active ? rayThrough(cam, pointer.x, pointer.y) : null;
+        if (ray && pickable && !dragging && effectiveScroll < 1) under = pickCell(cells, centres, ray);
+        if (!dragging) {
+          const next = under ?? external;
+          if (next !== hovered) {
+            if (hovered !== null) onCell?.({ kind: "leave", cell: info(hovered) });
+            hovered = next;
+            if (hovered !== null) onCell?.({ kind: "enter", cell: info(hovered) });
+          }
+        }
+
+        let n = 0;
+        const put = (centre: readonly number[], scale: number, colour: readonly number[], wire: number, outline: number, emissive: number) => {
+          instances.set([centre[0], centre[1], centre[2], scale, colour[0], colour[1], colour[2], wire, outline, emissive, 0, 0], n * FLOATS_PER_INSTANCE);
+          n++;
+        };
+        for (const c of cells) {
+          const tween = tweens[c.index];
+          const isHot = c.index === hovered;
+          let pop: number;
+          if (still) {
+            tween.snap(0);
+            pop = 0;
+          } else {
+            tween.setTarget(isHot ? 1 : 0, frame.time);
+            pop = tween.step(frame.time);
+          }
+          const centre = cellCentre(c, bob, pop);
+          centres[c.index] = centre;
+          if (c.reserved) continue;
+          const outline = still ? (isHot ? 1 : 0) : Math.min(1, Math.max(0, pop));
+          put(centre, c.solid ? CELL_SCALE : 1, c.accent ? acc : inkBase, c.solid ? 0 : 1, outline, c.solid && c.accent ? 1 : 0);
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, instances);
+
+        // The torch: where the pointer's ray meets the floor.
+        let torchTarget = 0;
+        if (ray && quality > 0 && !still) {
+          const hit = rayFloor(ray, FLOOR);
+          if (hit) {
+            torch.x = hit[0];
+            torch.z = hit[1];
+            torchTarget = 1;
+          }
+        }
+        torch.k += (torchTarget - torch.k) * (1 - Math.exp(-dt / (dur[3] / 3000)));
+
+        const accentCentre = accent ? centres[accent.index] : [0, 0, 0];
+        const accentOn = accent ? 1 : 0;
+        const hot = hovered !== null ? cells[hovered] : null;
+        const hotAmount = hot ? (still ? 1 : Math.min(1, tweens[hot.index].value)) : 0;
+        const cubeNdc = projectToNdc(cam, [0, bob, 0]);
+
+        gl.viewport(0, 0, width, height);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.disable(gl.DEPTH_TEST);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+        gl.useProgram(bg.p);
+        gl.uniform2f(bg.u.uRes, width, height);
+        gl.uniform2f(bg.u.uCube, cubeNdc[0], cubeNdc[1]);
+        gl.uniform1f(bg.u.uTime, time);
+        gl.uniform1f(bg.u.uHalo, 0.05);
+        gl.uniform1f(bg.u.uBeam, 0.045);
+        gl.uniform1f(bg.u.uScroll, effectiveScroll);
+        gl.uniform3fv(bg.u.uInk, ink);
+        gl.uniform3fv(bg.u.uAcc, acc);
+        gl.uniform4f(bg.u.uSafe, safe.x0, safe.y0, safe.x1, safe.y1);
+        gl.bindVertexArray(emptyVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        gl.useProgram(fl.p);
+        gl.uniformMatrix4fv(fl.u.uVP, false, cam.vp);
+        gl.uniform3fv(fl.u.uCam, cam.eye);
+        gl.uniform3fv(fl.u.uInk, ink);
+        gl.uniform3fv(fl.u.uAcc, acc);
+        gl.uniform3f(fl.u.uAccPos, accentCentre[0], accentCentre[1], accentCentre[2]);
+        gl.uniform4f(fl.u.uCur, torch.x, torch.z, torch.k, 0);
+        gl.uniform4f(fl.u.uSafe, safe.x0, safe.y0, safe.x1, safe.y1);
+        gl.uniform4f(fl.u.uHot, hot ? hot.x : -9, hot ? hot.z : -9, hotAmount, 0);
+        gl.uniform2f(fl.u.uRes, width, height);
+        gl.uniform2f(fl.u.uAccColumn, accent ? accent.x : -9, accent ? accent.z : -9);
+        gl.uniform1f(fl.u.uPitch, PITCH);
+        gl.uniform1f(fl.u.uBob, bob);
+        gl.uniform1f(fl.u.uScroll, effectiveScroll);
+        gl.uniform1f(fl.u.uFog, 0.012 + effectiveScroll * 0.02);
+        gl.uniform1f(fl.u.uAccOn, accentOn);
+        gl.uniform1f(fl.u.uTime, time);
+        gl.uniform1fv(fl.u.uOcc, columnFill);
+        gl.bindVertexArray(floorVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+        gl.useProgram(cb.p);
+        gl.uniformMatrix4fv(cb.u.uVP, false, cam.vp);
+        gl.uniform1f(cb.u.uFloor, FLOOR);
+        gl.uniform3fv(cb.u.uCam, cam.eye);
+        gl.uniform3f(cb.u.uGround, gr, gg, gb);
+        gl.uniform3fv(cb.u.uInk, ink);
+        gl.uniform3fv(cb.u.uAcc, acc);
+        gl.uniform3f(cb.u.uAccPos, accentCentre[0], accentCentre[1], accentCentre[2]);
+        gl.uniform4f(cb.u.uSafe, safe.x0, safe.y0, safe.x1, safe.y1);
+        gl.uniform2f(cb.u.uRes, width, height);
+        gl.uniform1f(cb.u.uAccOn, accentOn);
+        gl.uniform1f(cb.u.uFogK, 0.06);
+        gl.uniform1f(cb.u.uFogStart, cam.distance + 1 - effectiveScroll * 16);
+        gl.uniform1f(cb.u.uCubeY, bob);
+        gl.uniform1f(cb.u.uScroll, effectiveScroll);
+        gl.bindVertexArray(cubeVao);
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthMask(true);
+        if (quality === 2) {
+          gl.uniform1f(cb.u.uMirror, 1);
+          gl.uniform1f(cb.u.uAlpha, 0.2);
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, live.length);
+          gl.clear(gl.DEPTH_BUFFER_BIT);
+        }
+        gl.uniform1f(cb.u.uMirror, 0);
+        gl.uniform1f(cb.u.uAlpha, 1);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, live.length);
+
+        const dust = dustVertices(mobile);
+        if (dust > 0) {
+          gl.depthMask(false);
+          gl.useProgram(du.p);
+          gl.uniformMatrix4fv(du.u.uVP, false, cam.vp);
+          gl.uniform1f(du.u.uTime, still ? 0 : frame.shaderTime);
+          gl.uniform1f(du.u.uDpr, dpr);
+          gl.uniform1f(du.u.uH, height / dpr);
+          gl.uniform1f(du.u.uScroll, effectiveScroll);
+          gl.uniform3fv(du.u.uCam, cam.eye);
+          gl.uniform4f(du.u.uSafe, safe.x0, safe.y0, safe.x1, safe.y1);
+          gl.uniform3fv(du.u.uInk, ink);
+          gl.bindVertexArray(dustVao);
+          gl.drawArrays(gl.POINTS, 0, dust);
+          gl.depthMask(true);
+        }
+        gl.bindVertexArray(null);
+        sampler?.end();
+
+        if (!still && parked()) {
+          sampler?.rest();
+          ladder.sum = 0;
+          ladder.count = 0;
+          return false;
+        }
+        return undefined;
+      });
+      return true;
+    },
+
+    setPointer(x, y, active) {
+      // Leaving keeps the last position (the torch fades where it was), and eases the parallax home.
+      if (active) {
+        pointer = { x, y, active: true };
+      } else {
+        pointer = { ...pointer, active: false };
+      }
+      rig.setPointer(x, y, active);
+      if (still && !parked()) wake();
+    },
+
+    setScroll(progress) {
+      const next = Math.min(1, Math.max(0, progress));
+      if (next === scroll) return;
+      const wasParked = parked();
+      scroll = next;
+      // Reduced motion ignores scroll; a parked loop stays parked until it leaves the park,
+      // and the frame that enters it draws the final state.
+      if (!still && !(wasParked && parked())) wake();
+    },
+
+    setSafeZone(rect) {
+      const next = rect ?? NO_SAFE_ZONE;
+      if (next.x0 === safe.x0 && next.y0 === safe.y0 && next.x1 === safe.x1 && next.y1 === safe.y1) return;
+      safe = next;
+      if (still || parked()) wake();
+    },
+
+    setHover(index) {
+      if (external === index) return;
+      external = index;
+      if (still || !parked()) wake();
+    },
+
+    setPickable(value) {
+      pickable = value;
+      if (!value && still) wake();
+    },
+
+    press() {
+      if (hovered !== null) onCell?.({ kind: "press", cell: info(hovered) });
+    },
+
+    drag(phase, dx = 0, dy = 0) {
+      if (phase === "start") {
+        dragging = true;
+        rig.dragStart();
+      } else if (phase === "move") {
+        rig.dragBy(dx, dy);
+      } else {
+        dragging = false;
+        rig.dragEnd();
+      }
+      if (!parked()) wake();
+    },
+
+    setQuality(level) {
+      quality = level;
+      pinned = true;
+      wake();
+    },
+
+    setPaused(value) {
+      if (paused === value) return;
+      paused = value;
+      if (!value) wake();
+    },
+
+    dispose() {
+      abort.abort(stage?.contextLost ? "context-lost" : "disposed");
+      delete (window as unknown as { __pkScene?: unknown }).__pkScene;
+      if (stage) {
+        const { gl } = stage;
+        stage.dispose();
+        // After a context loss these objects are already gone; deleting them on the restored context is an error.
+        if (!stage.contextLost) {
+          for (const b of buffers) gl.deleteBuffer(b);
+          for (const a of arrays) gl.deleteVertexArray(a);
+          for (const p of programs) gl.deleteProgram(p);
+        }
+      }
+      stage = null;
+      programs.length = 0;
+      buffers.length = 0;
+      arrays.length = 0;
+    },
+  };
+}

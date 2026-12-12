@@ -217,43 +217,6 @@
   .word-reveal {
     display: inline-block;
   }
-
-  /* Hero phase readout, driven by data-phase and --pk-phase-progress, which the
-     hero scene sets on its section. */
-  [data-phase-item] {
-    color: var(--pk-faint);
-    transition: color var(--pk-dur-4) var(--pk-ease-out);
-  }
-
-  [data-phase="0"] [data-phase-item="0"],
-  [data-phase="1"] [data-phase-item="1"],
-  [data-phase="2"] [data-phase-item="2"],
-  [data-phase="3"] [data-phase-item="3"] {
-    color: var(--pk-accent);
-  }
-
-  .phase-progress {
-    transform-origin: 0 50%;
-    transform: scaleX(var(--pk-phase-progress, 0));
-  }
-
-  /* The readout describes a live particle field: shown only while the scene is
-     "on". It always keeps its space (the hero content is bottom-anchored, so
-     removing it would shift the headline), whether the scene is starting, its
-     context is lost, or WebGL is off. */
-  [data-phase-readout] {
-    visibility: hidden;
-    opacity: 0;
-    transition:
-      opacity var(--pk-dur-5) var(--pk-ease-out),
-      visibility 0s linear var(--pk-dur-5);
-  }
-
-  [data-webgl="on"] [data-phase-readout] {
-    visibility: visible;
-    opacity: 1;
-    transition: opacity var(--pk-dur-5) var(--pk-ease-out);
-  }
 }
 
 @supports (animation-timeline: view()) {
@@ -944,4 +907,133 @@
 
 @keyframes pk-hero-leave {
   to { translate: 0 50svh; opacity: 0; }
+}
+
+/* ------------------------------------------------------------------- stage --
+   The cube scene's canvas: one fixed layer over the page (the environment is
+   light added to it), under the header and the detail layer. It never takes a
+   click or a touch; CubeStage listens on the window instead. */
+.pk-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+[data-tier="css"] .pk-stage {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-stage[data-stage="on"] {
+    animation: pk-fade var(--pk-dur-6) var(--pk-ease-inout) both;
+  }
+}
+
+/* A cell under the pointer: the hand cursor, and the drag grip while orbiting. */
+html[data-cell-hover] {
+  cursor: pointer;
+}
+
+html[data-cell-drag],
+html[data-cell-drag] * {
+  cursor: grabbing;
+  user-select: none;
+}
+
+/* ---------------------------------------------------------------- plan view --
+   The cube as three 3x3 floor plans, one per era layer. Each filled square
+   links to its Work row and lights with the cube's cell, and the other way round. */
+.pk-plan {
+  flex: 0 1 auto;
+  color: var(--pk-muted);
+}
+
+.pk-plan__layers {
+  display: flex;
+  gap: 28px;
+}
+
+.pk-plan__layer {
+  display: grid;
+  gap: 10px;
+}
+
+.pk-plan__era {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pk-plan__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 16px);
+  gap: 8px;
+}
+
+.pk-plan__cell {
+  display: block;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--pk-ink) 24%, transparent);
+  background: transparent;
+  transition:
+    background-color var(--pk-dur-2) var(--pk-ease-out),
+    border-color var(--pk-dur-2) var(--pk-ease-out);
+}
+
+.pk-plan__cell--project {
+  position: relative;
+  border-color: color-mix(in srgb, var(--pk-ink) 52%, transparent);
+  background: color-mix(in srgb, var(--pk-ink) 20%, transparent);
+}
+
+/* A 24px target round the 16px square (the gaps are 8px). */
+.pk-plan__cell--project::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+.pk-plan__cell--hollow {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--pk-ink) 14%, transparent);
+}
+
+.pk-plan__cell--reserved {
+  visibility: hidden;
+}
+
+.pk-plan__cell--project:focus-visible,
+.pk-plan__cell[data-hot] {
+  border-color: var(--pk-accent);
+  background: color-mix(in srgb, var(--pk-accent) 32%, transparent);
+}
+
+.pk-plan__cell--hollow[data-hot] {
+  background: transparent;
+}
+
+.pk-plan__cell--project:focus-visible {
+  outline: 2px solid var(--pk-accent);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .pk-plan__cell--project:hover {
+    border-color: var(--pk-accent);
+    background: color-mix(in srgb, var(--pk-accent) 32%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-plan__cell {
+    transition: none;
+  }
 }

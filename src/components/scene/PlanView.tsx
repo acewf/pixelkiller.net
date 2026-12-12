@@ -1,0 +1,59 @@
+import { site } from "@/content/site";
+import { CENTRE } from "@/content/career";
+
+const AXES = [0, 1, 2] as const;
+
+/**
+ * The cube as three small floor plans, one per era layer (newest on the left),
+ * z running down the page so the face nearest the camera is the bottom row.
+ * Each project's cell is a link to its Work row; the scene highlights the same
+ * cell when one is hovered or focused (data-plan-cell, see CubeStage), and the
+ * plan lights up when the cube's cell is hovered. It is the keyboard and
+ * screen-reader way into the cube, and the only way into it in the css tier.
+ */
+export function PlanView() {
+  const { hero, career } = site;
+  const byCell = new Map(career.projects.map((p) => [p.cell.join(","), p]));
+  const layers = [...career.eras].sort((a, b) => b.layer - a.layer);
+  return (
+    <nav aria-label={hero.plan.label} className="pk-plan">
+      <ol className="pk-plan__layers">
+        {layers.map((era) => (
+          <li key={era.id} className="pk-plan__layer">
+            <span className="pk-plan__era">{era.range}</span>
+            <ul className="pk-plan__grid">
+              {AXES.flatMap((z) =>
+                AXES.map((x) => {
+                  const key = `${x},${era.layer},${z}`;
+                  const project = byCell.get(key);
+                  const index = era.layer * 9 + z * 3 + x;
+                  if (project) {
+                    return (
+                      <li key={key}>
+                        <a
+                          href={`#project-${project.slug}`}
+                          data-plan-cell={index}
+                          aria-label={project.title}
+                          className="pk-plan__cell pk-plan__cell--project"
+                        />
+                      </li>
+                    );
+                  }
+                  const reserved = key === CENTRE.join(",");
+                  return (
+                    <li key={key} aria-hidden="true">
+                      <span
+                        data-plan-cell={reserved ? undefined : index}
+                        className={`pk-plan__cell ${reserved ? "pk-plan__cell--reserved" : "pk-plan__cell--hollow"}`}
+                      />
+                    </li>
+                  );
+                }),
+              )}
+            </ul>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}

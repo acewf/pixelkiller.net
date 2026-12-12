@@ -16,17 +16,34 @@ export interface NdcRect {
   y1: number;
 }
 
-export interface PhaseState {
-  /** Index of the shape to highlight; switches at the middle of each morph. */
-  phase: number;
-  /** 0..1 from the switch to `phase` until the switch to the next one (1 while still). */
-  progress: number;
+/** One of the cube's 27 cells, as the scene reports it. */
+export interface CellInfo {
+  /** 0..26, `y * 9 + z * 3 + x`. */
+  index: number;
+  /** [x, y, z] as in content/career.ts. */
+  cell: readonly [number, number, number];
+  /** The project that fills the cell, or null for a hollow cell. */
+  slug: string | null;
+  title: string | null;
 }
+
+/** `enter` and `leave` follow the hovered cell; `press` is a click or tap on it. */
+export interface CellEvent {
+  kind: "enter" | "leave" | "press";
+  cell: CellInfo;
+}
+
+/** Quality ladder step: 2 everything, 1 no reflection and half the dust, 0 no dust or torch. */
+export type QualityLevel = 0 | 1 | 2;
 
 export interface RendererOptions {
   palette: ScenePalette;
-  /** Called on every drawn frame. */
-  onPhase?: (state: PhaseState) => void;
+  /** Cube scene: the hovered cell changed, or a cell was pressed. */
+  onCell?: (event: CellEvent) => void;
+  /** Cube scene: sample frame times (see core/perf.ts) and expose them on `window.__pkPerf`. */
+  perf?: boolean;
+  /** Cube scene: pins the quality level and turns the ladder off. */
+  quality?: QualityLevel;
 }
 
 /**
@@ -45,6 +62,18 @@ export interface SceneRenderer {
   setScroll?(progress: number): void;
   /** Area to keep quiet behind foreground type, or null. */
   setSafeZone?(rect: NdcRect | null): void;
+  /** Cube scene: hover a cell from outside the canvas (the plan view, a Work row), or release it with null. */
+  setHover?(index: number | null): void;
+  /** Cube scene: whether the pointer may hover and press cells (false while it is over a link or button). */
+  setPickable?(pickable: boolean): void;
+  /** Cube scene: presses the hovered cell (emits a `press` event). */
+  press?(): void;
+  /** Cube scene: orbit by dragging; `dx` and `dy` are the pointer's movement in CSS pixels. */
+  drag?(phase: "start" | "move" | "end", dx?: number, dy?: number): void;
+  /** Cube scene: steps the quality ladder by hand. */
+  setQuality?(level: QualityLevel): void;
+  /** Cube scene: stops drawing while the stage is hidden or under 10% visible. */
+  setPaused?(paused: boolean): void;
   dispose(): void;
 }
 

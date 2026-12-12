@@ -1,14 +1,23 @@
 import { site } from "@/content/site";
-import { PARTICLE_COUNT } from "@/webgl/renderers/particles";
 import { ArrowRight, VoxelMark } from "../icons";
-import { HeroScene } from "../scene/HeroScene";
-import { pad } from "../SectionLabel";
+import { CubeStage } from "../scene/CubeStage";
+import { PlanView } from "../scene/PlanView";
 
 export function Hero() {
   const { hero } = site;
   return (
-    <HeroScene labelledBy="hero-title">
-      {/* Shown only in the css tier (globals.css); the WebGL tiers draw the lattice instead. */}
+    <section
+      id="top"
+      aria-labelledby="hero-title"
+      className="relative flex min-h-[860px] flex-col overflow-hidden bg-ground max-[720px]:min-h-[960px]"
+    >
+      {/* The WebGL tiers draw the cube on one fixed canvas over the page. */}
+      <CubeStage />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[300px] bg-linear-to-b from-ground/0 to-ground/86"
+      />
+      {/* Shown only in the css tier (globals.css); the WebGL tiers draw the cube instead. */}
       <div aria-hidden="true" className="css-hero">
         <div className="css-hero__stage">
           <div className="css-hero__glow" />
@@ -33,7 +42,7 @@ export function Hero() {
         </h1>
 
         <div className="mt-9 flex flex-wrap items-end justify-between gap-x-14 gap-y-9">
-          <div className="fade-in max-w-[580px] flex-[1_1_420px]">
+          <div data-hero-safe className="fade-in max-w-[580px] flex-[1_1_420px]">
             <p className="text-[clamp(17px,1.35vw,19px)] leading-[1.55] text-pretty text-ink-quiet">{hero.lead}</p>
             <div className="mt-7 flex flex-wrap gap-3">
               <a
@@ -54,23 +63,9 @@ export function Hero() {
             </div>
           </div>
 
-          <div data-phase-readout className="label-mono flex-[0_1_400px] text-muted">
-            <p className="mb-3.5">
-              {hero.readout.caption} · {Math.round(PARTICLE_COUNT / 1000)}k points
-            </p>
-            <ol aria-label={hero.readout.label} className="mb-3.5 flex flex-wrap gap-x-5 gap-y-1.5">
-              {hero.readout.phases.map((phase, i) => (
-                <li key={phase} data-phase-item={i}>
-                  {pad(i + 1)} {phase}
-                </li>
-              ))}
-            </ol>
-            <div aria-hidden="true" className="h-px bg-line/16">
-              <div className="phase-progress h-px bg-accent" />
-            </div>
-          </div>
+          <PlanView />
         </div>
       </div>
-    </HeroScene>
+    </section>
   );
 }

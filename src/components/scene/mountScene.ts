@@ -1,7 +1,7 @@
 import { resolveTheme, type ThemeDefinition } from "@/theme/themes";
 import { readScenePalette } from "@/webgl/core/palette";
 import { isCanvasContextLost } from "@/webgl/core/stage";
-import type { PhaseState, RendererFactory, SceneRenderer } from "@/webgl/core/types";
+import type { RendererFactory, RendererOptions, SceneRenderer } from "@/webgl/core/types";
 
 /** A lost context the browser has not restored by then is treated as gone for good. */
 const RESTORE_TIMEOUT_MS = 10_000;
@@ -19,7 +19,10 @@ export interface SceneController {
 export type SceneStatus = "on" | "lost" | "off";
 
 interface MountHooks {
-  onPhase?: (state: PhaseState) => void;
+  /** Passed to the renderer with the palette (cell events, the `?perf` flag, a pinned quality). */
+  options?: Omit<RendererOptions, "palette">;
+  /** The context attributes the renderer's canvas was created with (see createStage). */
+  attributes?: WebGLContextAttributes;
   onStatus?: (status: SceneStatus, renderer: SceneRenderer | null) => void;
 }
 
@@ -56,7 +59,7 @@ export function mountScene(
     const next = select(resolveTheme(root.dataset.theme))();
     pending = next;
     next
-      .mount(canvas, { palette: readScenePalette(canvas), onPhase: hooks.onPhase })
+      .mount(canvas, { ...hooks.options, palette: readScenePalette(canvas) })
       .catch((error: unknown) => {
         console.error("[webgl] mount failed", error);
         return false;
@@ -67,7 +70,7 @@ export function mountScene(
         if (ok) renderer = next;
         else next.dispose();
         // The context can read as lost before its loss event is delivered.
-        hooks.onStatus?.(ok ? "on" : lost || isCanvasContextLost(canvas) ? "lost" : "off", renderer);
+        hooks.onStatus?.(ok ? "on" : lost || isCanvasContextLost(canvas, hooks.attributes) ? "lost" : "off", renderer);
       });
   };
   const scheduleMount = () => {
