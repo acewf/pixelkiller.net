@@ -1,14 +1,11 @@
-import type { Metadata } from "next";
 import { Footer } from "@/components/Footer";
 import { ArrowRight, VoxelMark } from "@/components/icons";
 import { Nav } from "@/components/Nav";
 import { site } from "@/content/site";
 
-export const metadata: Metadata = { title: site.notFound.title };
-
 const EASE = "ease-[cubic-bezier(.2,.7,.1,1)]";
 
-export default function NotFound() {
+export function NotFoundView() {
   const { notFound } = site;
   return (
     <>

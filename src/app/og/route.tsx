@@ -4,9 +4,11 @@ import { voxelMarkSvg } from "@/components/icons";
 import { site } from "@/content/site";
 import { defaultTheme, themes } from "@/theme/themes";
 
-export const alt = site.title;
-export const size = { width: 1200, height: 630 };
-export const contentType = "image/png";
+const size = { width: 1200, height: 630 };
+
+// Prerendered at build, like every page. Outside [tier] so the URL is /og, which
+// proxy.ts's matcher skips.
+export const dynamic = "force-static";
 
 /** Per request: a slow font server must not stall the build. */
 const FONT_TIMEOUT_MS = 4000;
@@ -32,7 +34,7 @@ async function loadArchivo(text: string): Promise<ArrayBuffer | null> {
   }
 }
 
-export default async function OpengraphImage() {
+export async function GET() {
   const swatch = themes[defaultTheme].swatch;
   const [first, second] = site.hero.titleLines;
   const wordmark = site.name.toUpperCase();

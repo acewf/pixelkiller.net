@@ -1,0 +1,48 @@
+import type { Metadata, Viewport } from "next";
+import type { ReactNode } from "react";
+import { TIERS } from "@/lib/tier";
+import { tier } from "next/root-params";
+import { Analytics } from "@/components/Analytics";
+import { baseOpenGraph } from "@/content/seo";
+import { site } from "@/content/site";
+import { defaultTheme, themes } from "@/theme/themes";
+import { fontClassNames } from "../fonts";
+import "../globals.css";
+
+export const metadata: Metadata = {
+  metadataBase: new URL(site.url),
+  title: site.title,
+  description: site.hero.lead,
+  openGraph: baseOpenGraph,
+};
+
+export const viewport: Viewport = {
+  themeColor: themes[defaultTheme].swatch.ground,
+  colorScheme: themes[defaultTheme].colorScheme,
+};
+
+// One static build per tier. Docs: node_modules/next/dist/docs/app/api-reference/functions/generate-static-params.md
+export const generateStaticParams = () => TIERS.map((tier) => ({ tier }));
+
+// `dynamic = 'error'` fails the build if any page under [tier] reads cookies(),
+// headers() or other request-time data (spec criterion 12). Docs:
+// node_modules/next/dist/docs/app/guides/caching-without-cache-components.md
+export const dynamic = "error";
+
+// Only the three tiers exist; anything else is a 404. Docs:
+// node_modules/next/dist/docs/app/api-reference/file-conventions/route-segment-config/dynamicParams.md
+export const dynamicParams = false;
+
+// `tier` is a root param (the dynamic segment above the root layout), so it is
+// readable here and in any Server Component without prop drilling. Docs:
+// node_modules/next/dist/docs/app/api-reference/functions/next-root-params.md
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  return (
+    <html lang="en-GB" data-tier={await tier()} data-theme={defaultTheme} className={fontClassNames}>
+      <body className="bg-ground font-sans text-ink antialiased">
+        {children}
+        <Analytics domain={new URL(site.url).hostname} />
+      </body>
+    </html>
+  );
+}
