@@ -3,8 +3,6 @@ import { ArrowRight, VoxelMark } from "@/components/icons";
 import { Nav } from "@/components/Nav";
 import { site } from "@/content/site";
 
-const EASE = "ease-[cubic-bezier(.2,.7,.1,1)]";
-
 export function NotFoundView() {
   const { notFound } = site;
   return (
@@ -30,12 +28,10 @@ export function NotFoundView() {
           </p>
           <a
             href={notFound.cta.href}
-            className={`group mt-7 inline-flex min-h-[52px] items-center gap-3.5 self-start rounded-[2px] bg-accent px-[22px] text-base font-[650] text-on-accent transition-transform duration-300 ${EASE} hover:-translate-y-0.5`}
+            className="pk-btn pk-btn--primary mt-7 inline-flex min-h-[52px] items-center gap-3.5 self-start rounded-[2px] bg-accent px-[22px] text-base font-[650] text-on-accent"
           >
             {notFound.cta.label}
-            <ArrowRight
-              className={`block size-[18px] transition-transform duration-300 ${EASE} group-hover:translate-x-1`}
-            />
+            <ArrowRight className="pk-arrow size-[18px]" />
           </a>
         </section>
       </main>

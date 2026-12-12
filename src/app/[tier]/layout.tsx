@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { TIERS } from "@/lib/tier";
 import { tier } from "next/root-params";
 import { Analytics } from "@/components/Analytics";
+import { Chrome } from "@/components/chrome/Chrome";
 import { baseOpenGraph } from "@/content/seo";
 import { site } from "@/content/site";
 import { defaultTheme, themes } from "@/theme/themes";
@@ -41,6 +42,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <html lang="en-GB" data-tier={await tier()} data-theme={defaultTheme} className={fontClassNames}>
       <body className="bg-ground font-sans text-ink antialiased">
         {children}
+        <Chrome />
         <Analytics domain={new URL(site.url).hostname} />
       </body>
     </html>

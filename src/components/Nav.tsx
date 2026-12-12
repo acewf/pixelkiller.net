@@ -1,8 +1,9 @@
 import { site } from "@/content/site";
 import { Plus, VoxelMark } from "./icons";
 import { NavDisclosure } from "./NavDisclosure";
+import { NavEffects } from "./NavEffects";
 
-const LINK = "inline-flex min-h-11 items-center text-ink transition-colors duration-200 hover:text-accent";
+const LINK = "pk-link inline-flex min-h-11 items-center text-ink";
 
 /** Skip link plus the site header. Rendered by every page, so links point at "/#section". */
 export function Nav() {
@@ -15,13 +16,13 @@ export function Nav() {
       >
         {site.skipLink}
       </a>
-      <header className="absolute inset-x-0 top-0 z-10">
+      <header className="pk-header fixed inset-x-0 top-0 z-10">
         <div className="shell flex items-center justify-between gap-x-6 py-[18px]">
           <a href={nav.homeHref} aria-label={nav.homeLabel} className="inline-flex min-h-11 items-center gap-3 text-ink">
             <VoxelMark className="block h-[30px] w-[26px] flex-none" />
             <span className="text-[15px] font-extrabold tracking-[0.06em] uppercase [font-stretch:125%]">{site.name}</span>
           </a>
-          <nav aria-label={nav.label}>
+          <nav aria-label={nav.label} className="relative">
             <ul className="label-mono flex flex-wrap items-center gap-x-[26px] max-[720px]:hidden">
               {nav.links.map((link) => (
                 <li key={link.href}>
@@ -37,7 +38,7 @@ export function Nav() {
                 {/* Older WebKit ignores display:flex on <summary>, so the row lives on a span. */}
                 <span className={`${LINK} label-mono gap-2.5`}>
                   {nav.menu}
-                  <Plus className="block size-3.5 transition-transform duration-200 group-open:rotate-45" />
+                  <Plus className="block size-3.5 transition-transform duration-(--pk-dur-2) ease-(--pk-ease-out) group-open:rotate-45" />
                 </span>
               </summary>
               <ul className="label-mono shell absolute inset-x-0 top-full flex flex-col border-y border-hairline bg-ground py-2">
@@ -50,6 +51,7 @@ export function Nav() {
                 ))}
               </ul>
             </NavDisclosure>
+            <NavEffects />
           </nav>
         </div>
       </header>

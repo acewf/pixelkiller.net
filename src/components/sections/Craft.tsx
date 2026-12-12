@@ -4,7 +4,7 @@ import { pad, SectionLabel } from "../SectionLabel";
 export function Craft() {
   const { craft } = site;
   return (
-    <section id={craft.id} aria-labelledby="craft-title" className="border-t border-hairline">
+    <section id={craft.id} aria-labelledby="craft-title">
       <div className="shell section-y">
         <SectionLabel meta={craft} />
         <h2

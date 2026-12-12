@@ -83,6 +83,31 @@
   --pk-status-info: #98cbff;
 }
 
+/* ------------------------------------------------------------------ motion tokens --
+   The one source for every duration and easing in CSS. src/motion/tokens.ts
+   mirrors these values for JavaScript, and tokens.test.ts fails if they drift.
+   Enter with ease-out, leave with ease-in, and keep exits near 60% of the
+   entrance. Nothing blocks input for longer than the kill transition. */
+:root {
+  --pk-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --pk-ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --pk-ease-inout: cubic-bezier(0.76, 0, 0.24, 1);
+  --pk-ease-snap: cubic-bezier(0.3, 1.4, 0.4, 1);
+
+  --pk-dur-1: 90ms;
+  --pk-dur-2: 180ms;
+  --pk-dur-3: 320ms;
+  --pk-dur-4: 560ms;
+  --pk-dur-5: 900ms;
+  --pk-dur-6: 1400ms;
+
+  --pk-stagger: 45ms;
+  --pk-stagger-line: 90ms;
+
+  /* Grain steps at 12 fps: eight frames. */
+  --pk-grain-cycle: 667ms;
+}
+
 /* -------------------------------------------------------------------- base -- */
 @layer base {
   body {
@@ -126,18 +151,34 @@
   @apply font-mono text-[12px] tracking-[0.08em] uppercase;
 }
 
+/* Underline that draws left to right on enter and leaves to the right. The
+   position flips at once, which is invisible at both ends (zero width on enter,
+   full width on leave). Colour-only under reduced motion. */
 @utility link-underline {
+  --pk-ul: 2px;
   background-image: linear-gradient(currentColor, currentColor);
-  background-size: 0% 2px;
+  background-size: 0% var(--pk-ul);
   background-repeat: no-repeat;
-  background-position: 0 100%;
-  transition:
-    background-size 0.5s cubic-bezier(0.2, 0.7, 0.1, 1),
-    color 0.3s;
+  background-position: 100% 100%;
+  transition: color var(--pk-dur-3) var(--pk-ease-out);
 
-  &:hover {
-    background-size: 100% 2px;
-    color: var(--pk-accent);
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      background-size var(--pk-dur-3) var(--pk-ease-out),
+      color var(--pk-dur-3) var(--pk-ease-out);
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      background-position: 0 100%;
+      color: var(--pk-accent);
+    }
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    &:hover {
+      background-size: 100% var(--pk-ul);
+    }
   }
 }
 
@@ -154,34 +195,34 @@
 
   .line-mask > span {
     display: block;
-    animation: pk-rise 1.25s cubic-bezier(0.16, 0.84, 0.2, 1) both;
+    animation: pk-rise var(--pk-dur-5) var(--pk-ease-out) both;
   }
 
-  .line-mask + .line-mask > span {
-    animation-delay: 0.12s;
+  .line-mask:nth-child(2) > span {
+    animation-delay: var(--pk-stagger-line);
+  }
+
+  .line-mask:nth-child(3) > span {
+    animation-delay: calc(var(--pk-stagger-line) * 2);
+  }
+
+  .line-mask:nth-child(n + 4) > span {
+    animation-delay: calc(var(--pk-stagger-line) * 3);
   }
 
   .fade-in {
-    animation: pk-fade 1.2s 0.45s ease both;
+    animation: pk-fade var(--pk-dur-5) var(--pk-ease-out) calc(var(--pk-stagger-line) * 5) both;
   }
 
   .word-reveal {
     display: inline-block;
   }
 
-  .live-dot {
-    animation: pk-pulse 1.8s ease-in-out infinite;
-  }
-
-  .caret {
-    animation: pk-blink 1.06s steps(1) infinite;
-  }
-
   /* Hero phase readout, driven by data-phase and --pk-phase-progress, which the
      hero scene sets on its section. */
   [data-phase-item] {
     color: var(--pk-faint);
-    transition: color 0.6s;
+    transition: color var(--pk-dur-4) var(--pk-ease-out);
   }
 
   [data-phase="0"] [data-phase-item="0"],
@@ -204,14 +245,14 @@
     visibility: hidden;
     opacity: 0;
     transition:
-      opacity 0.8s ease,
-      visibility 0s linear 0.8s;
+      opacity var(--pk-dur-5) var(--pk-ease-out),
+      visibility 0s linear var(--pk-dur-5);
   }
 
   [data-webgl="on"] [data-phase-readout] {
     visibility: visible;
     opacity: 1;
-    transition: opacity 0.8s ease;
+    transition: opacity var(--pk-dur-5) var(--pk-ease-out);
   }
 }
 
@@ -233,9 +274,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .line-mask > span,
-  .fade-in,
-  .live-dot,
-  .caret {
+  .fade-in {
     animation: none !important;
   }
 }
@@ -278,14 +317,618 @@
   }
 }
 
-@keyframes pk-pulse {
-  50% {
-    opacity: 0.25;
+
+/* ============================================================ detail layer ==
+   Everything below is decoration: aria-hidden, pointer-events none, and never
+   the only way to reach or read anything. Motion states are written so that the
+   no-JS, reduced-motion and unsupported-timeline cases all land on the settled
+   final frame. */
+
+/* -------------------------------------------------------------------- grain --
+   One tiled 180px noise layer, overscanned by a tile on every side so the
+   stepped translation never exposes an edge. Static under reduced motion. */
+.pk-grain {
+  position: fixed;
+  top: -180px;
+  left: -180px;
+  width: calc(100% + 360px);
+  height: calc(100% + 360px);
+  z-index: 90;
+  pointer-events: none;
+  opacity: 0.07;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n' x='0' y='0' width='100%25' height='100%25'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='180' height='180' filter='url(%23n)'/></svg>");
+  background-size: 180px 180px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-grain {
+    animation: pk-grain var(--pk-grain-cycle) steps(1, end) infinite;
   }
 }
 
-@keyframes pk-blink {
-  50% {
+@keyframes pk-grain {
+  0% { translate: 0 0; }
+  12.5% { translate: -60px 40px; }
+  25% { translate: 90px -70px; }
+  37.5% { translate: -30px -110px; }
+  50% { translate: 120px 60px; }
+  62.5% { translate: -100px 90px; }
+  75% { translate: 50px 120px; }
+  87.5% { translate: -80px -40px; }
+}
+
+/* ------------------------------------------------------------------- chrome --
+   Registration crosses, scroll ruler and readout. Below 720px only the corner
+   marks (and the readout slot) remain. */
+.pk-chrome {
+  position: fixed;
+  z-index: 91;
+  pointer-events: none;
+  color: color-mix(in srgb, var(--pk-ink) 42%, transparent);
+}
+
+.pk-reg {
+  width: 14px;
+  height: 14px;
+}
+
+.pk-reg--tl { top: 18px; left: 18px; --i: 0; }
+.pk-reg--tr { top: 18px; right: 18px; --i: 1; }
+.pk-reg--bl { bottom: 18px; left: 18px; --i: 2; }
+.pk-reg--br { bottom: 18px; right: 18px; --i: 3; }
+
+.pk-reg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-reg path {
+    stroke-dashoffset: 1;
+    animation: pk-draw var(--pk-dur-3) var(--pk-ease-out) calc(var(--i) * var(--pk-stagger)) forwards;
+  }
+}
+
+@keyframes pk-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+.pk-ruler {
+  top: 76px;
+  bottom: 76px;
+  left: 18px;
+  width: 22px;
+  container-type: size;
+  background:
+    repeating-linear-gradient(to bottom, currentColor 0 1px, transparent 1px 12px) 0 0 / 6px 100% no-repeat,
+    repeating-linear-gradient(to bottom, currentColor 0 1px, transparent 1px 60px) 0 0 / 14px 100% no-repeat;
+}
+
+.pk-ruler__tick {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 22px;
+  height: 2px;
+  background: var(--pk-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-ruler {
+    transform-origin: 50% 0;
+    animation: pk-grow-y var(--pk-dur-4) var(--pk-ease-out) calc(var(--pk-stagger) * 4) both;
+  }
+}
+
+@keyframes pk-grow-y {
+  from { transform: scaleY(0); }
+  to { transform: none; }
+}
+
+@keyframes pk-ruler-travel {
+  to { translate: 0 calc(100cqh - 2px); }
+}
+
+.pk-readout {
+  right: 18px;
+  bottom: 18px;
+  display: flex;
+  gap: 14px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--pk-muted);
+}
+
+.pk-readout__static {
+  /* Clears the bottom-right registration cross. */
+  margin-right: 26px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-readout {
+    animation: pk-fade var(--pk-dur-4) var(--pk-ease-out) calc(var(--pk-stagger) * 6) both;
+  }
+}
+
+/* The ruler and readout only make sense on wide screens. */
+@media (max-width: 719.98px) {
+  .pk-ruler,
+  .pk-readout__static {
+    display: none;
+  }
+
+  .pk-reg { width: 10px; height: 10px; }
+  .pk-reg--tl { top: 6px; left: 6px; }
+  .pk-reg--tr { top: 6px; right: 6px; }
+  .pk-reg--bl { bottom: 6px; left: 6px; }
+  .pk-reg--br { bottom: 6px; right: 6px; }
+}
+
+/* Scroll progress rides the ruler, and the bottom chrome steps aside for the
+   footer. Scroll-driven, so no JavaScript; without support the tick rests at
+   the top and the chrome stays put. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pk-ruler__tick {
+      animation: pk-ruler-travel linear both;
+      animation-timeline: scroll(root);
+    }
+
+    .pk-readout,
+    .pk-reg--bl,
+    .pk-reg--br {
+      animation: pk-fade linear reverse both;
+      animation-timeline: scroll(root);
+      animation-range: 95% 100%;
+    }
+  }
+}
+
+/* ---------------------------------------------------------- section separators --
+   A hairline above each section label. On entry it draws left to right while a
+   6px accent square rides its head, then returns and parks at the left end.
+   DrawIn marks below-the-fold separators data-draw="armed", then "in". Without
+   it the separator is simply drawn. */
+.pk-sep {
+  position: relative;
+  padding-top: 20px;
+}
+
+.pk-sep::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: var(--pk-hairline);
+  transform-origin: 0 50%;
+}
+
+.pk-sep__sq {
+  position: absolute;
+  top: -2.5px;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  background: var(--pk-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-sep[data-draw="armed"]::before {
+    transform: scaleX(0);
+  }
+
+  .pk-sep[data-draw="armed"] .pk-sep__sq {
     opacity: 0;
   }
+
+  .pk-sep[data-draw="in"]::before {
+    animation: pk-draw-x var(--pk-dur-4) var(--pk-ease-out) both;
+  }
+
+  .pk-sep[data-draw="in"] .pk-sep__sq {
+    animation: pk-ride calc(var(--pk-dur-4) + var(--pk-dur-3)) linear both;
+  }
+}
+
+@keyframes pk-draw-x {
+  from { transform: scaleX(0); }
+  to { transform: none; }
+}
+
+/* Out along the hairline with the line (ease-out), then back to the park. */
+@keyframes pk-ride {
+  0% { left: 0; animation-timing-function: var(--pk-ease-out); }
+  63.6% { left: calc(100% - 6px); animation-timing-function: var(--pk-ease-inout); }
+  100% { left: 0; }
+}
+
+/* ------------------------------------------------------------------- header --
+   Fixed. Gains a hairline and a veil once the page has scrolled 40px. */
+.pk-header {
+  transition: background-color var(--pk-dur-3) var(--pk-ease-out);
+}
+
+.pk-header::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 1px;
+  background: var(--pk-hairline);
+  opacity: 0;
+  transition: opacity var(--pk-dur-3) var(--pk-ease-out);
+}
+
+.pk-header[data-scrolled] {
+  background: color-mix(in srgb, var(--pk-ground) 84%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.pk-header[data-scrolled]::after {
+  opacity: 1;
+}
+
+.pk-nav-marker {
+  position: absolute;
+  bottom: 3px;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  background: var(--pk-accent);
+  opacity: 0;
+  translate: var(--x, 0) 0;
+  pointer-events: none;
+}
+
+.pk-nav-marker[data-on] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-nav-marker {
+    transition: opacity var(--pk-dur-3) var(--pk-ease-out);
+  }
+
+  .pk-nav-marker[data-ready] {
+    transition:
+      translate var(--pk-dur-4) var(--pk-ease-inout),
+      opacity var(--pk-dur-3) var(--pk-ease-out);
+  }
+}
+
+@media (max-width: 719.98px) {
+  .pk-nav-marker {
+    display: none;
+  }
+}
+
+/* -------------------------------------------------------------------- links --
+   Underline for nav, footer, contact and project links: draws on enter, leaves
+   to the right. Same recipe as `link-underline`, 1px for the mono labels. */
+.pk-link {
+  --pk-ul: 1px;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% var(--pk-ul);
+  background-repeat: no-repeat;
+  background-position: 100% calc(50% + 0.78em);
+  transition: color var(--pk-dur-3) var(--pk-ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-link {
+    transition:
+      background-size var(--pk-dur-3) var(--pk-ease-out),
+      color var(--pk-dur-3) var(--pk-ease-out);
+  }
+}
+
+@media (hover: hover) {
+  .pk-link:hover {
+    color: var(--pk-accent);
+    background-position: 0 calc(50% + 0.78em);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .pk-link:hover {
+    background-size: 100% var(--pk-ul);
+  }
+}
+
+.pk-arrow {
+  display: block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-arrow {
+    transition: translate var(--pk-dur-3) var(--pk-ease-snap);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .pk-btn:hover .pk-arrow,
+  .pk-btn:focus-visible .pk-arrow {
+    translate: 8px 0;
+  }
+
+  .pk-link:hover .pk-arrow--ne,
+  .pk-row:hover .pk-arrow--ne {
+    translate: 6px -6px;
+  }
+}
+
+/* ------------------------------------------------------------------ buttons --
+   A fill wipes in from the edge the pointer entered (data-from, set by
+   PointerEdge; left without it). Press scales to 0.98. Reduced motion keeps the
+   fill but drops the wipe and the press. */
+.pk-btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  --pk-wipe: var(--pk-accent);
+  transition: color var(--pk-dur-3) var(--pk-ease-out);
+}
+
+.pk-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--pk-wipe);
+  clip-path: inset(0 100% 0 0);
+}
+
+.pk-btn[data-from="right"]::before { clip-path: inset(0 0 0 100%); }
+.pk-btn[data-from="top"]::before { clip-path: inset(0 0 100% 0); }
+.pk-btn[data-from="bottom"]::before { clip-path: inset(100% 0 0 0); }
+
+.pk-btn--primary {
+  --pk-wipe: var(--pk-ink);
+}
+
+.pk-btn--ghost {
+  border: 1px solid color-mix(in srgb, var(--pk-line) 30%, transparent);
+}
+
+@media (hover: hover) {
+  .pk-btn:hover,
+  .pk-btn:focus-visible {
+    color: var(--pk-on-accent);
+  }
+
+  .pk-btn:hover::before,
+  .pk-btn:focus-visible::before {
+    clip-path: inset(0);
+  }
+
+  .pk-btn--ghost:hover {
+    border-color: var(--pk-accent);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-btn {
+    transition:
+      color var(--pk-dur-3) var(--pk-ease-out),
+      scale var(--pk-dur-1) var(--pk-ease-out);
+  }
+
+  .pk-btn::before {
+    transition: clip-path var(--pk-dur-3) var(--pk-ease-out);
+  }
+
+  .pk-btn:active {
+    scale: 0.98;
+  }
+}
+
+/* --------------------------------------------------------------- work rows --
+   Accent hairline sweeps the top border, the title shifts 14px, the arrow moves
+   and the index square fills. Colour-only under reduced motion. */
+.pk-row {
+  position: relative;
+}
+
+.pk-row::before {
+  content: "";
+  position: absolute;
+  inset: -1px 0 auto 0;
+  height: 1px;
+  background: var(--pk-accent);
+  transform: scaleX(0);
+  transform-origin: 100% 50%;
+  pointer-events: none;
+}
+
+.pk-sq {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  vertical-align: 0.08em;
+  border: 1px solid var(--pk-accent);
+  background: transparent;
+  transition: background-color var(--pk-dur-1) var(--pk-ease-out);
+}
+
+@media (hover: hover) {
+  .pk-row:hover::before,
+  .pk-row:focus-within::before {
+    transform: scaleX(1);
+    transform-origin: 0 50%;
+  }
+
+  .pk-row:hover .pk-sq,
+  .pk-row:focus-within .pk-sq {
+    background: var(--pk-accent);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-row::before {
+    transition: transform var(--pk-dur-4) var(--pk-ease-out);
+  }
+
+  .pk-row-title {
+    transition: translate var(--pk-dur-3) var(--pk-ease-out);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .pk-row:hover .pk-row-title,
+  .pk-row:focus-within .pk-row-title {
+    translate: 14px 0;
+  }
+}
+
+/* ------------------------------------------------------------------ css hero --
+   The css tier's hero: the mark's isometric cube on a perspective grid plane,
+   with an ellipse shadow and an accent glow. Present in the markup of every
+   tier, shown only where <html data-tier="css">; the WebGL tiers draw their own. */
+.css-hero {
+  display: none;
+}
+
+[data-tier="css"] .css-hero {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  --cube-h: min(31svh, 320px);
+  --cube-w: calc(var(--cube-h) * 0.8710);
+}
+
+.css-hero__stage {
+  position: absolute;
+  left: 72%;
+  top: 45%;
+  width: var(--cube-w);
+  height: var(--cube-h);
+  translate: -50% -50%;
+}
+
+@media (max-width: 719.98px) {
+  [data-tier="css"] .css-hero {
+    --cube-w: 52vw;
+    --cube-h: calc(var(--cube-w) / 0.8710);
+  }
+
+  .css-hero__stage {
+    left: 50%;
+    top: 27%;
+  }
+}
+
+.css-hero__glow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 240%;
+  height: 240%;
+  translate: -50% -50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--pk-accent) 17%, transparent),
+    color-mix(in srgb, var(--pk-accent) 5%, transparent) 55%,
+    transparent
+  );
+}
+
+.css-hero__floor {
+  position: absolute;
+  left: 50%;
+  top: 94%;
+  width: calc(var(--cube-h) * 5.6);
+  height: calc(var(--cube-h) * 5.6);
+  translate: -50% -50%;
+  transform: perspective(calc(var(--cube-h) * 4.5)) rotateX(74deg);
+  /* Cell pitch matches the cube's cells; a heavier line every third. */
+  --pitch: calc(var(--cube-h) / 6);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--pk-ink) 34%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--pk-ink) 34%, transparent) 1px, transparent 1px),
+    linear-gradient(color-mix(in srgb, var(--pk-ink) 12%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--pk-ink) 12%, transparent) 1px, transparent 1px);
+  background-size:
+    calc(var(--pitch) * 3) calc(var(--pitch) * 3),
+    calc(var(--pitch) * 3) calc(var(--pitch) * 3),
+    var(--pitch) var(--pitch),
+    var(--pitch) var(--pitch);
+  background-position: center;
+  mask-image: radial-gradient(closest-side, #000 0%, rgb(0 0 0 / 0.5) 34%, transparent 96%);
+}
+
+.css-hero__pool {
+  position: absolute;
+  left: 50%;
+  top: 94%;
+  width: 150%;
+  height: 34%;
+  translate: -50% -50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--pk-accent) 30%, transparent),
+    color-mix(in srgb, var(--pk-accent) 8%, transparent) 60%,
+    transparent
+  );
+}
+
+.css-hero__shadow {
+  position: absolute;
+  left: 50%;
+  top: 95%;
+  width: 118%;
+  height: 20%;
+  translate: -50% -50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.82), rgb(0 0 0 / 0.4) 60%, transparent);
+}
+
+.css-hero__cube {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-tier="css"] .css-hero__cube {
+    animation: pk-settle var(--pk-dur-5) var(--pk-ease-out) calc(var(--pk-stagger) * 4) both;
+  }
+
+  [data-tier="css"] .css-hero__floor,
+  [data-tier="css"] .css-hero__pool,
+  [data-tier="css"] .css-hero__shadow,
+  [data-tier="css"] .css-hero__glow {
+    animation: pk-fade var(--pk-dur-5) var(--pk-ease-out) calc(var(--pk-stagger) * 10) both;
+  }
+}
+
+@keyframes pk-settle {
+  from { opacity: 0; translate: 0 -24px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+/* Half-speed scroll with a fade, as the whole hero stage leaves. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-tier="css"] .css-hero {
+      animation: pk-hero-leave linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 100svh;
+    }
+  }
+}
+
+@keyframes pk-hero-leave {
+  to { translate: 0 50svh; opacity: 0; }
 }

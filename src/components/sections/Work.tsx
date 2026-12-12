@@ -7,7 +7,7 @@ export function Work() {
   const { work, roles, career, months } = site;
   const roleById = new Map(career.roles.map((r) => [r.id, r]));
   return (
-    <section id={work.id} aria-labelledby="work-title" className="border-t border-hairline">
+    <section id={work.id} aria-labelledby="work-title">
       <div className="shell section-y">
         <SectionLabel meta={work} />
         <h2
@@ -23,15 +23,16 @@ export function Work() {
           {career.projects.map((p, i) => {
             const role = roleById.get(p.role)!;
             return (
-              <li key={p.slug} id={`project-${p.slug}`} className="reveal scroll-mt-24 border-t border-line/16 pt-[22px]">
+              <li key={p.slug} id={`project-${p.slug}`} className="reveal pk-row scroll-mt-24 border-t border-line/16 pt-[22px]">
                 <article aria-labelledby={`project-${p.slug}-title`}>
                   <p className="label-mono mb-3.5 text-muted">
+                    <i aria-hidden="true" className="pk-sq" />
                     <span className="text-accent">{pad(i + 1)}</span> · {role.org} ·{" "}
                     {formatRange(p.start, p.end, months, roles.present)}
                   </p>
                   <h3
                     id={`project-${p.slug}-title`}
-                    className="font-display text-row font-bold text-balance [font-stretch:112%]"
+                    className="pk-row-title font-display text-row font-bold text-balance [font-stretch:112%]"
                   >
                     {p.title}
                   </h3>
@@ -62,11 +63,11 @@ export function Work() {
                       data-event={p.link.event}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-6 inline-flex min-h-11 items-center gap-2 font-mono text-[13px] tracking-[0.08em] text-ink uppercase transition-colors duration-200 hover:text-accent"
+                      className="pk-link mt-6 inline-flex min-h-11 items-center gap-2 font-mono text-[13px] tracking-[0.08em] text-ink uppercase"
                     >
                       {p.link.label}
                       <span className="sr-only"> {site.newTab}</span>
-                      <ArrowUpRight className="block size-3.5" />
+                      <ArrowUpRight className="pk-arrow pk-arrow--ne size-3.5" />
                     </a>
                   )}
                 </article>

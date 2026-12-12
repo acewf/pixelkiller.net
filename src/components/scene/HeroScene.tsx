@@ -32,6 +32,12 @@ export function HeroScene({ labelledBy, children }: { labelledBy: string; childr
     const canvas = canvasRef.current;
     if (!section || !canvas) return;
 
+    // The css tier is the no-WebGL tier: it gets the CSS hero, not the lattice.
+    if (document.documentElement.dataset.tier === "css") {
+      section.dataset.webgl = "off";
+      return;
+    }
+
     const headline = section.querySelector<HTMLElement>("[data-hero-safe]");
     let live: SceneRenderer | null = null;
     let phase = -1;

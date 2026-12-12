@@ -4,7 +4,7 @@ import { pad, SectionLabel } from "../SectionLabel";
 export function Practices() {
   const { practices } = site;
   return (
-    <section id={practices.id} aria-labelledby="practices-title" className="border-t border-hairline">
+    <section id={practices.id} aria-labelledby="practices-title">
       <div className="shell section-y">
         <SectionLabel meta={practices} />
         <h2

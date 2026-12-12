@@ -5,7 +5,7 @@ import { SectionLabel } from "../SectionLabel";
 export function Roles() {
   const { roles, career, months } = site;
   return (
-    <section id={roles.id} aria-labelledby="roles-title" className="border-t border-hairline">
+    <section id={roles.id} aria-labelledby="roles-title">
       <div className="shell section-y">
         <SectionLabel meta={roles} />
         <h2
@@ -42,7 +42,7 @@ export function Roles() {
                     <a
                       href={`#project-${projects[0].slug}`}
                       aria-label={`${role.org}: ${(projects.length === 1 ? roles.projectsOne : roles.projectsOther).replace("{n}", String(projects.length)).replace(" ↑", "")}`}
-                      className="label-mono mt-3 inline-flex min-h-11 items-center text-ink transition-colors duration-200 hover:text-accent"
+                      className="pk-link label-mono mt-3 inline-flex min-h-11 items-center text-ink"
                     >
                       {(projects.length === 1 ? roles.projectsOne : roles.projectsOther)
                         .replace("{n}", String(projects.length))

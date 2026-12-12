@@ -10,14 +10,6 @@ export function ArrowRight({ className }: IconProps) {
   );
 }
 
-export function ArrowLong({ className }: IconProps) {
-  return (
-    <svg viewBox="0 0 28 28" aria-hidden="true" className={className}>
-      <path d="M4 14h19M16 7l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="1.5" />
-    </svg>
-  );
-}
-
 export function ArrowUpRight({ className }: IconProps) {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true" className={className}>

@@ -5,7 +5,7 @@ import { SectionLabel } from "../SectionLabel";
 export function Contact() {
   const { contact } = site;
   return (
-    <section id={contact.id} aria-labelledby="contact-title" className="border-t border-hairline">
+    <section id={contact.id} aria-labelledby="contact-title">
       <div className="shell pt-[clamp(96px,12vw,184px)] pb-[clamp(80px,9vw,128px)]">
         <SectionLabel meta={contact} />
         <p className="mb-[18px] text-[clamp(20px,2vw,28px)] leading-[1.3] text-ink-quiet [font-stretch:104%]">
@@ -33,11 +33,11 @@ export function Contact() {
                 data-event={link.event}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center gap-2 text-ink transition-colors duration-200 hover:text-accent"
+                className="pk-link inline-flex min-h-11 items-center gap-2 text-ink"
               >
                 {link.label}
                 <span className="sr-only"> {site.newTab}</span>
-                <ArrowUpRight className="block size-3.5" />
+                <ArrowUpRight className="pk-arrow pk-arrow--ne size-3.5" />
               </a>
             </li>
           ))}

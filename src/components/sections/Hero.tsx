@@ -1,15 +1,23 @@
 import { site } from "@/content/site";
 import { PARTICLE_COUNT } from "@/webgl/renderers/particles";
-import { ArrowRight } from "../icons";
+import { ArrowRight, VoxelMark } from "../icons";
 import { HeroScene } from "../scene/HeroScene";
 import { pad } from "../SectionLabel";
-
-const EASE = "ease-[cubic-bezier(.2,.7,.1,1)]";
 
 export function Hero() {
   const { hero } = site;
   return (
     <HeroScene labelledBy="hero-title">
+      {/* Shown only in the css tier (globals.css); the WebGL tiers draw the lattice instead. */}
+      <div aria-hidden="true" className="css-hero">
+        <div className="css-hero__stage">
+          <div className="css-hero__glow" />
+          <div className="css-hero__floor" />
+          <div className="css-hero__pool" />
+          <div className="css-hero__shadow" />
+          <VoxelMark className="css-hero__cube" />
+        </div>
+      </div>
       <div className="shell relative z-[2] flex flex-1 flex-col justify-end pt-[168px] pb-[52px]">
         <p className="fade-in label-mono mb-[22px] text-muted">{hero.eyebrow}</p>
         <h1
@@ -31,17 +39,15 @@ export function Hero() {
               <a
                 href={hero.primary.href}
                 data-event={hero.primary.event}
-                className={`group inline-flex min-h-[52px] items-center gap-3.5 rounded-[2px] bg-accent px-[22px] text-base font-[650] text-on-accent transition-transform duration-300 ${EASE} hover:-translate-y-0.5`}
+                className="pk-btn pk-btn--primary inline-flex min-h-[52px] items-center gap-3.5 rounded-[2px] bg-accent px-[22px] text-base font-[650] text-on-accent"
               >
                 {hero.primary.label}
-                <ArrowRight
-                  className={`block size-[18px] transition-transform duration-300 ${EASE} group-hover:translate-x-1`}
-                />
+                <ArrowRight className="pk-arrow size-[18px]" />
               </a>
               <a
                 href={hero.secondary.href}
                 data-event={hero.secondary.event}
-                className={`inline-flex min-h-[52px] items-center rounded-[2px] border border-line/30 px-[22px] text-base font-[550] text-ink transition-[translate,border-color] duration-300 ${EASE} hover:-translate-y-0.5 hover:border-ink`}
+                className="pk-btn pk-btn--ghost inline-flex min-h-[52px] items-center rounded-[2px] px-[22px] text-base font-[550] text-ink"
               >
                 {hero.secondary.label}
               </a>

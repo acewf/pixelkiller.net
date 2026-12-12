@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Analytics } from "@/components/Analytics";
+import { Chrome } from "@/components/chrome/Chrome";
 import { NotFoundView } from "@/components/NotFoundView";
 import { site } from "@/content/site";
 import { defaultTheme, themes } from "@/theme/themes";
@@ -26,6 +27,7 @@ export default function GlobalNotFound() {
     <html lang="en-GB" data-tier="css" data-theme={defaultTheme} className={fontClassNames}>
       <body className="bg-ground font-sans text-ink antialiased">
         <NotFoundView />
+        <Chrome />
         <Analytics domain={new URL(site.url).hostname} />
       </body>
     </html>
