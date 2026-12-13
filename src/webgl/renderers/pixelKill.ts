@@ -35,7 +35,7 @@ export type KillMode = "kill" | "assemble" | "intro" | "dither";
  */
 const SPAN: Record<Exclude<KillMode, "dither">, number> = { kill: 1.5, assemble: 1.75, intro: 3.35 };
 /** Shader seconds before the assemble's first voxel shows (the nearest cell's delay); the same number is in the vertex shader. */
-const ASSEMBLE_DELAY = 0.32;
+const ASSEMBLE_DELAY = 0.14;
 /** The share of the assemble's progress that is dead time: an assemble with nothing under it starts after it. */
 export const ASSEMBLE_LEAD_IN = ASSEMBLE_DELAY / SPAN.assemble;
 const MODE_INDEX: Record<Exclude<KillMode, "dither">, number> = { kill: 0, assemble: 1, intro: 2 };
@@ -84,7 +84,7 @@ void main(){
     if (uDir > 0.0) { off.xy = dir * (40.0 + 260.0 * aRnd.y) * e; off.y += 760.0 * t * t; off.z = (90.0 + 520.0 * aRnd.z) * e; }
     else { off.xy = -dir * (30.0 + 120.0 * aRnd.y) * e; off.z = -(400.0 + 2200.0 * aRnd.z) * e; }   // back: recede into the screen
     ang = e * (1.5 + 5.0 * aRnd.w) * sign(aRnd.y - 0.5);
-    scl = 1.0 - smoothstep(0.45, 1.0, t);
+    scl = 1.0 - smoothstep(0.3, 0.8, t);
     acc = step(mix(0.88, 0.975, uFlat), aRnd.w) * smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.1, 0.42, t));
     edge = smoothstep(0.0, 0.12, t);
   } else if (uMode == 1) {                // assemble the incoming page
