@@ -125,8 +125,12 @@ const SIZES = [
 test.describe("css tier", () => {
   test.skip(() => project() !== "css", "the css project");
 
-  test("downloads no era stage code, whatever is scrolled through", async ({ page }) => {
+  test("downloads no era stage code and no model, whatever is scrolled through", async ({ page }) => {
     const read = collectScripts(page);
+    const models: string[] = [];
+    page.on("request", (r) => {
+      if (/\/models\//.test(r.url())) models.push(r.url());
+    });
     await page.goto(path("/"));
     await page.waitForLoadState("networkidle");
     for (const id of ["era-undrd", "era-ledger", "era-square-enix", "era-gamesys", "era-mobbit", "era-leo-burnett", "roles"]) {
@@ -140,6 +144,7 @@ test.describe("css tier", () => {
       expect(body, `era stage in ${url}`).not.toContain(ERA_STAGE);
       for (const id of MODULES) expect(body, `era module ${id} in ${url}`).not.toContain(ERA_MODULE(id));
     }
+    expect(models, "models fetched in the css tier").toEqual([]);
     await expect(page.locator("canvas.pk-era-stage")).toBeHidden();
     // The css tier's own floor: the grid plane and each built era's plate.
     await expect(page.locator(".pk-grid-plane")).toHaveCount(1);
@@ -200,8 +205,12 @@ test.describe("era stage", () => {
     expect(await page.evaluate(() => (window as unknown as { __contexts: { max: number } }).__contexts.max)).toBeLessThanOrEqual(3);
   });
 
-  test("fetches an era's module only once its section is within 1.5 viewports", async ({ page }) => {
+  test("fetches an era's module and its model only once its section is within 1.5 viewports, the model's lower detail below Q2", async ({ page }) => {
     const read = collectScripts(page);
+    const models: string[] = [];
+    page.on("request", (r) => {
+      if (/\/models\/eras\//.test(r.url())) models.push(new URL(r.url()).pathname);
+    });
     await page.setViewportSize({ width: 1440, height: 900 });
     await boot(page, "/?perf#roles");
     await page.waitForTimeout(1200);
@@ -210,11 +219,34 @@ test.describe("era stage", () => {
     expect(before.some((s) => s.body.includes(ERA_STAGE)), "the stage itself is loaded").toBe(true);
     expect(before.some((s) => s.body.includes(ERA_MODULE("undrd"))), "Undrd before its section is near").toBe(false);
     expect((await hook(page))?.loaded).toEqual([]);
+    expect(models, "no model before its era is near").toEqual([]);
     await page.locator("#era-undrd").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
     await expect.poll(async () => (await hook(page))?.loaded, { timeout: 8000 }).toEqual(["undrd"]);
     await page.waitForLoadState("networkidle");
     const after = await allScripts(read);
     expect(after.some((s) => s.body.includes(ERA_MODULE("undrd")))).toBe(true);
+    // Its model, at the detail the ladder is at, and no other era's.
+    const quality = (await page.evaluate(() => (window as unknown as { __pkEra: { quality: number } }).__pkEra.quality)) as number;
+    await expect.poll(() => models.length, { timeout: 8000 }).toBeGreaterThan(0);
+    expect(models[0]).toBe(quality < 2 ? "/models/eras/undrd.lo.glb" : "/models/eras/undrd.glb");
+    expect(models.every((m) => m.startsWith("/models/eras/undrd")), `${models}`).toBe(true);
+  });
+
+  test("draws an era's model at the ladder's level: the lower detail at Q1, the full one at Q2", async ({ page }) => {
+    for (const [q, file] of [
+      [1, "/models/eras/ledger.lo.glb"],
+      [2, "/models/eras/ledger.glb"],
+    ] as const) {
+      const models: string[] = [];
+      page.on("request", (r) => {
+        if (/\/models\/eras\//.test(r.url())) models.push(new URL(r.url()).pathname);
+      });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await boot(page, `/?perf&quality=${q}`);
+      await page.locator("#era-ledger").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+      await expect.poll(() => models.includes(file), { timeout: 8000 }).toBe(true);
+      page.removeAllListeners("request");
+    }
   });
 
   test("parks: zero frames over 2 s above Work, on the bare floor, and in Roles", async ({ page }) => {
@@ -541,7 +573,8 @@ test.describe("era stage", () => {
         );
         expect(run.ms, `ran ${Math.round(run.ms)} ms`).toBeGreaterThan(1000);
         expect(run.ms).toBeLessThan(1700);
-        expect(run.cubes).toBeGreaterThan(size.pool / 3);
+        // The product is its own share of the pool (144, or 28 below 900 px: the turntable is matter too).
+        expect(run.cubes).toBeGreaterThan(size.pool / 4);
         expect((await hook(page))!.cubes).toBe(0);
         // Pressed again mid-way, it runs back.
         await page.locator("#toy-leo-burnett").evaluate((el) => (el as HTMLButtonElement).click());
