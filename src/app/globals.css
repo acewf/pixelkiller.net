@@ -244,7 +244,8 @@
 
 @keyframes pk-rise {
   from {
-    transform: translateY(108%);
+    /* Starts partly inside the mask so the headline paints at t=0 (it is the LCP element). */
+    transform: translateY(40%);
   }
   to {
     transform: none;
@@ -401,6 +402,10 @@
   bottom: 18px;
   /* Clears the bottom-right registration cross. */
   padding-right: 26px;
+  /* A fixed box (right-aligned text), so changing text never moves anything. */
+  width: 430px;
+  max-width: calc(100vw - 80px);
+  justify-content: flex-end;
   display: flex;
   gap: 14px;
   font-family: var(--font-mono);
@@ -443,6 +448,15 @@
   .pk-readout__main,
   .pk-readout__cells {
     display: none;
+  }
+
+  /* The kill count moves up beside the header, clear of the plan view at the fold. */
+  .pk-readout {
+    top: 8px;
+    bottom: auto;
+    right: 24px;
+    padding-right: 0;
+    width: auto;
   }
 
   /* Corners and the kill count only: no separator in front of it. */
@@ -969,6 +983,8 @@ html:is([data-tier="css"], [data-gl="off"])[data-intro] .css-hero__cube {
 
 html:is([data-tier="css"], [data-gl="off"])[data-intro="load"] .css-hero__cube {
   opacity: 0;
+  /* If the script never moves the intro on, the cube still appears, just after the loader's cap. */
+  animation: pk-fade var(--pk-dur-4) var(--pk-ease-out) calc(var(--pk-dur-6) * 2) both;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1153,9 +1169,11 @@ html[data-cursor="on"] .pk-cursor {
   opacity: 1;
 }
 
-html[data-cursor="on"]:not([data-cursor-native]),
-html[data-cursor="on"]:not([data-cursor-native]) * {
-  cursor: none !important;
+@media (pointer: fine) and (hover: hover) {
+  html[data-cursor="on"]:not([data-cursor-native]),
+  html[data-cursor="on"]:not([data-cursor-native]) * {
+    cursor: none !important;
+  }
 }
 
 .pk-cursor__dot {

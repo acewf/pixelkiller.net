@@ -195,7 +195,7 @@ export interface CameraRig {
    * headline); by default it is chosen below MOBILE_WIDTH. `fit` multiplies the
    * distance (above 1 shrinks the cube) when the stacked framing needs more clearance.
    */
-  update(aspect: number, cssWidth: number, scroll: number, stacked?: boolean, fit?: number): CameraState;
+  update(aspect: number, cssWidth: number, scroll: number, stacked?: boolean, fit?: number, lift?: number): CameraState;
   /** Current yaw and pitch offsets in radians (parallax plus drag), for tests and the debug hook. */
   readonly offsets: { yaw: number; pitch: number };
 }
@@ -206,6 +206,8 @@ interface Pose {
   scroll: number;
   stacked?: boolean;
   fit?: number;
+  /** Extra lens lift in NDC (stacked framing, when backing off is not enough). */
+  lift?: number;
   /** Yaw and pitch offsets (parallax, drag), radians. */
   yaw?: number;
   pitch?: number;
@@ -214,7 +216,7 @@ interface Pose {
 }
 
 /** The camera for a pose. Pure, so the scene can also ask where the cube would sit at rest. */
-export function poseCamera({ aspect, cssWidth, scroll, stacked, fit = 1, yaw: dy = 0, pitch: dp = 0, tilt = 1 }: Pose): CameraState {
+export function poseCamera({ aspect, cssWidth, scroll, stacked, fit = 1, lift = 0, yaw: dy = 0, pitch: dp = 0, tilt = 1 }: Pose): CameraState {
   const mobile = stacked ?? cssWidth < MOBILE_WIDTH;
   const yaw = YAW * tilt + dy;
   const pitch = Math.min(PITCH_MAX, PLAN_PITCH + (PITCH - PLAN_PITCH) * tilt + dp + scroll * SCROLL_PITCH);
@@ -227,7 +229,7 @@ export function poseCamera({ aspect, cssWidth, scroll, stacked, fit = 1, yaw: dy
   const projection = mat4.perspective(FOV, aspect, 1, 500);
   const lens = mobile ? LENS_MOBILE : LENS_DESKTOP;
   projection[8] -= lens.x;
-  projection[9] -= lens.y + scroll * SCROLL_LIFT;
+  projection[9] -= lens.y + lift + scroll * SCROLL_LIFT;
   const vp = mat4.mul(projection, mat4.lookAt(eye, TARGET));
   return { vp, ivp: mat4.invert(vp), eye, distance, mobile };
 }
@@ -285,13 +287,14 @@ export function createCameraRig(): CameraRig {
     setIntro(tilt) {
       introTilt = clamp(tilt);
     },
-    update(aspect, cssWidth, scroll, stacked, fit = 1) {
+    update(aspect, cssWidth, scroll, stacked, fit = 1, lift = 0) {
       return poseCamera({
         aspect,
         cssWidth,
         scroll,
         stacked,
         fit,
+        lift,
         yaw: offsets.yaw * introTilt,
         pitch: offsets.pitch * introTilt,
         tilt: introTilt,

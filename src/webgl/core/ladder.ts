@@ -9,7 +9,7 @@
  * back to the interval between frames only when that interval is not steady,
  * which is what a slow device looks like.
  *
- * Steady means a low coefficient of variation, not a multiple of 16.7 ms: 48 Hz
+ * Steady means most intervals sit near their median, not a multiple of 16.7 ms: 48 Hz
  * and 40 Hz panels, and a variable-refresh display, are just as steady as 60 Hz.
  * A steady but slow cadence on a device with no GPU timer is ambiguous (a capped
  * display, or a GPU-bound scene), so the ladder tries one step down and keeps it
@@ -34,25 +34,30 @@ export const INTERVAL_LIMIT_MS = 20;
 export const GAP_CLAMP = 0.1;
 /** A gap longer than this (s) is a pause (hidden tab, parked loop): the window starts over. */
 export const PAUSE_GAP = 0.25;
-/** Intervals whose coefficient of variation (stddev / mean) is at most this are a steady cadence. */
-export const STEADY_CV = 0.15;
 /** A steady cadence slower than this (ms) with no GPU timer earns a trial step-down (40 Hz and slower). */
 export const TRIAL_INTERVAL_MS = 24;
-/** A trial is kept only if the mean interval falls to this share of what it was, or less. */
+/** A trial is kept only if the median interval falls to this share of what it was, or less. */
 export const TRIAL_GAIN = 0.8;
 
 const mean = (values: readonly number[]) => values.reduce((a, b) => a + b, 0) / values.length;
 
-/** Coefficient of variation of the intervals: 0 for a metronome. */
-export function variation(intervalsMs: readonly number[]): number {
-  const m = mean(intervalsMs);
-  if (m <= 0) return 0;
-  return Math.sqrt(mean(intervalsMs.map((v) => (v - m) ** 2))) / m;
-}
+/** An interval counts as on the cadence when it is within this share of the median. */
+export const STEADY_BAND = 0.15;
+/** This share of the intervals must be on the cadence for it to count as steady. */
+export const STEADY_SHARE = 0.8;
 
-/** True when the intervals sit on one steady cadence, at whatever rate. */
+const median = (values: readonly number[]) => [...values].sort((x, y) => x - y)[Math.floor(values.length / 2)] ?? 0;
+
+/**
+ * True when the intervals sit on one steady cadence, at whatever rate (60, 48, 40, 30 Hz ...).
+ * Robust to hitches: a few long frames (a GC pause, a tab switch) do not make a 60 Hz window
+ * unsteady, because only the share of intervals near the median counts.
+ */
 export function steadyCadence(intervalsMs: readonly number[]): boolean {
-  return variation(intervalsMs) <= STEADY_CV;
+  if (intervalsMs.length === 0) return true;
+  const m = median(intervalsMs);
+  const near = intervalsMs.filter((v) => Math.abs(v - m) <= m * STEADY_BAND).length;
+  return near / intervalsMs.length >= STEADY_SHARE;
 }
 
 export type Verdict = "down" | "trial" | "hold";
@@ -71,13 +76,13 @@ export function decide(samples: readonly LadderSample[]): Verdict {
     return mean(timed.map((s) => s.cpu + s.gpu!)) > COST_LIMIT_MS ? "down" : "hold";
   }
   const intervals = clamped(samples);
-  const average = mean(intervals);
+  const typical = median(intervals);
   if (steadyCadence(intervals)) {
     // The cadence itself says nothing about cost; only the main thread can be judged outright.
     if (mean(samples.map((s) => s.cpu)) > COST_LIMIT_MS) return "down";
-    return average > TRIAL_INTERVAL_MS ? "trial" : "hold";
+    return typical > TRIAL_INTERVAL_MS ? "trial" : "hold";
   }
-  return average > INTERVAL_LIMIT_MS ? "down" : "hold";
+  return typical > INTERVAL_LIMIT_MS ? "down" : "hold";
 }
 
 export interface Ladder {
@@ -110,7 +115,7 @@ export function createLadder(): Ladder {
       if (window.length < LADDER_FRAMES) return "hold";
       const samples = window;
       window = [];
-      const average = mean(clamped(samples));
+      const average = median(clamped(samples));
       if (trial) {
         const { before } = trial;
         trial = null;
@@ -129,8 +134,9 @@ export function createLadder(): Ladder {
       return verdict;
     },
     reset() {
+      // A pending trial survives: the next full window judges it (a parked or hidden loop must not
+      // leave a half-judged step-down in place, nor ratchet a capped device down one level per park).
       window = [];
-      trial = null;
     },
   };
 }

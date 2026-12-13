@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createLadder, decide, LADDER_FRAMES, steadyCadence, variation, type LadderSample } from "./ladder";
+import { createLadder, decide, LADDER_FRAMES, steadyCadence, type LadderSample } from "./ladder";
 
 const run = (n: number, make: (i: number) => LadderSample) => Array.from({ length: n }, (_, i) => make(i));
 const feed = (ladder: ReturnType<typeof createLadder>, make: (i: number) => LadderSample, canStepDown = true) => {
@@ -45,8 +45,21 @@ describe("cadence by coefficient of variation", () => {
 
   it("does not count a stuttering cadence as steady", () => {
     const stutter = Array.from({ length: 30 }, (_, i) => (i % 3 === 0 ? 60 : 17));
-    expect(variation(stutter)).toBeGreaterThan(0.15);
     expect(steadyCadence(stutter)).toBe(false);
+  });
+
+  it("holds at 60 Hz through a few hitches", () => {
+    const two = (i: number) => ({ interval: i === 7 || i === 19 ? 0.1 : 0.0167, cpu: 2, gpu: null });
+    const three = (i: number) => ({ interval: i === 4 || i === 14 || i === 24 ? 0.05 : 0.0167, cpu: 2, gpu: null });
+    expect(decide(run(30, two))).toBe("hold");
+    expect(decide(run(30, three))).toBe("hold");
+    const ladder = createLadder();
+    expect(feed(ladder, two)).toBe("hold");
+    expect(feed(ladder, three)).toBe("hold");
+  });
+
+  it("still steps down for a genuinely slow, unsteady device", () => {
+    expect(decide(run(30, (i) => ({ interval: i % 2 ? 0.05 : 0.09, cpu: 2, gpu: null })))).toBe("down");
   });
 
   it("holds at a steady 48 Hz with cheap draws: no trial, no step", () => {
@@ -97,10 +110,14 @@ describe("ladder", () => {
     expect(ladder.trialing).toBe(false);
   });
 
-  it("drops a pending trial on reset", () => {
+  it("keeps a pending trial across a reset, so the next window judges it", () => {
     const ladder = createLadder();
-    feed(ladder, () => ({ interval: 0.0333, cpu: 2, gpu: null }));
+    expect(feed(ladder, () => ({ interval: 0.0333, cpu: 2, gpu: null }))).toBe("down");
     ladder.reset();
-    expect(ladder.trialing).toBe(false);
+    expect(ladder.trialing).toBe(true);
+    expect(feed(ladder, () => ({ interval: 0.0333, cpu: 2, gpu: null }))).toBe("up");
+    // Park, resume, park again: a capped device settles back and stays there.
+    ladder.reset();
+    expect(feed(ladder, () => ({ interval: 0.0333, cpu: 2, gpu: null }))).toBe("hold");
   });
 });

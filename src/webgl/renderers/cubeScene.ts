@@ -50,6 +50,8 @@ const FRAMING_MARGIN = 0.03;
 /** The stacked framing may push the camera back this far (a multiple of its distance) to clear the type. */
 const FIT_MAX = 1.3;
 const FIT_STEP = 0.05;
+/** The most the stacked cube may lift (CSS px) into the free space under the header, once backing off is not enough. */
+const LIFT_PX = 70;
 const SEED = 20040611;
 const FLOATS_PER_INSTANCE = 12;
 
@@ -357,7 +359,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
 
   // Framing: side by side, or stacked above the type; chosen once per size and cached.
   let framingKey = "";
-  let framingChoice = { stacked: false, fit: 1 };
+  let framingChoice = { stacked: false, fit: 1, lift: 0 };
 
   const info = (index: number): CellEvent["cell"] => {
     const { cell, slug, title } = cells[index];
@@ -395,15 +397,26 @@ export function createCubeSceneRenderer(): SceneRenderer {
   const chooseFraming = (aspect: number, cssWidth: number) => {
     const key = `${aspect.toFixed(4)}|${cssWidth}|${framingVersion}`;
     if (key === framingKey) return framingChoice;
-    const pose = (stacked: boolean, fit = 1) => poseCamera({ aspect, cssWidth, scroll: 0, stacked, fit });
+    const pose = (stacked: boolean, fit = 1, lift = 0) => poseCamera({ aspect, cssWidth, scroll: 0, stacked, fit, lift });
     let stacked = cssWidth < MOBILE_WIDTH;
     if (!stacked && framing.length) stacked = !clearOfType(pose(false));
     let fit = 1;
+    let lift = 0;
     if (stacked && framing.length) {
-      while (fit < FIT_MAX - 1e-6 && !clearOfType(pose(true, fit))) fit += FIT_STEP;
+      const back = (l: number) => {
+        let f = 1;
+        while (f < FIT_MAX - 1e-6 && !clearOfType(pose(true, f, l))) f += FIT_STEP;
+        return f;
+      };
+      fit = back(0);
+      if (!clearOfType(pose(true, fit, 0))) {
+        // Backing off is spent: lift the cube into the free space under the header, then back off again.
+        lift = (2 * LIFT_PX) / (cssWidth / aspect);
+        fit = back(lift);
+      }
     }
     framingKey = key;
-    framingChoice = { stacked, fit };
+    framingChoice = { stacked, fit, lift };
     return framingChoice;
   };
 
@@ -576,7 +589,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         rig.setIntro(iv.tilt);
         const effectiveScroll = still ? 0 : Math.min(1, scroll);
         const framed = chooseFraming(width / height, cssWidth);
-        const cam = rig.update(width / height, cssWidth, effectiveScroll, framed.stacked, framed.fit);
+        const cam = rig.update(width / height, cssWidth, effectiveScroll, framed.stacked, framed.fit, framed.lift);
         camera = cam;
         const bob = still ? 0 : Math.sin((frame.time / BOB_PERIOD) * Math.PI * 2) * BOB;
         const time = quality === 0 ? 0 : frame.shaderTime;

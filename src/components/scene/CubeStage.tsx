@@ -62,8 +62,15 @@ export function CubeStage() {
       const stopSkip = introOver
         ? () => {}
         : onSkip(() => {
-            if (live?.skipIntro) live.skipIntro();
-            else introOver = true;
+            if (live?.skipIntro) {
+              live.skipIntro();
+            } else {
+              // No scene yet: end the intro here, so the page is final and the session remembers it.
+              introOver = true;
+              root.dataset.intro = "done";
+              chromeState.setLoading(null);
+              rememberIntro();
+            }
           });
       const intro: IntroOptions = {
         get play() {
@@ -271,9 +278,15 @@ export function CubeStage() {
           delete root.dataset.cellHover;
           canvas.dataset.stage = status;
           chromeState.setCell(null);
+          if (status === "lost" && root.dataset.intro === "load") chromeState.setLoading(null);
           // WebGL is gone for good: the page falls back to the css tier's hero (and its intro).
           if (status === "off") {
             root.dataset.gl = "off";
+            if (root.dataset.intro === "play") {
+              // The scene died mid-tilt: nothing is left to play.
+              root.dataset.intro = "done";
+              rememberIntro();
+            }
             stopCssHero ??= startCssHero();
           } else delete root.dataset.gl;
           if (renderer) {

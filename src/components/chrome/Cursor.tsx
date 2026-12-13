@@ -36,7 +36,7 @@ type Mode = "idle" | "link" | "cell" | "native";
  * once killed, `DRAG` while orbiting, nothing over a hollow cell); a press
  * contracts them. The native cursor stays over text and fields.
  *
- * Fine pointers with motion allowed only; elsewhere this is inert markup. It is
+ * Fine pointers that can hover, with motion allowed, only; elsewhere this is inert markup. It is
  * `pointer-events: none` and `aria-hidden`, so it never intercepts a click.
  */
 export function Cursor() {
@@ -52,7 +52,7 @@ export function Cursor() {
     const labelEl = label.current;
     if (!rootEl || !dotEl || !boxEl || !labelEl) return;
     const html = document.documentElement;
-    const fine = matchMedia("(pointer: fine)");
+    const fine = matchMedia("(pointer: fine) and (hover: hover)");
     const calm = matchMedia("(prefers-reduced-motion: no-preference)");
 
     const sx: SpringState = { value: 0, velocity: 0 };
@@ -96,21 +96,35 @@ export function Cursor() {
       boxEl.style.setProperty("--h", `${sh.value.toFixed(2)}px`);
       boxEl.style.transform = `translate3d(${sx.value.toFixed(2)}px, ${sy.value.toFixed(2)}px, 0) rotate(${sr.value.toFixed(2)}deg)`;
       labelEl.style.transform = `translate3d(${(sx.value + 14).toFixed(2)}px, ${(sy.value + 14).toFixed(2)}px, 0)`;
-      // A bracketed link can move under a still pointer (scrolling): keep following it.
-      if (moving || mode === "link") frame = requestAnimationFrame(draw);
+      // Stops once the springs settle, even on a link; scroll and resize wake it (a bracketed link can move).
+      if (moving) frame = requestAnimationFrame(draw);
       else last = 0;
     };
     const wake = () => {
       if (!frame) frame = requestAnimationFrame(draw);
     };
 
+    let paintedMode: Mode | "" = "";
+    let paintedLabel: string | null = null;
+    let paintedNative = false;
     const paint = () => {
-      rootEl.dataset.mode = mode;
-      const text = mode === "native" ? null : cursorLabel(site.chrome.cursor, state);
-      labelEl.textContent = text ?? "";
-      labelEl.hidden = text === null;
-      if (mode === "native") html.dataset.cursorNative = "";
-      else delete html.dataset.cursorNative;
+      if (mode !== paintedMode) {
+        paintedMode = mode;
+        rootEl.dataset.mode = mode;
+      }
+      // The label belongs to the cell state only.
+      const text = mode === "cell" ? cursorLabel(site.chrome.cursor, state) : null;
+      if (text !== paintedLabel) {
+        paintedLabel = text;
+        labelEl.textContent = text ?? "";
+        labelEl.hidden = text === null;
+      }
+      const native = mode === "native";
+      if (native !== paintedNative) {
+        paintedNative = native;
+        if (native) html.dataset.cursorNative = "";
+        else delete html.dataset.cursorNative;
+      }
     };
 
     const classify = (target: EventTarget | null) => {
@@ -155,15 +169,19 @@ export function Cursor() {
     };
     const onLeave = () => {
       pointer = null;
+      link = null;
+      mode = "idle";
+      paint();
       delete rootEl.dataset.visible;
-      delete html.dataset.cursorNative;
     };
     const onState = (next: ChromeSnapshot) => {
       state = next;
-      if (mode === "native" || mode === "link") return;
-      mode = next.cell || next.dragging ? "cell" : "idle";
+      if (mode === "idle" || mode === "cell") mode = next.cell || next.dragging ? "cell" : "idle";
       paint();
       wake();
+    };
+    const onLayout = () => {
+      if (mode === "link") wake();
     };
 
     let on = false;
@@ -177,6 +195,8 @@ export function Cursor() {
       window.addEventListener("pointerup", onUp, { passive: true });
       window.addEventListener("pointercancel", onUp, { passive: true });
       window.addEventListener("blur", onLeave);
+      window.addEventListener("scroll", onLayout, { passive: true });
+      window.addEventListener("resize", onLayout, { passive: true });
       html.addEventListener("pointerleave", onLeave);
       const unsubscribe = chromeState.subscribe(onState);
       off = () => {
@@ -185,6 +205,8 @@ export function Cursor() {
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", onUp);
         window.removeEventListener("blur", onLeave);
+        window.removeEventListener("scroll", onLayout);
+        window.removeEventListener("resize", onLayout);
         html.removeEventListener("pointerleave", onLeave);
         unsubscribe();
         cancelAnimationFrame(frame);
