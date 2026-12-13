@@ -113,7 +113,7 @@ for (const narrow of [false, true]) {
       expect(new Set(undrd.out.map((v) => v.part))).toEqual(new Set(["boss", "rim", "vise"]));
       // With their models in, the eras fill the pool from them: the vise, the device, the dais's stones and relic, the
       // cabinet, the waiting room, the turntable and the product.
-      for (const name of ["undrd, landing", "ledger", "square-enix, landing", "gamesys", "mobbit", "leo-burnett, trainer", "leo-burnett, car", "novabase"])
+      for (const name of ["undrd, landing", "ledger", "square-enix, landing", "gamesys", "mobbit", "leo-burnett, trainer", "leo-burnett, car", "pkage", "novabase"])
         expect(objects[name].length, name).toBe(plan + body);
       // Pkage's artist cubes leave and land as themselves: fourteen whole cubes, each gated as one, and the player.
       const cubes = objects.pkage.filter((v) => v.part?.startsWith("artist"));
@@ -122,7 +122,7 @@ for (const narrow of [false, true]) {
         expect(v.s).toEqual([0.78, 0.78, 0.78]);
         expect(v.at).toBeTruthy();
       }
-      expect(objects.pkage.filter((v) => v.part === "player").length).toBe(narrow ? 8 : 24);
+      expect(objects.pkage.filter((v) => v.part === "player").length).toBe(body - 14);
       // Round bodies are round: Gamesys's bulbs are blobs.
       expect(objects.gamesys.filter((v) => v.part === "bulb").every((v) => v.k === "blob")).toBe(true);
     });
@@ -151,6 +151,15 @@ for (const narrow of [false, true]) {
           if (i < plan) expect(a[i].c, `${name}: an orange tile lent`).not.toBe(ACC);
           if (j < plan) expect(b[j].c, `${name}: an orange tile lent`).not.toBe(ACC);
         }
+      }
+    });
+
+    it("lands and lets go of each Pkage artist cube as one cube, never several merging or splitting", () => {
+      for (const [name, a, b] of handOvers) {
+        const pairs = pairUp(a, b, narrow);
+        const one = (o: Vox[], end: 0 | 1) => shares(pairs, end, o.length).filter((_, k) => o[k].part?.startsWith("artist"));
+        if (b === objects.pkage) expect(one(b, 1), name).toEqual(Array(14).fill(1));
+        if (a === objects.pkage) expect(one(a, 0), name).toEqual(Array(14).fill(1));
       }
     });
 

@@ -19,7 +19,8 @@
  *   it is red. Reduced motion: one still (pads in a pattern, the equaliser mid, alternate cubes turned), no beat.
  * - Voxels: the nine pads (the orange one is the drop), and with the model in, the fourteen cubes, each a single piece
  *   that leaves and lands as itself (gated as a whole: the base cubes at their own cell, the upper ones at the last of
- *   the cells they stand over), and the player cut from the model.
+ *   the cells they stand over), and the player cut from the model into the rest of the pool's body: one cube a piece,
+ *   so each artist cube lands as one cube growing into it, in one beat, not as a crowd merging.
  */
 import { site } from "@/content/site";
 import { createTag } from "@/components/eras/props/tag";
@@ -29,7 +30,7 @@ import { ERAS, hexToRgb, type Rgb } from "@/theme/eras";
 import { cellDelay, clamp01, ss } from "./build";
 import { project } from "./camera";
 import type { EraFactory, EraFrame, EraModel, EraModule, EraPiece, V3, Vox } from "./types";
-import { createKit, planPieces, rgbs, toVox } from "./voxels";
+import { createKit, planPieces, POOL, rgbs, toVox } from "./voxels";
 
 /** The chunk's marker: the e2e suite checks this module is fetched only when its section is near. */
 const MARKER = "pk-era-module:pkage";
@@ -122,11 +123,15 @@ const DRAW = [...names, "player", "progress"] as const;
 const PLAYER: readonly [number, number] = [2, 1];
 const FACE = (-24 * Math.PI) / 180;
 
-/** Its model: what the mesh pass draws, what is cut into pieces, and the cubes gated as wholes (types.ts `EraModel`). */
+/**
+ * Its model: what the mesh pass draws, what is cut into pieces, and the cubes gated as wholes (types.ts `EraModel`).
+ * The player is cut into the rest of the pool's body, so the body is exactly the pool's: every cube flies to one piece,
+ * and each artist cube lands as the one cube that grows into it (and leaves as one), never as many merging.
+ */
 export const MODEL: EraModel = {
   name: "pkage",
   draw: DRAW,
-  cut: [{ parts: ["player"], count: [24, 8] }],
+  cut: [{ parts: ["player"], count: [POOL.wide.body - CUBES.length, POOL.narrow.body - CUBES.length] }],
   gates: Object.fromEntries(CUBES.map((c, i) => [names[i], cubeGate(c)])),
 };
 
