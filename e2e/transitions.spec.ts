@@ -158,7 +158,7 @@ test.describe("navigation plays the transition", () => {
       expect(samples.some((s) => s.surface === "closed")).toBe(true);
       expect(flightMs(samples)).toBeGreaterThan(FIRST_MIN);
       expect(inertMs(samples)).toBeLessThan(FIRST_MAX);
-      expect(await page.locator("canvas.pk-curtain").getAttribute("data-state")).toBe("idle");
+      await expect(page.locator("canvas.pk-curtain")).toHaveAttribute("data-state", "idle");
     }
 
     // Chunk isolation survives the navigation: a tier never loads another tier's module.
@@ -287,6 +287,9 @@ test.describe("Back reassembles and the cell stays hollow", () => {
   });
 });
 
+/** Home's scroll as the controller saved it when the visitor left (a click may nudge the link into view first). */
+const savedScroll = (page: Page) => page.evaluate(() => Math.round(Number(sessionStorage.getItem("pk-home-scroll"))));
+
 test.describe("scroll", () => {
   const scrollY = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
   /** Smooth scrolling is on in the page: wait until the position holds still. */
@@ -338,11 +341,122 @@ test.describe("scroll", () => {
     await link.click();
     await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
     await idle(page);
+    const left = await savedScroll(page);
+    expect(Math.abs(left - saved)).toBeLessThan(300); // the click may scroll the link clear of the header
     await page.evaluate(() => history.back());
     await expect(link).toBeFocused({ timeout: 8000 });
     await idle(page);
     await page.waitForTimeout(1200);
+    expect(await scrollY(page)).toBe(left);
+  });
+});
+
+test.describe("scroll is put back without a transition", () => {
+  const scrollY = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
+  const rowLink = (page: Page) => page.locator(`#project-${SLUG}-title a`);
+  /** Scrolls the Work row into view, lets the smooth scroll and the row's animations settle, and returns the position. */
+  async function scrollToRow(page: Page): Promise<number> {
+    const link = rowLink(page);
+    await link.scrollIntoViewIfNeeded();
+    let last = -1;
+    await expect
+      .poll(async () => {
+        const y = await scrollY(page);
+        const same = y === last;
+        last = y;
+        return same;
+      })
+      .toBe(true);
+    await link.evaluate((el) =>
+      Promise.race([
+        Promise.all(el.closest("li")!.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))),
+        new Promise((r) => setTimeout(r, 2000)),
+      ]),
+    );
+    return scrollY(page);
+  }
+  const settleTop = (page: Page) => page.waitForTimeout(1200);
+
+  test("Back then Forward: the panel is at its top and home at its saved scroll", async ({ page }) => {
+    await boot(page);
+    expect(await scrollToRow(page)).toBeGreaterThan(500);
+    await rowLink(page).click();
+    await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    const saved = await savedScroll(page);
+    await page.evaluate(() => history.back());
+    await expect(rowLink(page)).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    await settleTop(page);
     expect(await scrollY(page)).toBe(saved);
+    await page.evaluate(() => history.forward());
+    await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    await settleTop(page);
+    expect(await scrollY(page)).toBe(0);
+  });
+
+  test("a reload of home after a transition keeps the scroll", async ({ page }) => {
+    await boot(page);
+    await scrollToRow(page);
+    await rowLink(page).click();
+    await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    await page.evaluate(() => history.back());
+    await expect(rowLink(page)).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    await settleTop(page);
+    // Scroll somewhere else, then reload: the position at the time of leaving is the one that returns.
+    await page.evaluate(() => window.scrollBy({ top: 300, behavior: "instant" }));
+    const before = await scrollY(page);
+    await page.reload();
+    await expect(page.locator("#hero-title")).toBeVisible();
+    await expect.poll(() => scrollY(page), { timeout: 5000 }).toBe(before);
+  });
+
+  test("a document Back (not from the bfcache) restores home's scroll", async ({ page }) => {
+    // An unload handler keeps the page out of the back-forward cache, so this is a real reload of home.
+    await page.addInitScript(() => addEventListener("unload", () => {}));
+    await boot(page);
+    const saved = await scrollToRow(page);
+    await page.goto(path("/does-not-exist"));
+    await page.evaluate(() => history.back());
+    await expect(page.locator("#hero-title")).toBeAttached();
+    await expect.poll(() => scrollY(page), { timeout: 5000 }).toBe(saved);
+  });
+
+  test.describe("reduced motion", () => {
+    test.use({ reducedMotion: "reduce" });
+
+    test("a cube press, then a native link, then Back: home is where it was left", async ({ page }) => {
+      const kind = await boot(page, "/?perf");
+      test.skip(kind === "css", "the css tier has no cube to press");
+      await page.waitForFunction(() => {
+        const s = (window as unknown as { __pkScene?: { intro: string; cell(i: number): unknown } }).__pkScene;
+        return s?.intro === "done" && !!s.cell(13);
+      });
+      const at = await page.evaluate((i) => (window as unknown as { __pkScene: { cell(i: number): { x: number; y: number } } }).__pkScene.cell(i), CELL);
+      const size = page.viewportSize()!;
+      await page.mouse.move(at.x * size.width, at.y * size.height);
+      await expect(page.locator("html")).toHaveAttribute("data-cell-hover", "");
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+      await page.evaluate(() => history.back());
+      await expect(page.locator("#hero-title")).toBeAttached();
+      await expect.poll(() => scrollY(page)).toBe(0);
+
+      // Now a plain link from further down the page, and Back.
+      await scrollToRow(page);
+      await rowLink(page).click();
+      await expect(page).toHaveURL(new RegExp(`/work/${SLUG}`));
+      await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+      const saved = await savedScroll(page);
+      expect(saved).toBeGreaterThan(500);
+      await page.evaluate(() => history.back());
+      await expect(rowLink(page)).toBeFocused({ timeout: 8000 });
+      await expect.poll(() => scrollY(page)).toBe(saved);
+    });
   });
 });
 
@@ -454,7 +568,7 @@ test.describe("failure paths", () => {
     await expect(page).toHaveURL(new RegExp(`/work/${SLUG}`), { timeout: 4000 });
     await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 4000 });
     await idle(page);
-    expect(await page.locator("canvas.pk-curtain").getAttribute("data-state")).toBe("idle");
+    await expect(page.locator("canvas.pk-curtain")).toHaveAttribute("data-state", "idle");
     expect(errors).toEqual([]);
   });
 
@@ -467,12 +581,12 @@ test.describe("failure paths", () => {
     await page.setViewportSize({ width: 1000, height: 700 });
     await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
     await idle(page);
+    await expect(page.locator("canvas.pk-curtain")).toHaveAttribute("data-state", "idle");
     const fit = await page.evaluate(() => {
       const c = document.querySelector<HTMLCanvasElement>("canvas.pk-curtain")!;
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      return { state: c.dataset.state, width: c.width, expected: Math.round(innerWidth * dpr) };
+      return { width: c.width, expected: Math.round(innerWidth * dpr) };
     });
-    expect(fit.state).toBe("idle");
     expect(fit.width).toBe(fit.expected);
     expect(errors).toEqual([]);
   });
@@ -491,7 +605,7 @@ test.describe("failure paths", () => {
       await expect.poll(() => page.evaluate(() => (window as unknown as { __pageshow: boolean[] }).__pageshow)).toContain(true);
     }
     await idle(page);
-    if (kind !== "css") expect(await page.locator("canvas.pk-curtain").getAttribute("data-state")).toBe("idle");
+    if (kind !== "css") await expect(page.locator("canvas.pk-curtain")).toHaveAttribute("data-state", "idle");
     // And it works again.
     await plan(page).click();
     await expect(page).toHaveURL(new RegExp(`/work/${SLUG}`));
@@ -514,7 +628,7 @@ test.describe("slow routes and tier switches", () => {
     expect(Date.now() - click).toBeLessThan(3000);
     // Input is back (not inert) while the curtain stays closed.
     expect(await page.evaluate(() => !(document.querySelector("main") as HTMLElement).inert)).toBe(true);
-    if (kind !== "css") expect(await page.locator("canvas.pk-curtain").getAttribute("data-state")).toBe("closed");
+    if (kind !== "css") await expect(page.locator("canvas.pk-curtain")).toHaveAttribute("data-state", "closed");
     await expect(page).toHaveURL(new RegExp(`/work/${SLUG}`), { timeout: 8000 });
     await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
     await idle(page);

@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect } from "react";
 import { chromeState } from "@/components/chrome/chromeState";
 import { restoreKilled } from "@/components/chrome/killed";
-import { notifyRoute, registerRouter, resetTransition, routeChanged } from "./transition";
+import { notifyRoute, registerRouter, rememberHomeScroll, resetTransition, restoreHomeScrollOnLoad, routeChanged } from "./transition";
 
 /** Marks the plan view's squares whose cell is dead (a hollow style in globals.css). */
 function markDead(killed: ReadonlySet<number>): void {
@@ -31,8 +31,12 @@ export function TransitionHost() {
       if (event.persisted) resetTransition();
     };
     window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("pagehide", rememberHomeScroll);
+    const frame = requestAnimationFrame(restoreHomeScrollOnLoad);
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("pagehide", rememberHomeScroll);
       registerRouter(null);
     };
   }, [router]);

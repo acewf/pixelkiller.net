@@ -262,20 +262,46 @@ function saveHomeScroll(): void {
   }
 }
 
+/** Scrolls at once, not smoothly, whatever the page's CSS says: `behavior: "instant"` is not honoured everywhere. */
+function scrollNow(y: number): void {
+  const root = document.documentElement;
+  const before = root.style.scrollBehavior;
+  root.style.scrollBehavior = "auto";
+  window.scrollTo(0, y);
+  root.style.scrollBehavior = before;
+}
+
 function restoreHomeScroll(): void {
   try {
     const y = Number(sessionStorage.getItem(SCROLL_KEY));
-    if (y > 0) {
-      // Not smooth, whatever the page's CSS says: `behavior: "instant"` is not honoured everywhere.
-      const root = document.documentElement;
-      const before = root.style.scrollBehavior;
-      root.style.scrollBehavior = "auto";
-      window.scrollTo(0, y);
-      root.style.scrollBehavior = before;
-    }
+    if (y > 0) scrollNow(y);
   } catch {
     /* the page stays where it is */
   }
+}
+
+/**
+ * With the browser's own restoration off (see saveHomeScroll), the controller puts every page where it
+ * belongs when the route changes without a transition: home where it was left, a panel at its top.
+ */
+function scrollForLanding(path: string): void {
+  if (path === "/") restoreHomeScroll();
+  else scrollNow(0);
+}
+
+/** Remembers home's scroll as the page goes away (a reload, a document navigation): `pagehide`. */
+export function rememberHomeScroll(): void {
+  if (location.pathname === "/" && !location.hash) saveHomeScroll();
+}
+
+/**
+ * A home page that is loading again (reload, or Back and Forward across documents) lost the browser's
+ * restoration when the controller turned it off, so it restores the position remembered at `pagehide`.
+ */
+export function restoreHomeScrollOnLoad(): void {
+  if (location.pathname !== "/" || location.hash) return;
+  const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  if (nav?.type === "reload" || nav?.type === "back_forward") restoreHomeScroll();
 }
 
 function driverFor(mode: Mode): CurtainDriver | null {
@@ -333,8 +359,8 @@ export function transition(input: TransitionRequest, { native = false } = {}): O
   }
   const mode = modeFor();
   if (mode === "cut") {
+    saveHomeScroll(); // even for a native link: the entry's own restoration is off from here on
     if (native && request.href === input.href) return "native"; // the link navigates as it is
-    saveHomeScroll();
     router?.push(request.href);
     return "started";
   }
@@ -451,6 +477,7 @@ function revealAfterPop(from: string, to: string): void {
   const mode = modeFor();
   const d = mode === "cut" ? null : driverFor(mode);
   if (!d) {
+    scrollForLanding(to);
     focusLanding(to);
     return;
   }
@@ -475,7 +502,7 @@ function revealAfterPop(from: string, to: string): void {
     try {
       await raf2();
       if (!live()) return;
-      if (to === "/") restoreHomeScroll();
+      scrollForLanding(to);
       flight("open");
       endTimer = window.setTimeout(() => {
         if (!live()) return;
