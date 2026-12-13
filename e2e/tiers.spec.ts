@@ -8,6 +8,11 @@ const SERVED: Record<string, Tier> = { "chrome-hic": "hic", "chrome-no-hic": "hi
 const project = () => test.info().project.name;
 const served = () => SERVED[project()];
 
+// The analytics host is unreachable or irrelevant in tests: keep it off the wire and out of console assertions.
+test.beforeEach(async ({ page }) => {
+  await page.route(/umami\.undrd\.app/, (route) => route.abort());
+});
+
 /** The css project asks for the css tier explicitly; every other project is served by its own headers. */
 function path(p = "/"): string {
   if (project() !== "css") return p;
@@ -52,7 +57,7 @@ test.describe("served tier and chunk isolation", () => {
     test.skip(project() !== "chrome-hic" && project() !== "css", "firefox and webkit may detect a lower tier; no-hic corrects");
     const errors: string[] = [];
     page.on("console", (m) => {
-      if (m.type() === "error" && !/umami|Failed to load resource/i.test(m.text())) errors.push(m.text());
+      if (m.type() === "error" && !m.location().url.includes("umami.undrd.app")) errors.push(m.text());
     });
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(path());
@@ -67,6 +72,10 @@ test.describe("wrong guess, too high", () => {
 
   test("corrects to overlay with no layout shift, remembers it, and the next load is overlay", async ({ page, context }) => {
     await page.addInitScript(() => {
+      // The main box as first laid out, before any enhancer can have run.
+      document.addEventListener("DOMContentLoaded", () => {
+        (window as unknown as { __box: string }).__box = JSON.stringify(document.querySelector("main")?.getBoundingClientRect());
+      });
       (window as unknown as { __cls: number }).__cls = 0;
       new PerformanceObserver((list) => {
         for (const e of list.getEntries() as unknown as { value: number; hadRecentInput: boolean }[]) {
@@ -81,9 +90,10 @@ test.describe("wrong guess, too high", () => {
     await expect(page.locator("html")).toHaveAttribute("data-tier", "hic");
 
     const box = () => page.locator("main").evaluate((el) => JSON.stringify(el.getBoundingClientRect()));
-    const before = await box();
     await expect(page.locator("html")).toHaveAttribute("data-enhancer", "overlay");
     await page.waitForLoadState("networkidle");
+    const before = await page.evaluate(() => (window as unknown as { __box: string }).__box);
+    expect(before).toBeTruthy();
     expect(await box()).toBe(before);
     expect(await page.evaluate(() => (window as unknown as { __cls: number }).__cls)).toBe(0);
 
@@ -94,6 +104,7 @@ test.describe("wrong guess, too high", () => {
     const scripts = await allScripts(read);
     expect(scripts.some((s) => s.body.includes(MARKER("overlay")))).toBe(true);
     expect(scripts.some((s) => s.body.includes(MARKER("css")))).toBe(false);
+    expect(scripts.some((s) => s.body.includes(MARKER("hic")))).toBe(false);
 
     const next = await page.reload();
     expect(next?.headers()["server-timing"]).toContain('tier;desc="overlay"');
@@ -126,8 +137,18 @@ test.describe("wrong guess, too low", () => {
   test.skip(() => project() !== "chrome-hic");
 
   test("remembers hic without switching mid-page; the next navigation is hic", async ({ page, context }) => {
-    const res = await page.goto("/?tier=overlay");
+    // The first document request claims Chromium 150, so the server guesses overlay from client hints.
+    let first = true;
+    await page.route("**/", async (route) => {
+      if (route.request().resourceType() !== "document" || !first) return route.fallback();
+      first = false;
+      // route.continue() cannot change a client hint (Chrome adds its own on the wire), so fetch it ourselves.
+      const upstream = await route.fetch({ headers: { ...route.request().headers(), "sec-ch-ua": '"Chromium";v="150"' } });
+      await route.fulfill({ response: upstream });
+    });
+    const res = await page.goto("/");
     expect(res?.headers()["server-timing"]).toContain('tier;desc="overlay"');
+    expect(res?.headers()["server-timing"]).toContain('why;desc="client-hints"');
     await expect(page.locator("html")).toHaveAttribute("data-enhancer", "overlay");
     await expect.poll(async () => (await context.cookies()).find((c) => c.name === "pk-tier")?.value).toBe("hic.v1.c158");
     await expect(page.locator("html")).toHaveAttribute("data-tier", "overlay"); // not switched mid-page
@@ -135,6 +156,31 @@ test.describe("wrong guess, too low", () => {
     const next = await page.goto("/");
     expect(next?.headers()["server-timing"]).toContain('tier;desc="hic"');
     expect(next?.headers()["server-timing"]).toContain('why;desc="cookie"');
+  });
+});
+
+test.describe("pinned tiers", () => {
+  test.skip(() => project() !== "chrome-hic");
+  const cookie = (context: import("@playwright/test").BrowserContext) =>
+    context.cookies().then((all) => all.find((c) => c.name === "pk-tier")?.value);
+
+  test("?tier=css&remember survives the probe and a reload", async ({ page, context }) => {
+    await page.goto("/?tier=css&remember");
+    // The probe detects hic here (an upward finding) and must not overwrite the pinned css.
+    await expect(page.locator("html")).toHaveAttribute("data-detected", "hic");
+    expect(await cookie(context)).toBe("css.v1.c158");
+    const next = await page.goto("/");
+    expect(next?.headers()["server-timing"]).toContain('tier;desc="css"');
+    expect(next?.headers()["server-timing"]).toContain('why;desc="cookie"');
+    await expect(page.locator("html")).toHaveAttribute("data-detected", "hic");
+    expect(await cookie(context)).toBe("css.v1.c158");
+  });
+
+  test("a plain ?tier=css writes no cookie", async ({ page, context }) => {
+    await page.goto("/?tier=css");
+    await expect(page.locator("html")).toHaveAttribute("data-detected", "hic");
+    await page.waitForTimeout(500);
+    expect(await cookie(context)).toBeUndefined();
   });
 });
 
@@ -170,6 +216,12 @@ test("404 is styled", async ({ page }) => {
 });
 
 test("back and forward show the page, not a blank canvas", async ({ page }) => {
+  const chrome = project().startsWith("chrome") || project() === "css";
+  await page.addInitScript(() => {
+    const w = window as unknown as { __pageshow: boolean[] };
+    w.__pageshow = [];
+    addEventListener("pageshow", (e) => w.__pageshow.push(e.persisted));
+  });
   await page.goto(path());
   await expect(page.locator("main h1").first()).toBeVisible();
   // textContent, not innerText: innerText follows scroll-driven reveals, which a restored scroll position changes.
@@ -177,14 +229,37 @@ test("back and forward show the page, not a blank canvas", async ({ page }) => {
   const text = await main();
   expect(text).toContain("pixels");
 
-  await page.goto(path("/does-not-exist"));
-  await page.goBack();
-  await expect.poll(main).toBe(text);
-  await expect(page.locator("main h1").first()).toBeVisible();
+  // Nothing may cover the headline: elementFromPoint at its centre must land in it, not on a stage canvas.
+  const topmostIsHeading = () =>
+    page.evaluate(() => {
+      const h = document.querySelector("main h1");
+      if (!h) return false;
+      const r = h.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!hit && h.contains(hit) && !(hit instanceof HTMLCanvasElement);
+    });
+  expect(await topmostIsHeading()).toBe(true);
 
-  await page.goForward();
-  await expect.poll(main).toContain("Page not found");
-  await page.goBack();
+  // history.back() rather than page.goBack(): a bfcache restore fires no load event, which goBack waits for.
+  const back = () => page.evaluate(() => history.back());
+  const forward = () => page.evaluate(() => history.forward());
+
+  await page.goto(path("/does-not-exist"));
+  await back();
   await expect.poll(main).toBe(text);
   await expect(page.locator("main h1").first()).toBeVisible();
+  expect(await topmostIsHeading()).toBe(true);
+  if (chrome) {
+    // Chrome only: the page really came out of the back-forward cache (Playwright disables it by default).
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __pageshow: boolean[] }).__pageshow))
+      .toContain(true);
+  }
+
+  await forward();
+  await expect.poll(main).toContain("Page not found");
+  await back();
+  await expect.poll(main).toBe(text);
+  await expect(page.locator("main h1").first()).toBeVisible();
+  expect(await topmostIsHeading()).toBe(true);
 });

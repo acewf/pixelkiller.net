@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { DETECTED_EVENT } from "@/components/tier/enhance";
+import { dur } from "@/motion/tokens";
 import { chromeState } from "@/components/chrome/chromeState";
 import type { CellEvent, IntroOptions, NdcRect, SceneRenderer } from "@/webgl/core/types";
 import { startCssHero } from "./cssHero";
@@ -332,15 +334,40 @@ export function CubeStage() {
     // css tier's downloads; they load only once the tier check has passed.
     let cancelled = false;
     let teardown: (() => void) | null = null;
-    void Promise.all([import("./mountScene"), import("@/webgl/renderers"), import("@/webgl/core/stage")]).then(
-      ([{ mountScene }, { heroRenderers }, { SCENE_ATTRIBUTES }]) => {
-        if (cancelled) return;
-        teardown = start(mountScene, (theme) => heroRenderers[theme.renderer], SCENE_ATTRIBUTES);
-      },
-    );
+    const begin = () => {
+      if (cancelled) return;
+      // The probe found no WebGL2 that performs (software GL, blocked): same as the css tier,
+      // and no context is ever created, so there is no switch from a scene to the css hero.
+      if (document.documentElement.dataset.detected === "css") {
+        canvas.dataset.stage = "off";
+        teardown = startCssHero();
+        return;
+      }
+      void Promise.all([import("./mountScene"), import("@/webgl/renderers"), import("@/webgl/core/stage")]).then(
+        ([{ mountScene }, { heroRenderers }, { SCENE_ATTRIBUTES }]) => {
+          if (cancelled) return;
+          teardown = start(mountScene, (theme) => heroRenderers[theme.renderer], SCENE_ATTRIBUTES);
+        },
+      );
+    };
+
+    // The tier enhancer's probe runs right after hydration and sets data-detected; wait for it
+    // (a page whose enhancer never ran starts anyway after a moment).
+    let giveUp: number | undefined;
+    const onDetected = () => {
+      window.clearTimeout(giveUp);
+      begin();
+    };
+    if (document.documentElement.dataset.detected) begin();
+    else {
+      window.addEventListener(DETECTED_EVENT, onDetected, { once: true });
+      giveUp = window.setTimeout(onDetected, dur[6]);
+    }
 
     return () => {
       cancelled = true;
+      window.removeEventListener(DETECTED_EVENT, onDetected);
+      window.clearTimeout(giveUp);
       teardown?.();
     };
   }, []);

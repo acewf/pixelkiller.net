@@ -30,6 +30,12 @@ npx tsc --noEmit
 `npm run e2e` needs Google Chrome 157 or newer for the html-in-canvas projects
 and, once, `npx playwright install firefox webkit` for the other two.
 
+The browser probe asks for WebGL2 with `failIfMajorPerformanceCaveat`, so a
+machine with no GPU (software GL: most CI runners, some VMs) is detected as the
+`css` tier: the cube scene never mounts there and the css hero shows instead.
+Run the e2e on a machine with a GPU, or in headed Chrome with a software-GL flag
+that Chrome does not treat as a caveat; the tier assertions assume real WebGL2.
+
 ## Structure
 
 ```
