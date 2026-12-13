@@ -461,6 +461,44 @@
   }
 }
 
+/* The sound toggle: the one clickable thing in the chrome layer, just above the readout. */
+.pk-snd {
+  position: fixed;
+  z-index: 91;
+  right: 44px;
+  bottom: 36px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--pk-ink) 42%, transparent);
+  cursor: pointer;
+}
+
+.pk-snd[aria-pressed="true"] {
+  color: var(--pk-accent, var(--pk-ink));
+}
+
+.pk-snd:hover {
+  color: var(--pk-ink);
+}
+
+.pk-snd:focus-visible {
+  outline: 1px solid var(--pk-ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 719.98px) {
+  .pk-snd {
+    right: 24px;
+    bottom: 14px;
+  }
+}
+
 /* The ruler needs the shell's side padding to clear the text: wide screens only. */
 @media (max-width: 1039.98px) {
   .pk-ruler {

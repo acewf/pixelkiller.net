@@ -109,6 +109,8 @@ export interface SiteContent {
       loading: string;
     };
     cursor: { kill: string; open: string; drag: string };
+    /** The sound toggle beside the readout: `SND OFF` / `SND ON`. */
+    sound: { label: string; on: string; off: string };
   };
   notFound: { title: string; code: string; label: string; heading: string; body: string; cta: Link };
 }
@@ -300,6 +302,7 @@ export const site: SiteContent = {
   chrome: {
     readout: { x: "X", y: "Y", cells: "cells", killed: "killed", cell: "Cell", loading: "Load" },
     cursor: { kill: "Kill", open: "Open", drag: "Drag" },
+    sound: { label: "Snd", on: "on", off: "off" },
   },
   footer: {
     line: "Pixelkiller Ltd · United Kingdom · © 2026",
