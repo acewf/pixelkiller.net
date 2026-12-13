@@ -21,7 +21,7 @@ function Title({ ch }: { ch: Chapter }) {
     <span key={i} className="pk-word">
       {[...word].map((c) => (
         <i key={i} className="pk-l" style={{ "--i": i++ } as CSSProperties}>
-          {c}
+          {c === " " ? "\u00a0" : c}
         </i>
       ))}
     </span>
