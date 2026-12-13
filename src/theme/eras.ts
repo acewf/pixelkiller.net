@@ -1,0 +1,208 @@
+/**
+ * The nine eras' colours: the single source. The CSS twin is the `[data-era="<id>"]` blocks in
+ * src/app/globals.css (eras.test.ts fails if they drift); the corridors' gradients and the chrome's
+ * ink are computed from the ramps here, and the era stage will generate its GLSL from the same stops.
+ *
+ * Dark eras keep the Signal ground and ink and re-scope only `--acc`, `--acc2` and `--pk-muted`; their
+ * colour arrives as light on the floor, up to `tint` at full build. Light eras re-scope the full set,
+ * as a theme does. Ratios are WCAG 2.x (spec #28, section 4.1).
+ */
+import type { ChapterId } from "@/content/career";
+
+export type Hex = `#${string}`;
+export type Rgb = readonly [number, number, number];
+/** A ramp stop: position 0..1 and a colour. Luminance rises along every ramp. */
+export type Stop = readonly [number, Hex];
+
+/** The Signal theme's ground and ink, the base under every dark era. */
+export const BASE = { ground: "#07080a", ink: "#ecedee", inkSoft: "#d4d7da", accent: "#ff5b37" } as const satisfies Record<string, Hex>;
+
+export interface EraPalette {
+  /** The ground at full build: a dark era's tint of light on the floor, or a light era's ground. */
+  tint: Hex;
+  ink: Hex;
+  muted: Hex;
+  /** The title accent (large text only, 3:1). */
+  acc: Hex;
+  acc2: Hex;
+  /** The accent used for small text: `--pk-accent`. */
+  textAccent: Hex;
+  /** The marker in the era list and the rail. */
+  dot: Hex;
+  /** The light its cubes throw on the floor (era stage). */
+  glow: Rgb;
+  /** The colours its cubes take in the air (era stage). */
+  flight: readonly Hex[];
+  /** Light eras only: the rest of the token set. */
+  light?: { inkSoft: Hex; inkQuiet: Hex; faint: Hex; line: Hex; onAccent: Hex };
+  /** Light eras only: the ground ramps in (dawn) and out (dusk). Each runs from the base ground at 0 to `tint` at 1. */
+  ramps?: { dawn: readonly Stop[]; dusk: readonly Stop[] };
+}
+
+export const ERAS: Record<ChapterId, EraPalette> = {
+  undrd: {
+    tint: "#0b1114",
+    ink: "#ecedee",
+    muted: "#9fb1b7",
+    acc: "#39d0c0",
+    acc2: "#ff5b37",
+    textAccent: "#ff5b37",
+    dot: "#39d0c0",
+    glow: [0.224, 0.816, 0.753],
+    flight: ["#9ea1a3", "#61696e", "#33b7ab"],
+  },
+  ledger: {
+    tint: "#0e0b1a",
+    ink: "#ecedee",
+    muted: "#aba3c9",
+    acc: "#b79cff",
+    acc2: "#5cf2b8",
+    textAccent: "#ff5b37",
+    dot: "#b79cff",
+    glow: [0.718, 0.612, 1],
+    flight: ["#b79cff", "#66549e", "#38305c", "#8570cc", "#4d4280", "#5cf2b8"],
+  },
+  "square-enix": {
+    tint: "#0a1230",
+    ink: "#ecedee",
+    muted: "#a3abcd",
+    acc: "#ffc857",
+    acc2: "#4fd1c5",
+    textAccent: "#ff5b37",
+    dot: "#ffc857",
+    glow: [1, 0.784, 0.341],
+    flight: ["#ffc857", "#b8a27a", "#4fd1c5", "#ff7a3d"],
+  },
+  gamesys: {
+    tint: "#1a0626",
+    ink: "#ecedee",
+    muted: "#c9a8d6",
+    acc: "#ffd23f",
+    acc2: "#ff6fa0",
+    textAccent: "#ff5b37",
+    dot: "#ffd23f",
+    glow: [1, 0.824, 0.247],
+    flight: ["#ffd23f", "#ff6fa0", "#8c33bf", "#ffe699"],
+  },
+  "nutri-ventures": {
+    tint: "#fff3d6",
+    ink: "#1b1f3b",
+    muted: "#4a4f73",
+    acc: "#17703a",
+    acc2: "#a82c0b",
+    textAccent: "#a82c0b",
+    dot: "#ff8a5c",
+    glow: [1, 0.76, 0.24],
+    flight: ["#f0669c", "#4fb36b", "#ffc23d", "#2eb8c4"],
+    light: { inkSoft: "#2e3357", inkQuiet: "#2e3357", faint: "#4a4f73", line: "#1b1f3b", onAccent: "#fff3d6" },
+    ramps: {
+      dawn: [[0, "#07080a"], [0.3, "#2a0f33"], [0.5, "#8f2d56"], [0.68, "#f0774a"], [0.84, "#ffc98b"], [1, "#fff3d6"]],
+      dusk: [[0, "#07080a"], [0.3, "#161433"], [0.52, "#4b3a7a"], [0.7, "#c77f9b"], [0.86, "#ffd2a6"], [1, "#fff3d6"]],
+    },
+  },
+  mobbit: {
+    tint: "#06272b",
+    ink: "#ecedee",
+    muted: "#9cc4bb",
+    acc: "#ffb000",
+    acc2: "#ff8a7a",
+    textAccent: "#ff5b37",
+    dot: "#ffb000",
+    glow: [1, 0.69, 0],
+    flight: ["#ffb000", "#ff8a7a", "#3a4a4c", "#2fb8a6"],
+  },
+  "leo-burnett": {
+    tint: "#0d0d0d",
+    ink: "#ecedee",
+    muted: "#a8a8a8",
+    acc: "#ffe600",
+    acc2: "#ff5c8a",
+    textAccent: "#ff5b37",
+    dot: "#ffe600",
+    glow: [1, 0.902, 0],
+    flight: ["#ffe600", "#ff5c8a", "#f4f4f4", "#2a2a2a"],
+  },
+  pkage: {
+    tint: "#1b0033",
+    ink: "#ecedee",
+    muted: "#c2a6da",
+    acc: "#ff6fe0",
+    acc2: "#c6ff00",
+    textAccent: "#ff5b37",
+    dot: "#ff6fe0",
+    glow: [1, 0.435, 0.878],
+    flight: ["#ff6fe0", "#c6ff00", "#ff9ad5", "#ffffff"],
+  },
+  novabase: {
+    tint: "#eef2f7",
+    ink: "#10233f",
+    muted: "#4a5b78",
+    acc: "#0b4fb8",
+    acc2: "#8a4600",
+    textAccent: "#b23a12",
+    dot: "#5b7fb8",
+    glow: [0.043, 0.31, 0.722],
+    flight: ["#0b4fb8", "#c99a2e", "#8a9bb5", "#ffffff"],
+    light: { inkSoft: "#23385a", inkQuiet: "#23385a", faint: "#4a5b78", line: "#10233f", onAccent: "#eef2f7" },
+    ramps: {
+      dawn: [[0, "#07080a"], [0.3, "#0d1a33"], [0.5, "#1f3d6e"], [0.68, "#5b7fb8"], [0.84, "#a9c0e0"], [1, "#eef2f7"]],
+      dusk: [[0, "#07080a"], [0.3, "#11152a"], [0.52, "#2a3558"], [0.7, "#6a7fa6"], [0.86, "#b8c6dc"], [1, "#eef2f7"]],
+    },
+  },
+};
+
+/** The bare floor before the first era and after the last: no body, three greys. */
+export const DATUM = { glow: [0.8, 0.5, 0.42] as Rgb, flight: ["#9ea1a3", "#68696f", "#ccced4"] as readonly Hex[] };
+
+/* ------------------------------------------------------------------ colour maths */
+
+export const hexToRgb = (hex: string): Rgb => {
+  const h = hex.replace("#", "");
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as unknown as Rgb;
+};
+
+export const rgbToCss = (c: Rgb): string => `rgb(${c.map((v) => Math.round(v * 255)).join(" ")})`;
+
+/** WCAG 2.x relative luminance. */
+export function luminance(c: Rgb | string): number {
+  const rgb = typeof c === "string" ? hexToRgb(c) : c;
+  const f = (v: number) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]);
+}
+
+/** WCAG 2.x contrast ratio, 1..21. */
+export function contrast(a: Rgb | string, b: Rgb | string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** The colour of a ramp at `t` (0..1): linear in sRGB between stops, as a CSS gradient draws it. */
+export function rampAt(stops: readonly Stop[], t: number): Rgb {
+  const x = Math.min(1, Math.max(0, t));
+  for (let i = 1; i < stops.length; i++) {
+    const [p0, c0] = stops[i - 1];
+    const [p1, c1] = stops[i];
+    if (x <= p1 || i === stops.length - 1) {
+      const k = p1 === p0 ? 1 : Math.min(1, Math.max(0, (x - p0) / (p1 - p0)));
+      const a = hexToRgb(c0);
+      const b = hexToRgb(c1);
+      return [0, 1, 2].map((j) => a[j] + (b[j] - a[j]) * k) as unknown as Rgb;
+    }
+  }
+  return hexToRgb(stops[stops.length - 1][1]);
+}
+
+/**
+ * Where a ramp sits in its corridor: it starts 10% in and ends 10% before the end, so the corridor's
+ * ends are flat. The CSS gradient (`corridorGradient`) and the chrome (`ground.ts`) both use this.
+ */
+export const RAMP_INSET = 0.1;
+
+/**
+ * A corridor's CSS background. A dawn runs dark to light downwards; a dusk light to dark, so its
+ * stops are read backwards.
+ */
+export function corridorGradient(stops: readonly Stop[], dir: "dawn" | "dusk"): string {
+  const at = (p: number) => `${+((RAMP_INSET + (1 - 2 * RAMP_INSET) * p) * 100).toFixed(2)}%`;
+  return `linear-gradient(${dir === "dawn" ? "to bottom" : "to top"}, ${stops.map(([p, c]) => `${c} ${at(p)}`).join(", ")})`;
+}

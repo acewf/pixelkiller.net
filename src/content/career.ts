@@ -63,10 +63,44 @@ export interface Project {
   cell: Cell;
 }
 
+/**
+ * The nine scroll eras of Work. Called chapters in code, because `Era` is already the cube's three layers;
+ * "era" is the word in copy, in CSS (`data-era`) and in the anchors (`#era-<id>`).
+ */
+export type ChapterId =
+  | "undrd"
+  | "ledger"
+  | "square-enix"
+  | "gamesys"
+  | "nutri-ventures"
+  | "mobbit"
+  | "leo-burnett"
+  | "pkage"
+  | "novabase";
+
+export interface Chapter {
+  id: ChapterId;
+  /** 1..9, newest first. */
+  n: number;
+  /** The era's short name: the era list, the rail, the readout, the Roles links. */
+  name: string;
+  /** The employer or product, shown as the era's title. */
+  title: string;
+  /** The part of the title drawn in the era's accent (a word of it, or all of it). */
+  accent: string;
+  /** The era's roles, main role first. Its projects belong to the main role. */
+  roles: RoleId[];
+  /** Short roles folded into this era: "Also in these years". */
+  also: RoleId[];
+  /** A light-ground era (reached by a dawn and left by a dusk). */
+  light: boolean;
+}
+
 export interface Career {
   eras: Era[]; // layer 0..2
   roles: Role[]; // newest start first
   projects: Project[]; // newest start first; the Work list order
+  chapters: Chapter[]; // newest first
 }
 
 /** The centre cell is not visible from outside, so it never holds a project. */
@@ -414,5 +448,16 @@ export const career: Career = {
       stack: ["Flash", "ActionScript 2", "ActionScript 3"],
       cell: [2, 0, 2],
     },
+  ],
+  chapters: [
+    { id: "undrd", n: 1, name: "Undrd", title: "Undrd Control", accent: "Control", roles: ["pixelkiller"], also: [], light: false },
+    { id: "ledger", n: 2, name: "Ledger", title: "Ledger", accent: "Ledger", roles: ["ledger"], also: [], light: false },
+    { id: "square-enix", n: 3, name: "Square Enix", title: "Square Enix", accent: "Enix", roles: ["square-enix"], also: [], light: false },
+    { id: "gamesys", n: 4, name: "Gamesys", title: "Gamesys", accent: "Gamesys", roles: ["gamesys"], also: [], light: false },
+    { id: "nutri-ventures", n: 5, name: "Nutri-Ventures", title: "Nutri-Ventures", accent: "Nutri-Ventures", roles: ["the-hotel"], also: ["euro-m"], light: true },
+    { id: "mobbit", n: 6, name: "Mobbit", title: "Mobbit", accent: "Mobbit", roles: ["mobbit"], also: ["freelance"], light: false },
+    { id: "leo-burnett", n: 7, name: "Leo Burnett", title: "Leo Burnett", accent: "Burnett", roles: ["leo-burnett"], also: ["havas"], light: false },
+    { id: "pkage", n: 8, name: "Pkage", title: "Pkage", accent: "Pkage", roles: ["pkage"], also: [], light: false },
+    { id: "novabase", n: 9, name: "Novabase", title: "Novabase", accent: "Novabase", roles: ["novabase"], also: [], light: true },
   ],
 };

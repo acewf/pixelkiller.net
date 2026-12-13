@@ -88,6 +88,35 @@ export function assertContent(site: SiteContent): void {
   sorted(career.roles, "roles");
   sorted(career.projects, "projects");
 
+  // Chapters: the nine eras of Work.
+  const roleStart = new Map(career.roles.map((r) => [r.id, stamp(r.start)]));
+  const home = new Map<string, string>();
+  const chapterIds = new Set<string>();
+  career.chapters.forEach((ch, i) => {
+    if (!KEBAB.test(ch.id)) fail(`chapter id "${ch.id}" is not kebab-case`);
+    if (chapterIds.has(ch.id)) fail(`duplicate chapter id "${ch.id}"`);
+    chapterIds.add(ch.id);
+    if (ch.n !== i + 1) fail(`chapter "${ch.id}" is number ${ch.n} but sits at position ${i + 1}`);
+    if (ch.roles.length === 0) fail(`chapter "${ch.id}" has no main role`);
+    if (!ch.title.includes(ch.accent)) fail(`chapter "${ch.id}" accent "${ch.accent}" is not part of its title`);
+    for (const role of [...ch.roles, ...ch.also]) {
+      if (!roleIds.has(role)) fail(`chapter "${ch.id}" has unknown role "${role}"`);
+      const other = home.get(role);
+      if (other) fail(`role "${role}" is in two chapters ("${other}" and "${ch.id}")`);
+      home.set(role, ch.id);
+    }
+    if (!career.projects.some((p) => p.role === ch.roles[0])) fail(`chapter "${ch.id}" has no project`);
+    const prev = career.chapters[i - 1];
+    if (prev && roleStart.get(prev.roles[0])! < roleStart.get(ch.roles[0])!) {
+      fail(`chapters must be sorted newest first ("${ch.id}" starts after "${prev.id}")`);
+    }
+  });
+  for (const r of career.roles) if (!home.has(r.id)) fail(`role "${r.id}" is in no chapter`);
+  const mains = new Set(career.chapters.map((ch) => ch.roles[0]));
+  for (const p of career.projects) {
+    if (!mains.has(p.role)) fail(`project "${p.slug}" belongs to role "${p.role}", which is no chapter's main role`);
+  }
+
   const { items } = site.craft;
   if (items.length < 3 || items.length > 6) fail(`craft needs 3 to 6 items, found ${items.length}`);
   const craftIds = new Set<string>();
