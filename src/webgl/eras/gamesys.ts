@@ -10,7 +10,8 @@
  * - Toy: "Spin": the reels run and settle on the line; the bulbs flash; the win pays out in gold cubes (40, or 18
  *   below 900 px), thrown, bouncing once, gone in about 2 s, on their own instance buffer. The page's only reward
  *   burst; off at Q1 and under reduced motion, and only ever from the toy.
- * - Voxels: nine blank tiles (markings, size zero) and the 20 bulbs on the ring at ±2.5; spares park at the bulbs.
+ * - Voxels: nine raised tiles (blank as they land, turned over as they leave) and the 20 bulbs on the ring at ±2.5,
+ *   round, each a single piece that splits in the air.
  */
 import { site } from "@/content/site";
 import { createTag } from "@/components/eras/props/tag";
@@ -18,8 +19,8 @@ import { CREDITS_START, CREDITS_WIN } from "@/components/eras/toys/logic";
 import { ERAS, hexToRgb } from "@/theme/eras";
 import { lin, ss } from "./build";
 import { project } from "./camera";
-import type { EraFactory, EraFrame, EraModule, Vox } from "./types";
-import { body, createKit, planMarkings, rgbs, STRIDE } from "./voxels";
+import type { EraFactory, EraFrame, EraModule, V3, Vox } from "./types";
+import { createKit, planPieces, rgbs, STRIDE } from "./voxels";
 
 /** The chunk's marker: the e2e suite checks this module is fetched only when its section is near. */
 const MARKER = "pk-era-module:gamesys";
@@ -174,7 +175,7 @@ const SEEP = /* glsl */ `
     float bdeco = deco * (1.0 - 0.85 * textSide) * (1.0 - under);
     vec3 bulbC = mix(PINK, GOLD, max(onRing, uWin.x));
     float bfog = exp(-vd * 0.03);
-    pkPaint(mix(bulbC, vec3(1.0), 0.55 * tw), aa(dnl - 0.085, px) * far * lit * bfog * bdeco * flr);
+    pkPaint(mix(bulbC, vec3(1.0), 0.55 * tw), aa(dnl - 0.085, px) * far * (1.0 - onRing) * lit * bfog * bdeco * flr);
     col += bulbC * exp(-dnl * dnl / 0.035) * 0.55 * tw * far * lit * bfog * dark * bdeco * flr;
 `;
 
@@ -183,6 +184,24 @@ const SEEP = /* glsl */ `
  * the orange cell; alive, the three columns run as reels. The window's frame, and the pay line once the reels rest.
  */
 const OBJECT = /* glsl */ `
+    float hT = 0.06 * step(0.0005, rest);
+    vec2 gp = pkPlaneAt(rf, hT), gq = abs(fract(gp + 1.5) - 0.5), fq = abs(f - 0.5);
+    float gTop = step(max(abs(gp.x), abs(gp.y)), 1.5) * step(max(gq.x, gq.y), 0.42) * step(0.001, hT);
+    float gWall = (1.0 - gTop) * step(box, 1.5) * step(max(fq.x, fq.y), 0.42) * step(0.001, hT) * pkPresent(p, uVin, uVout);
+    if (gTop > 0.5) { p = gp; ci = clamp(floor(gp + 1.5), 0.0, 2.0); f = fract(gp + 1.5); box = max(abs(gp.x), abs(gp.y)); isAcc = step(ci.x, 0.5) * step(1.5, ci.y); if (pkPresent(gp, uVin, uVout) > 0.5) zHit = dot(vec3(gp.x, hT, gp.y) - uCam, uF); }
+    col = mix(col, mix(vec3(0.16, 0.08, 0.2), ACC * 0.55, isAcc) * (fq.x > fq.y ? 0.63 : 0.42), gWall * deco);
+    vec2 bp = pkPlaneAt(rf, 0.085), bn = round(bp - 0.5) + 0.5;
+    if (abs(max(abs(bn.x), abs(bn.y)) - 2.5) < 0.01 && pkPresent(bn, uVin, uVout) > 0.5) {
+      vec3 oc = uCam - vec3(bn.x, 0.085, bn.y); float bb = dot(oc, rd), dd = bb * bb - dot(oc, oc) + 0.0072;
+      if (dd > 0.0) {
+        float tb = -bb - sqrt(dd); vec3 nb = normalize(oc + rd * tb);
+        float per = bn.y <= -2.49 ? bn.x + 2.5 : bn.x >= 2.49 ? 7.5 + bn.y : bn.y >= 2.49 ? 12.5 - bn.x : 17.5 - bn.y;
+        float on = mix(mix(0.4, 1.0, step(0.5, fract(per * 0.5 + floor(uTime * 2.6) * 0.5))), 0.5 + 0.5 * step(0.5, fract(uTime * 6.0)), uWin.x);
+        vec3 bc = mix(GOLD, vec3(1.0), 0.45 * on);
+        col = mix(col, bc * (0.5 + 0.5 * max(dot(nb, normalize(vec3(-0.4, 0.8, 0.4))), 0.0)) * (0.55 + 0.45 * on) + vec3(1.0) * pow(max(nb.y, 0.0), 12.0) * 0.5, deco);
+        zHit = tb * dot(rd, uF);
+      }
+    }
     float fk = clamp(smoothstep(0.72, 0.88, uW) * 2.5 - (ci.x + 2.0 - ci.y) * 0.36, 0.0, 1.0);
     if (box < 1.5 && pkPresent(p, uVin, uVout) > 0.5) {
       float off = ci.x < 0.5 ? uReel.x : ci.x < 1.5 ? uReel.y : uReel.z;
@@ -212,14 +231,16 @@ const OBJECT = /* glsl */ `
     col = mix(col, GOLD, aa(abs(p.y) - px * 1.5, px) * step(abs(abs(p.x) - 1.78), 0.2) * uWin.y * deco * flr);
 `;
 
-/** Its object as voxels: the plan's squares as blank tiles (markings), and the ring's 20 bulbs; spares park at them. */
-export function gamesysVoxels(narrow: boolean): { inn: Vox[] } {
+/** Its object as voxels: the nine raised tiles, and the ring's 20 bulbs (blobs, each gated at its crossing). */
+export function gamesysVoxels(narrow: boolean): { inn: Vox[]; out: Vox[] } {
   const kit = createKit(narrow, 2015);
   const fly = rgbs(palette.flight);
   const nodes: [number, number][] = [];
   for (let a = -2.5; a <= 2.5; a++) for (let b = -2.5; b <= 2.5; b++) if (Math.max(Math.abs(a), Math.abs(b)) === 2.5) nodes.push([a, b]);
-  const bulbs = nodes.map(([x, z]): Vox => ({ p: [x, 0.085, z], s: [0.17, 0.17, 0.17], c: GOLD, f: kit.pick(fly) }));
-  return { inn: [...planMarkings(kit, fly), ...body(kit, bulbs, (k) => [nodes[k % nodes.length][0], 0.05, nodes[k % nodes.length][1]], fly)] };
+  const bulbs = nodes.map(([x, z]): Vox => ({ p: [x, 0.085, z], s: [0.17, 0.17, 0.17], c: GOLD, f: kit.pick(fly), part: "bulb", k: "blob", at: [x, z] }));
+  // The tiles land blank, as the plan's squares were, and leave turned over, on their symbols' plum.
+  const tiles = (c: V3) => planPieces(kit, 0.84, 0.06, 0.03, () => c, fly).map((v) => ({ ...v, part: "tile" }));
+  return { inn: [...tiles([0.22, 0.22, 0.24]), ...bulbs], out: [...tiles([0.14, 0.06, 0.19]), ...bulbs] };
 }
 
 export const createEra: EraFactory = () => {

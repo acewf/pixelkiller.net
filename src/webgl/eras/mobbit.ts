@@ -19,7 +19,7 @@ import { ERAS, type Rgb } from "@/theme/eras";
 import { clamp01 } from "./build";
 import { project } from "./camera";
 import type { EraFactory, EraFrame, EraModule, V3, Vox, VoxShape } from "./types";
-import { body, createKit, planPieces, rgbs } from "./voxels";
+import { createKit, inCells, planPieces, rgbs } from "./voxels";
 
 /** The chunk's marker: the e2e suite checks this module is fetched only when its section is near. */
 const MARKER = "pk-era-module:mobbit";
@@ -179,20 +179,20 @@ export function mobbitVoxels(narrow: boolean): { inn: Vox[] } {
       for (let j = 0; j < nz; j++) for (let m = 0; m < ny; m++) parts.push({ p: [x0 + (i + 0.5) * s[0], y0 + (m + 0.5) * s[1], z0 + (j + 0.5) * s[2]], s, c, f: kit.pick(fly), part, k });
   };
   const n = narrow;
-  block("kiosk", "box", KG, [1.7, 2.3, 0, 1.6, -1.3, -0.9], n ? [2, 4, 1] : [3, 8, 2]);
-  block("kiosk ledge", "box", KG, [1.7, 2.3, 0, 1, -0.9, -0.7], n ? [2, 3, 1] : [3, 6, 1]);
+  block("kiosk", "box", KG, [1.7, 2.3, 0, 1.6, -1.3, -0.9], n ? [2, 4, 1] : [3, 6, 2]);
+  block("kiosk ledge", "box", KG, [1.7, 2.3, 0, 1, -0.9, -0.7], n ? [2, 2, 1] : [3, 4, 1]);
   block("bench beam", "rod", DESK, [-1.8, 1.8, 0.1, 0.17, -2.26, -2.14], n ? [6, 1, 1] : [12, 1, 1]);
   for (const x of [-1.65, 1.65]) block("bench leg", "rod", DESK, [x - 0.03, x + 0.03, 0, 0.1, -2.25, -2.15], [1, 1, 1]);
   for (let s = 0; s < 6; s++) {
     const x = -1.5 + 0.6 * s;
     const c: Rgb = s === 3 ? CORAL : SEAT;
-    block("seat", "slab", c, [x - 0.25, x + 0.25, 0.17, 0.3, -2.37, -1.95], n ? [2, 1, 1] : [2, 1, 2]);
+    block("seat", "slab", c, [x - 0.25, x + 0.25, 0.17, 0.3, -2.37, -1.95], n ? [1, 1, 1] : [2, 1, 2]);
     block("seat back", "slab", c, [x - 0.25, x + 0.25, 0.17, 0.65, -2.45, -2.37], n ? [1, 1, 1] : [2, 3, 1]);
   }
-  block("desk", "box", KG, [1.9, 2.9, 0, 0.85, -2.9, -2.3], n ? [3, 4, 1] : [5, 7, 2]);
-  block("desk screen", "slab", KG, [2.22, 2.58, 0.85, 1.11, -2.65, -2.59], n ? [2, 1, 1] : [3, 2, 1]);
+  block("desk", "box", KG, [1.9, 2.9, 0, 0.85, -2.9, -2.3], n ? [2, 1, 1] : [5, 4, 3]);
+  block("desk screen", "slab", KG, [2.22, 2.58, 0.85, 1.11, -2.65, -2.59], n ? [1, 1, 1] : [3, 2, 1]);
   const tiles = planPieces(kit, 0.86, 0.06, 0.03, () => [0.04, 0.065, 0.068], fly).map((v) => ({ ...v, part: "display tile", k: "slab" as const }));
-  return { inn: [...tiles, ...body(kit, parts, () => [0, 0, 0], fly)] };
+  return { inn: [...tiles, ...inCells(parts)] };
 }
 
 export const createEra: EraFactory = () => {

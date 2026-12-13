@@ -10,13 +10,23 @@ import type { Camera, Pose, View } from "./camera";
 
 export type V3 = [number, number, number];
 
-/** The rough form a piece is cut from: a block, a thin slab, a rod (a leg, a beam), or a piece of a rounded body. */
-export type VoxShape = "box" | "slab" | "rod" | "round";
+/**
+ * The form a piece has at rest, which its cube keeps as it lets go and takes again as it lands (morphing through a cube
+ * in the air): a block, a thin slab or a rod (all three boxes), a rounded box, a blob (a round body: a creature, a
+ * bulb, a bush), a disc (a coin, a stone, a wheel: a cylinder on the vertical) or a wedge (its top falling to nothing
+ * toward +x).
+ */
+export type VoxShape = "box" | "slab" | "rod" | "round" | "blob" | "disc" | "wedge";
 
 /**
- * One cube of an object at rest: centre, size, colour at rest, and its colour in the air. Where an era describes its
- * object from its real geometry, each piece also names the part it is cut from and that part's rough form, so a
- * hand-over can emit it from that part and morph it from that form.
+ * One piece of an object at rest: centre, size, colour at rest, and its colour in the air; the part it is cut from and
+ * its form (a box by default).
+ *
+ * A piece is matter: the floor pass draws it while it is at rest and the voxel pass draws its cube while it flies, and
+ * the switch happens cell by cell (build.ts). So a piece must lie inside one floor cell (`floor(x + 0.5)`,
+ * `floor(z + 0.5)`), which `inCells` (voxels.ts) makes true by cutting a box at the cell lines; or, for a part the era's
+ * shader gates as a whole (a hero, a lever), every piece of it names that part's gate point in `at`, and the shader
+ * gates the part with `pkPresent(at, ...)`.
  */
 export interface Vox {
   p: V3;
@@ -25,12 +35,52 @@ export interface Vox {
   f: Rgb;
   part?: string;
   k?: VoxShape;
+  /** The floor point whose cell lets the piece go and lands it, where the shader gates its whole part there. */
+  at?: readonly [number, number];
 }
 
 /**
- * An object as the pool sees it: exactly the pool's length. The plan's pieces come first, in the same order in
- * every object (9 squares x 3 x 3, or 2 x 2 below 900 px); the body fills the rest, and cubes it does not need are
- * parked at size zero somewhere that makes sense for it.
+ * A piece as a mesh voxeliser (src/webgl/assets) or an era's own cutter produces it, before the era gives it its flight
+ * colour: centre, size, colour at rest (linear 0..1 sRGB triple), the part it is cut from, and its form. `toVox`
+ * (voxels.ts) turns a list of them into an object's pieces. The same rule as `Vox` holds: each piece lies in one floor
+ * cell (`inCells` cuts boxes there), or names its part's gate point in `at`.
+ */
+export interface EraPiece {
+  pos: V3;
+  size: V3;
+  color: Rgb;
+  part: string;
+  shape: VoxShape;
+  at?: readonly [number, number];
+}
+
+/**
+ * An era's object as a mesh, drawn by the era stage's mesh pass in the floor's depth buffer with the cubes' lighting
+ * (glsl/voxel), and gated cell by cell as the floor is (a fragment is drawn only while its floor cell is at rest), so it
+ * loses exactly the pieces whose cubes leave. Triangles, non-indexed: per vertex a position, a normal, a colour and a
+ * rigid part (an index into the module's `meshPose()` matrices, 0 for a static mesh).
+ */
+export interface EraMesh {
+  positions: Float32Array;
+  normals: Float32Array;
+  colors: Float32Array;
+  /** Per vertex, its rigid part (0..15). Omit for a static mesh. */
+  parts?: Uint8Array;
+}
+
+/**
+ * An object as the hand-over sees it (the interface an era module describes its object with; #33's eras use it as is):
+ *
+ * - The first pieces are the plan's, exactly `POOL.plan` of them (81, or 36 below 900 px: each of the nine squares cut
+ *   n x n, `planPieces` in voxels.ts, in its order), and they must be real matter the era draws (bosses, keys, plates,
+ *   tiles): the plan's pieces fly to the plan's pieces.
+ * - The rest is the body, up to `POOL.body` pieces (216, or 54), each a visible piece of a part, cut from the era's
+ *   own geometry. No piece is parked or of size zero: nothing grows out of, or shrinks into, nothing.
+ *
+ * The two objects of a hand-over may have different counts. `pairUp` (voxels.ts) spreads the pool's cubes over both: a
+ * piece that more than one cube leaves splits into them in the air, and a piece that more than one cube lands on is
+ * made by them merging; an object with no body lends its plan's pieces to the other's body (they split from, or
+ * merge into, the plan's real tiles).
  */
 export interface EraVoxels {
   /** The object as it lands (the hand-over into the era). */
@@ -119,6 +169,16 @@ export interface EraModule {
   /** Its object as voxels (`narrow`: the coarser cut below 900 px). */
   voxels(narrow: boolean): EraVoxels;
   /**
+   * Its object as meshes, if it has any (models: src/webgl/assets), loaded once; the director draws them after the
+   * floor, in its depth, with the era's presence (`uVin`, `uVout`).
+   */
+  meshes?(): Promise<EraMesh[]>;
+  /**
+   * Each rigid part's transform this frame, as column-major 4x4 matrices (16 floats a part, at most 16 parts), for
+   * mesh `i`; omit (or return null) for identity. Read every frame the mesh is drawn.
+   */
+  meshPose?(i: number): Float32Array | null;
+  /**
    * Which of its objects is on the table, where it has more than one (Leo Burnett's trainer or car): the hand-over
    * loads its cubes again when this changes. Changes only while no hand-over touching the era is in flight.
    */
@@ -131,9 +191,11 @@ export interface EraModule {
    * Cubes it throws of its own (the Gamesys win, the page's one reward burst): `count` cubes in `data`, each laid out
    * as the pool's (place at 0, size at 3, colour at 12, seed at 24), stepped in `update`. Drawn on their own buffer.
    * With `h`, they are a pair as `fillPair` lays it out and fly as a hand-over does at that `h` (Leo Burnett's morph
-   * from one product to the other, on the same program): counted as the hand-over's cubes, not a burst.
+   * from one product to the other, on the same program): counted as the hand-over's cubes, not a burst. With `chips`,
+   * they are the swarf a tool throws as it cuts (Undrd): counted apart from the reward burst. Each cube's form is the
+   * float at 30 (`VoxShape` as `SHAPES` numbers it).
    */
-  burst?(): { data: Float32Array; count: number; h?: number };
+  burst?(): { data: Float32Array; count: number; h?: number; chips?: boolean };
   /** Its state for the test hook (`window.__pkEra.state(id)`, with `?perf`). */
   debug?(): unknown;
 }

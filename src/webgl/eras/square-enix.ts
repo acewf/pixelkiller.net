@@ -16,7 +16,7 @@ import { site } from "@/content/site";
 import { ERAS, type Rgb } from "@/theme/eras";
 import { clamp01, ss } from "./build";
 import type { EraFactory, EraFrame, EraModule, Vox, VoxShape } from "./types";
-import { ACC, body, createKit, planPieces, rgbs, ring } from "./voxels";
+import { ACC, band, createKit, planPieces, rgbs } from "./voxels";
 
 /** The chunk's marker: the e2e suite checks this module is fetched only when its section is near. */
 const MARKER = "pk-era-module:square-enix";
@@ -62,36 +62,61 @@ const vec3 GOLD = vec3(1.0, 0.784, 0.341), SAND = vec3(${SAND}), TEAL = vec3(0.3
 float seB(vec3 q, vec3 h){ vec3 d = abs(q) - h; return length(max(d, 0.0)) + min(max(d.x, max(d.y, d.z)), 0.0); }
 float seR(vec3 q, float r0, float r1, float h){ vec2 w = vec2(max(sdBox(q.xz, vec2(r1)), -sdBox(q.xz, vec2(r0))), abs(q.y - h) - h); return length(max(w, 0.0)) + min(max(w.x, w.y), 0.0); }
 float seC(vec3 p, vec3 a, vec3 b, float r){ vec3 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)) - r; }
+float seM;
+float seU(float d, float e, float m){ if (e < d) { seM = m; return e; } return d; }
+float seS(float a, float b, float k){ float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
 float seHero(vec3 h, float k){
-  float d = min(length(h - vec3(0.0, 1.17, 0.0)) - 0.09, seB(h - vec3(0.0, 0.88, 0.0), vec3(0.11, 0.18, 0.06)) - 0.03);
-  float st = k < 0.5 ? 0.15 : 0.07;
-  d = min(d, min(seC(h, vec3(-0.06, 0.7, 0.0), vec3(-st, 0.04, 0.03), 0.05), seC(h, vec3(0.06, 0.7, 0.0), vec3(st, 0.04, -0.03), 0.05)));
+  vec3 m = vec3(abs(h.x), h.yz);
+  float w = 0.12 + 0.05 * clamp((0.62 - h.y) / 0.24, 0.0, 1.0);
+  float d = seB(h - vec3(0.0, 0.6, 0.0), vec3(w, 0.2, 0.08)) - 0.035; seM = 0.0;
+  d = seS(d, length(m - vec3(0.15, 0.77, 0.0)) - 0.065, 0.03);
+  d = seS(d, seC(m, vec3(0.075, 0.42, 0.0), vec3(0.075, 0.1, 0.01), 0.052), 0.02);
+  d = seU(d, seB(m - vec3(0.075, 0.05, 0.03), vec3(0.055, 0.05, 0.085)) - 0.015, 3.0);
+  d = seU(d, seB(h - vec3(0.0, 0.47, 0.0), vec3(0.16, 0.025, 0.1)), 2.0);
+  d = seU(d, length(h - vec3(0.0, 0.99, 0.0)) - 0.135, 1.0);
+  vec3 a0 = vec3(-0.17, 0.76, 0.0), a1 = vec3(0.17, 0.76, 0.0);
   if (k < 0.5) {
-    vec3 b = h - vec3(0.2, 1.02, 0.06);
-    d = min(min(d, seC(h, vec3(0.14, 1.03, 0.0), vec3(0.44, 1.02, 0.06), 0.035)), min(seC(h, vec3(-0.14, 1.03, 0.0), vec3(0.04, 1.02, 0.06), 0.035), seC(h, vec3(-0.08, 0.72, -0.11), vec3(0.06, 1.24, -0.12), 0.045)));
-    return min(d, max(length(vec2(length(b.xy) - 0.32, b.z)) - 0.018, 0.14 - b.x));
+    d = seU(d, max(length(h - vec3(0.0, 1.0, -0.02)) - 0.15, -(h.z - 0.06 + (h.y - 0.94) * 0.35)), 0.0);
+    d = seS(d, min(seC(h, a0, vec3(-0.38, 0.86, 0.12), 0.04), seC(h, a1, vec3(0.02, 0.88, 0.16), 0.04)), 0.03);
+    vec3 b = h - vec3(-0.4, 0.86, 0.14);
+    d = seU(d, max(length(vec2(length(b.xy) - 0.33, b.z)) - 0.02, b.x - 0.16), 3.0);
+    d = seU(d, seC(h, vec3(0.1, 0.48, -0.12), vec3(-0.04, 0.95, -0.14), 0.05), 3.0);
+    d = seU(d, seC(h, vec3(-0.04, 0.95, -0.14), vec3(-0.07, 1.06, -0.15), 0.025), 2.0);
+    return d;
   }
   if (k < 1.5) {
-    vec3 s = h - vec3(-0.1, 0.84, 0.13);
-    d = min(min(d, max(length(s.xy) - 0.25, abs(s.z) - 0.03)), seC(h, vec3(0.14, 1.03, 0.0), vec3(0.23, 0.88, 0.04), 0.035));
-    return min(d, seC(h, vec3(0.23, 0.0, 0.04), vec3(0.23, 1.62, 0.04), 0.017));
+    d = seU(d, max(length(h - vec3(0.0, 1.01, 0.0)) - 0.148, -(h.y - 0.93 + h.z * 0.4)), 2.0);
+    d = seU(d, seB(h - vec3(0.0, 1.17, -0.02), vec3(0.018, 0.04, 0.13)) - 0.01, 0.0);
+    d = seU(d, seB(h - vec3(0.0, 0.62, -0.12), vec3(0.16, 0.25, 0.012)), 0.0);
+    d = seS(d, min(seC(h, a0, vec3(-0.22, 0.6, 0.12), 0.042), seC(h, a1, vec3(0.24, 0.66, 0.06), 0.042)), 0.03);
+    vec3 sh = h - vec3(-0.22, 0.62, 0.16);
+    d = seU(d, max(length(sh.xy) - 0.21, abs(sh.z + 0.03 * (1.0 - length(sh.xy) / 0.21)) - 0.025), 2.0);
+    d = seU(d, seC(h, vec3(0.25, 0.0, 0.06), vec3(0.25, 1.55, 0.06), 0.018), 3.0);
+    return seU(d, seC(h, vec3(0.25, 1.5, 0.06), vec3(0.25, 1.68, 0.06), 0.035) * 1.0, 2.0);
   }
-  d = min(min(d, seC(h, vec3(-0.14, 1.03, 0.0), vec3(-0.27, 1.4, 0.03), 0.035)), min(seC(h, vec3(-0.27, 1.22, 0.03), vec3(-0.25, 1.62, 0.03), 0.018), seC(h, vec3(-0.4, 1.58, 0.03), vec3(-0.12, 1.65, 0.03), 0.022)));
-  vec3 r = h - vec3(0.0, 0.92, 0.0);
-  d = min(min(d, seB(h - vec3(0.0, 0.9, -0.12), vec3(0.1, 0.15, 0.05))), length(vec2(length(r.xy) - 0.15, r.z - 0.07)) - 0.022);
-  return min(d, seC(h, vec3(0.14, 1.03, 0.0), vec3(0.2, 0.74, 0.04), 0.035));
+  d = seU(d, min(length(h - vec3(0.06, 1.13, 0.02)) - 0.06, min(length(h - vec3(-0.06, 1.14, -0.01)) - 0.06, length(h - vec3(0.0, 1.12, -0.08)) - 0.07)), 3.0);
+  d = seU(d, seB(h - vec3(0.0, 0.7, -0.14), vec3(0.11, 0.14, 0.06)) - 0.03, 3.0);
+  d = seS(d, min(seC(h, a0, vec3(-0.27, 1.12, 0.06), 0.04), seC(h, a1, vec3(0.22, 0.55, 0.08), 0.04)), 0.03);
+  d = seU(d, seC(h, vec3(-0.27, 0.96, 0.06), vec3(-0.28, 1.4, 0.06), 0.018), 3.0);
+  d = seU(d, seC(h, vec3(-0.42, 1.36, 0.06), vec3(-0.12, 1.42, 0.06), 0.022), 2.0);
+  vec3 r = h - vec3(0.17, 0.5, 0.02);
+  return seU(d, length(vec2(length(r.yz) - 0.08, r.x)) - 0.022, 2.0);
 }
 float seD(vec3 q, out float id){
-  id = 0.0;
-  if (pkPresent(q.xz, uVin, uVout) < 0.5) return 0.05;
+  float hd = 9.0, hm = 0.0; id = 0.0;
+  if (uHero > 0.0 && abs(q.z + 1.72) < 0.5 && abs(q.x) < 1.7) {
+    float hk = clamp(floor((q.x + 1.6) / 1.1), 0.0, 2.0); vec2 ha = vec2(1.1 * hk - 1.05, -1.72);
+    if (pkPresent(ha, uVin, uVout) > 0.5) { hd = seHero(q - vec3(ha.x, 0.12 - 1.8 * (1.0 - uHero), ha.y), hk); hm = seM; }
+  }
+  if (pkPresent(q.xz, uVin, uVout) < 0.5) { id = 5.0; seM = hm; return min(hd, 0.05); }
   vec3 k = vec3(abs(q.x) - 2.1, q.y, abs(q.z) - 2.1);
-  float d = seB(q - vec3(2.62, 0.15, 1.45), vec3(0.17, 0.15, 0.19)), nb = q.x > 0.0 && q.z > 0.0 ? 2.0 : 3.0;
+  float d = seB(q - vec3(2.68, 0.15, 1.2), vec3(0.17, 0.15, 0.19)), nb = q.x > 0.0 && q.z > 0.0 ? 2.0 : 3.0;
   for (float i = 0.0; i < nb; i++) d = min(d, seB(k - vec3(0.0, 0.17 + 0.34 * i, 0.0), vec3(0.19 - 0.025 * i, 0.17, 0.19 - 0.025 * i)));
   if (d < 0.002) { id = 4.0; return d; }
   vec2 c = clamp(floor(q.xz + 1.5), 0.0, 2.0); float h = 0.06 - 0.035 * uPlate[int(c.y) * 3 + int(c.x)];
-  float e = seB(q - vec3(c.x - 1.0, h, c.y - 1.0), vec3(0.43, h, 0.43)), t1 = seR(q, 1.5, 1.9, 0.06), t2 = seR(q, 1.9, 2.3, 0.03), hd = 9.0;
-  if (uHero > 0.0 && abs(q.z + 1.72) < 0.5 && abs(q.x) < 1.7) { float hk = clamp(floor((q.x + 1.6) / 1.1), 0.0, 2.0); hd = seHero(q - vec3(1.1 * hk - 1.05, 0.12 - 1.8 * (1.0 - uHero), -1.72), hk); }
+  float e = seB(q - vec3(c.x - 1.0, h, c.y - 1.0), vec3(0.43, h, 0.43)), t1 = seR(q, 1.5, 1.9, 0.06), t2 = seR(q, 1.9, 2.3, 0.03);
   id = hd < min(e, min(t1, t2)) ? 5.0 : e < min(t1, t2) ? 1.0 : t1 < t2 ? 2.0 : 3.0;
+  seM = hm;
   return min(min(d, min(e, hd)), min(t1, t2));
 }
 `;
@@ -125,7 +150,7 @@ const OBJECT = /* glsl */ `
     vec3 i0 = (vec3(-2.32, 0.0, -2.32) - uCam) / rd, i1 = (vec3(2.82, 1.8, 2.32) - uCam) / rd, l3 = min(i0, i1), h3 = max(i0, i1);
     float tt = max(max(l3.x, max(l3.y, l3.z)), 0.0), tF = min(h3.x, min(h3.y, h3.z)), id = 0.0, hit = 0.0, i2, tl = (0.125 - uCam.y) / rd.y;
     vec2 sa = (uCam + rd * tt).xz, sb = (uCam + rd * tl).xz;
-    if (sdSeg(vec2(2.1), abs(sa), abs(sb)) > 0.45 && min(sdSeg(sa, vec2(-1.7, -1.72), vec2(1.7, -1.72)), min(sdSeg(sb, vec2(-1.7, -1.72), vec2(1.7, -1.72)), sdSeg(0.5 * (sa + sb), vec2(-1.7, -1.72), vec2(1.7, -1.72)))) > 1.0 && sdSeg(vec2(2.62, 1.45), sa, sb) > 0.4) tt = max(tt, tl);
+    if (sdSeg(vec2(2.1), abs(sa), abs(sb)) > 0.45 && min(sdSeg(sa, vec2(-1.7, -1.72), vec2(1.7, -1.72)), min(sdSeg(sb, vec2(-1.7, -1.72), vec2(1.7, -1.72)), sdSeg(0.5 * (sa + sb), vec2(-1.7, -1.72), vec2(1.7, -1.72)))) > 1.0 && sdSeg(vec2(2.68, 1.2), sa, sb) > 0.4) tt = max(tt, tl);
     for (int i = 0; i < 72; i++) {
       if (rest < 0.0005 || tt > tF) break;
       float d = seD(uCam + rd * tt, id);
@@ -133,7 +158,7 @@ const OBJECT = /* glsl */ `
       tt += clamp(d, 0.004, 0.09);
     }
     if (hit > 0.5) {
-      vec3 hq = uCam + rd * tt; vec2 hp = hq.xz;
+      vec3 hq = uCam + rd * tt; vec2 hp = hq.xz; float hmt = seM;
       const vec2 e = vec2(0.0015, -0.0015);
       vec3 n = normalize(e.xyy * seD(hq + e.xyy, i2) + e.yyx * seD(hq + e.yyx, i2) + e.yxy * seD(hq + e.yxy, i2) + e.xxx * seD(hq + e.xxx, i2));
       zHit = tt * dot(rd, uF);
@@ -144,7 +169,10 @@ const OBJECT = /* glsl */ `
       vec3 c = mat;
       if (id > 4.5) {
         float hk = clamp(floor((hp.x + 1.6) / 1.1), 0.0, 2.0);
-        c = (hk < 0.5 ? vec3(0.22, 0.34, 0.2) : hk < 1.5 ? vec3(0.46, 0.13, 0.12) : vec3(0.12, 0.3, 0.38)) * (n.y > 0.5 ? 1.0 : abs(n.x) > abs(n.z) ? 0.63 : 0.42) + mix(TEAL * 0.6, GOLD, step(0.0, n.x)) * pow(1.0 - abs(dot(n, rd)), 2.0);
+        vec3 hl = hq - vec3(1.1 * hk - 1.05, 0.12 - 1.8 * (1.0 - uHero), -1.72);
+        c = hmt < 0.5 ? (hk < 0.5 ? vec3(0.25, 0.55, 0.3) : hk < 1.5 ? vec3(0.66, 0.17, 0.14) : vec3(0.13, 0.46, 0.56)) : hmt < 1.5 ? vec3(0.97, 0.76, 0.6) : hmt < 2.5 ? (hk < 1.5 && hl.y > 0.9 || hl.y < 0.55 && hl.y > 0.44 ? GOLD : vec3(0.74, 0.76, 0.8)) : (hk > 1.5 && hl.y > 1.05 ? vec3(0.96, 0.8, 0.36) : vec3(0.4, 0.25, 0.15));
+        c *= hmt > 0.5 && hmt < 1.5 ? 1.0 - 0.9 * step(length(vec2(abs(hl.x) - 0.048, hl.y - 0.985)), 0.02) * step(0.0, hl.z) : 1.0;
+        c = c * (0.42 + 0.58 * max(dot(n, normalize(vec3(-0.5, 0.8, 0.45))), 0.0) + 0.1 * n.y) + mix(TEAL * 0.6, GOLD, step(0.0, n.x)) * pow(1.0 - abs(dot(n, rd)), 2.0) * 0.8;
       } else if (n.y > 0.7) {
         float gs = hash(hc + 7.0), ax = abs(hf.x), ay = hf.y;
         float gl = gs < 0.5 ? min(ax, abs(ay + ax * 1.2 - 0.05)) + step(0.24, max(ax, abs(ay))) : min(abs(ax + abs(ay) - 0.2), abs(hm - 0.07));
@@ -203,21 +231,17 @@ export function squareEnixVoxels(narrow: boolean): { inn: Vox[]; out: Vox[] } {
   const kit = createKit(narrow, 2016);
   const fly = rgbs(palette.flight);
   const piece = (part: string, k: VoxShape, x: number, y: number, z: number, sx: number, sy: number, sz: number, c: Rgb): Vox => ({ p: [x, y, z], s: [sx, sy, sz], c, f: kit.pick(fly), part, k });
-  const tier = (part: string, y: number, c: Rgb) => (x: number, z: number, sx: number, sz: number) => piece(part, "slab", x, y, z, sx, 2 * y, sz, c);
-  const t1 = tier("tier 1", 0.06, T1);
-  const parts = [
-    ...(narrow ? ring(1.5, 1.9, 0.85, t1) : [...ring(1.5, 1.7, 0.2, t1), ...ring(1.7, 1.9, 0.2, t1)]),
-    ...ring(1.9, 2.3, narrow ? 0.7 : 0.2625, tier("tier 2", 0.03, T2)),
-  ];
+  const tier = (part: string, y: number, c: Rgb) => (x0: number, x1: number, z0: number, z1: number) => piece(part, "slab", (x0 + x1) / 2, y, (z0 + z1) / 2, x1 - x0, 2 * y, z1 - z0, c);
+  const len = narrow ? 1 : 0.25;
+  const parts = [...band(1.5, 1.9, len, narrow ? 1 : 2, tier("tier 1", 0.06, T1)), ...band(1.9, 2.3, len, 1, tier("tier 2", 0.03, T2))];
   for (const x of [-2.1, 2.1])
     for (const z of [-2.1, 2.1])
       for (let k = 0; k < (x > 0 && z > 0 ? 2 : 3); k++) parts.push(piece("pillar", "box", x, 0.17 + 0.34 * k, z, 0.38 - 0.05 * k, 0.34, 0.38 - 0.05 * k, STONE));
   const n = narrow ? 1 : 2;
-  for (let i = 0; i < 2; i++) for (let j = 0; j < n; j++) parts.push(piece("fallen block", "box", 2.45 + 0.17 + (i - 0.5) * 0.17, 0.15, 1.45 + ((j + 0.5) / n - 0.5) * 0.38, 0.17, 0.3, 0.38 / n, STONE));
+  for (let i = 0; i < 2; i++) for (let j = 0; j < n; j++) parts.push(piece("fallen block", "box", 2.68 + (i - 0.5) * 0.17, 0.15, 1.2 + ((j + 0.5) / n - 0.5) * 0.38, 0.17, 0.3, 0.38 / n, STONE));
   const relic = (y: number) => piece("relic", "box", -1, y, 1, 0.28, 0.28, 0.28, ACC);
-  const plates = (press: number) => planPieces(kit, 0.86, 0.12 - 0.07 * press, 0.06 - 0.035 * press, () => SAND, fly).map((v) => ({ ...v, part: "plate", k: "slab" as const }));
-  const fill = (y: number) => body(kit, [...parts, relic(y)], () => [0, 0, 0], fly);
-  return { inn: [...plates(0), ...fill(0.26)], out: [...plates(1), ...fill(0.99)] };
+  const plates = (press: number) => planPieces(kit, 0.86, 0.12 - 0.07 * press, 0.06 - 0.035 * press, () => SAND, fly).map((v) => ({ ...v, part: "plate" }));
+  return { inn: [...plates(0), ...parts, relic(0.26)], out: [...plates(1), ...parts, relic(0.99)] };
 }
 
 export const createEra: EraFactory = () => {

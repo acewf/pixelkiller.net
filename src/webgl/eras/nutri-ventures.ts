@@ -9,7 +9,8 @@
  * - Alive: five creatures (props/critters.ts) pop up out of the holes one at a time; hills and a sun rise on the
  *   horizon. They blink, breathe and hop; their eyes follow the pointer, and they hop when it passes over them.
  * - Toy: "Make them jump".
- * - Voxels: nine plots (alternating sand, the orange one orange), no body; spares park in the creatures' holes.
+ * - Voxels: nine raised plots (alternating sand, the orange one orange), no body: the pool splits from them and merges
+ *   into them.
  */
 import { site } from "@/content/site";
 import { createCritters, CRITTER_STYLE, type Critter } from "@/components/eras/props/critters";
@@ -17,8 +18,8 @@ import { put, createTag } from "@/components/eras/props/tag";
 import { ERAS } from "@/theme/eras";
 import { clamp01, ss } from "./build";
 import { project, type Pose } from "./camera";
-import type { EraFactory, EraFrame, EraModule, V3, Vox } from "./types";
-import { body, createKit, planPieces, rgbs } from "./voxels";
+import type { EraFactory, EraFrame, EraModule, Vox } from "./types";
+import { createKit, planPieces, rgbs } from "./voxels";
 
 /** The chunk's marker: the e2e suite checks this module is fetched only when its section is near. */
 const MARKER = "pk-era-module:nutri-ventures";
@@ -75,6 +76,12 @@ const SEEP = /* glsl */ `
 
 /** The nine squares land as plots; holes open in five, and the other four grow a tuft of leaves. */
 const OBJECT = /* glsl */ `
+    float hT = 0.03 * step(0.0005, rest);
+    vec2 np = pkPlaneAt(rf, hT);
+    float nTop = step(max(abs(np.x), abs(np.y)), 1.5) * step(sdRound(fract(np + 1.5) - 0.5, vec2(0.455), 0.14), 0.0) * step(0.001, hT);
+    float nWall = (1.0 - nTop) * step(box, 1.5) * step(sdRound(f - 0.5, vec2(0.455), 0.14), 0.0) * step(0.001, hT) * pkPresent(p, uVin, uVout);
+    if (nTop > 0.5) { p = np; ci = clamp(floor(np + 1.5), 0.0, 2.0); f = fract(np + 1.5); box = max(abs(np.x), abs(np.y)); isAcc = step(ci.x, 0.5) * step(1.5, ci.y); if (pkPresent(np, uVin, uVout) > 0.5) zHit = dot(vec3(np.x, hT, np.y) - uCam, uF); }
+    col = mix(col, mix(vec3(0.62, 0.42, 0.24), vec3(0.8, 0.36, 0.22), isAcc), nWall * deco * lite);
     if (box < 1.5 && pkPresent(p, uVin, uVout) > 0.5) {
       float pd = sdRound(f - 0.5, vec2(0.455), 0.14);
       vec3 soil = mix(vec3(0.96, 0.78, 0.50), vec3(0.93, 0.69, 0.40), mod(ci.x + ci.y, 2.0));
@@ -124,13 +131,12 @@ const ALIVE = /* glsl */ `
     }
 `;
 
-/** Its object as voxels: nine plots, no body; spares park in the creatures' holes. */
+/** Its object as voxels: the nine raised plots, no body. */
 export function nutriVoxels(narrow: boolean): { inn: Vox[] } {
   const kit = createKit(narrow, 2014);
   const fly = rgbs(palette.flight);
   const plots = planPieces(kit, 0.9, 0.03, 0.016, (cx, cz) => ((cx + cz) % 2 ? [0.93, 0.69, 0.4] : [0.96, 0.78, 0.5]), fly);
-  const pits = CRITTER_STYLE.critters.map((k): V3 => [k.cell[0] - 1, -0.06, k.cell[1] - 1]);
-  return { inn: [...plots, ...body(kit, [], (k) => pits[k % pits.length], fly)] };
+  return { inn: plots.map((v) => ({ ...v, part: "plot" })) };
 }
 
 interface Hop {

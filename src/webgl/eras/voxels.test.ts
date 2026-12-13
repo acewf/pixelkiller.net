@@ -6,24 +6,25 @@ import { gamesysVoxels } from "./gamesys";
 import { leoBurnettVoxels } from "./leo-burnett";
 import { mobbitVoxels } from "./mobbit";
 import { ledgerVoxels } from "./ledger";
+import { inOneCell, matterAt } from "./matter";
 import { nutriVoxels } from "./nutri-ventures";
 import { squareEnixVoxels } from "./square-enix";
-import { undrdVoxels } from "./undrd";
-import { ACC, datumVoxels, fillPair, POOL, poolSeeds, poolSize, STRIDE } from "./voxels";
+import { stockAt, undrdVoxels } from "./undrd";
+import { ACC, band, datumVoxels, fillPair, inCells, pairUp, POOL, poolSeeds, poolSize, SHAPES, shares, STRIDE } from "./voxels";
 
 const cellOf = (v: Vox) => [Math.floor(v.p[0] + 0.5), Math.floor(v.p[2] + 0.5)];
 /** Where a piece sits inside its cell: the sign of its offset on each axis. */
 const sideOf = (v: Vox) => cellOf(v).map((c, i) => Math.sign(Math.round((v.p[i * 2] - c) * 100)));
-const sized = (v: Vox) => v.s.some((s) => s > 0);
 
 for (const narrow of [false, true]) {
   const { plan, body } = POOL[narrow ? "narrow" : "wide"];
   const undrd = undrdVoxels(narrow);
   const squareEnix = squareEnixVoxels(narrow);
   const [trainer, car] = leoBurnettVoxels(narrow);
+  const datum = datumVoxels(narrow, DATUM.flight.map(hexToRgb));
   const objects: Record<string, Vox[]> = {
-    datum: datumVoxels(narrow, DATUM.flight.map(hexToRgb)),
-    "fallback (ledger)": datumVoxels(narrow, ERAS.ledger.flight.map(hexToRgb), 3),
+    datum,
+    "fallback (pkage)": datumVoxels(narrow, ERAS.pkage.flight.map(hexToRgb), 9),
     "undrd, landing": undrd.inn,
     "undrd, leaving": undrd.out,
     ledger: ledgerVoxels(narrow).inn,
@@ -35,24 +36,35 @@ for (const narrow of [false, true]) {
     "leo-burnett, trainer": trainer,
     "leo-burnett, car": car,
   };
+  /** Every hand-over down the page, and the Leo Burnett morph's two objects. */
+  const handOvers: [string, Vox[], Vox[]][] = [
+    ["floor to Undrd", datum, undrd.inn],
+    ["Undrd to Ledger", undrd.out, objects.ledger],
+    ["Ledger to Square Enix", objects.ledger, squareEnix.inn],
+    ["Square Enix to Gamesys", squareEnix.out, objects.gamesys],
+    ["Gamesys to Nutri-Ventures", objects.gamesys, objects["nutri-ventures"]],
+    ["Nutri-Ventures to Mobbit", objects["nutri-ventures"], objects.mobbit],
+    ["Mobbit to Leo Burnett", objects.mobbit, trainer],
+    ["Leo Burnett (car) to Pkage", car, objects["fallback (pkage)"]],
+    ["Pkage to Novabase", objects["fallback (pkage)"], datumVoxels(narrow, ERAS.novabase.flight.map(hexToRgb), 10)],
+    ["Novabase to the floor", datumVoxels(narrow, ERAS.novabase.flight.map(hexToRgb), 10), datum],
+  ];
 
   describe(`the pool ${narrow ? "below" : "from"} 900 px`, () => {
-    it(`is ${plan + body} cubes, within the budget (${narrow ? 96 : 300})`, () => {
+    it(`is ${plan + body} cubes, within the budget (${narrow ? 90 : 297})`, () => {
       expect(poolSize(narrow)).toBe(plan + body);
-      expect(poolSize(narrow)).toBeLessThanOrEqual(narrow ? 96 : 300);
+      expect(poolSize(narrow)).toBeLessThanOrEqual(narrow ? 90 : 297);
       expect(plan).toBe(narrow ? 36 : 81);
-      for (const [name, cubes] of Object.entries(objects)) expect(cubes, name).toHaveLength(plan + body);
     });
 
     it("puts the plan's pieces first, in the same order in every object", () => {
-      const reference = objects.datum.slice(0, plan);
+      const reference = datum.slice(0, plan);
       for (const [name, cubes] of Object.entries(objects)) {
         cubes.slice(0, plan).forEach((v, k) => {
           expect(cellOf(v), `${name} piece ${k}`).toEqual(cellOf(reference[k]));
           expect(sideOf(v), `${name} piece ${k}`).toEqual(sideOf(reference[k]));
         });
       }
-      // Nine squares, each cut n x n.
       expect(new Set(reference.map((v) => cellOf(v).join())).size).toBe(9);
     });
 
@@ -64,64 +76,119 @@ for (const narrow of [false, true]) {
           expect(v.c, name).toEqual(ACC);
           expect(v.f, name).toEqual(ACC);
         }
-        // And no other piece is.
         expect(cubes.slice(0, plan).filter((v) => cellOf(v).join() !== "-1,1" && v.c === ACC), name).toEqual([]);
       }
     });
 
-    it("keeps every body within the cap, and parks the cubes it does not need at size zero", () => {
-      const counts = Object.fromEntries(Object.entries(objects).map(([name, cubes]) => [name, cubes.slice(plan).filter(sized).length]));
-      for (const n of Object.values(counts)) expect(n).toBeLessThanOrEqual(body);
-      // The bare floor and the fallback have no body; Undrd lands with its stock and leaves with the rim only (swarf at size zero).
-      expect(counts.datum).toBe(0);
-      expect(counts["fallback (ledger)"]).toBe(0);
-      expect(counts["undrd, landing"]).toBe(narrow ? 52 : 216);
-      expect(counts["undrd, leaving"]).toBe(narrow ? 32 : 64);
-      // The newer eras fill the pool from their real parts: no spare cube lands into, or leaves from, nothing.
-      for (const name of ["square-enix, landing", "square-enix, leaving", "mobbit", "leo-burnett, trainer", "leo-burnett, car"]) expect(counts[name], name).toBe(body);
-      // Markings are not bodies: the bare floor's squares are at size zero, Undrd's bosses are not.
-      expect(objects.datum.slice(0, plan).some(sized)).toBe(false);
-      expect(undrd.inn.slice(0, plan).every(sized)).toBe(true);
-    });
-
-    it("describes the newer eras from their geometry: every piece names the part it is cut from and its form", () => {
-      for (const name of ["square-enix, landing", "square-enix, leaving", "mobbit", "leo-burnett, trainer", "leo-burnett, car"]) {
-        for (const v of objects[name]) {
+    it("describes every object as real matter: visible pieces within the cap, each in one floor cell, with a part and a form", () => {
+      for (const [name, cubes] of Object.entries(objects)) {
+        expect(cubes.length - plan, name).toBeLessThanOrEqual(body);
+        for (const v of cubes) {
+          // Nothing parked: no piece of size zero for a cube to grow out of or shrink into.
+          expect(Math.min(...v.s), `${name} ${v.part}`).toBeGreaterThan(0.004);
+          expect(inOneCell(v), `${name} ${v.part} at ${v.p.map((x) => x.toFixed(2))}`).toBe(true);
           expect(v.part, name).toBeTruthy();
-          expect(["box", "slab", "rod", "round"], name).toContain(v.k);
+          expect(Object.keys(SHAPES), name).toContain(v.k ?? "box");
         }
       }
-      // The trainer and the car differ only in the product's pieces, the same number of them: the morph pairs them.
-      const same = (a: Vox, b: Vox) => a.part === b.part && a.p.join() === b.p.join();
-      const products = (o: Vox[]) => o.filter((v) => v.part === "trainer" || v.part === "car");
-      expect(products(trainer)).toHaveLength(products(car).length);
-      trainer.forEach((v, k) => {
-        if (v.part !== "trainer") expect(same(v, car[k]), `piece ${k}`).toBe(true);
-      });
-      // Square Enix lands with its plates up and the relic on its plate, and leaves with them pressed and it raised.
-      const relic = (o: Vox[]) => o.find((v) => v.part === "relic")!;
-      expect(relic(squareEnix.inn).p[1]).toBeLessThan(0.3);
-      expect(relic(squareEnix.out).p[1]).toBeGreaterThan(0.9);
-      expect(relic(squareEnix.inn).c).toEqual(ACC);
+      // The bare floor and the fallback are the plan's tiles alone; Undrd leaves with the bosses and the rim only.
+      expect(datum).toHaveLength(plan);
+      expect(undrd.out.length).toBeLessThan(undrd.inn.length);
+      expect(new Set(undrd.out.map((v) => v.part))).toEqual(new Set(["boss", "rim"]));
+      // Round bodies are round: Gamesys's bulbs are blobs.
+      expect(objects.gamesys.filter((v) => v.part === "bulb").every((v) => v.k === "blob")).toBe(true);
     });
 
-    it("loads a hand-over as 30 floats a cube, with the times the floor's presence rule uses", () => {
-      const n = poolSize(narrow);
-      const seeds = poolSeeds(n);
-      const out = new Float32Array(n * STRIDE);
-      const a = objects.datum;
+    it("gates Undrd's pieces where its shader gates the stock: every point of a piece in the cell of its gate", () => {
+      for (const v of undrd.inn) {
+        if (!v.at) continue;
+        const want = [Math.floor(v.at[0] + 0.5), Math.floor(v.at[1] + 0.5)].join();
+        for (const fx of [-0.45, 0, 0.45])
+          for (const fz of [-0.45, 0, 0.45]) {
+            const { gate } = stockAt(v.p[0] + fx * v.s[0], v.p[2] + fz * v.s[2]);
+            expect([Math.floor(gate[0] + 0.5), Math.floor(gate[1] + 0.5)].join(), `${v.part} at ${v.p}`).toBe(want);
+          }
+      }
+    });
+
+    it("pairs every hand-over over the whole pool, every piece of both objects with at least one cube", () => {
+      for (const [name, a, b] of handOvers) {
+        const pairs = pairUp(a, b, narrow);
+        expect(pairs, name).toHaveLength(poolSize(narrow));
+        expect(Math.min(...shares(pairs, 0, a.length)), name).toBeGreaterThanOrEqual(1);
+        expect(Math.min(...shares(pairs, 1, b.length)), name).toBeGreaterThanOrEqual(1);
+        // Plan to plan, and orange only to orange.
+        for (let i = 0; i < plan; i++) expect(pairs[i], name).toEqual([i, i]);
+        for (const [i, j] of pairs.slice(plan)) {
+          if (i < plan) expect(a[i].c, `${name}: an orange tile lent`).not.toBe(ACC);
+          if (j < plan) expect(b[j].c, `${name}: an orange tile lent`).not.toBe(ACC);
+        }
+      }
+    });
+
+    it("conserves matter in every frame of every hand-over: pieces at rest plus cubes in the air, less splits, plus merges", () => {
+      for (const [name, a, b] of handOvers) {
+        const pairs = pairUp(a, b, narrow);
+        const splits = shares(pairs, 0, a.length).reduce((s, m) => s + m - 1, 0);
+        const merges = shares(pairs, 1, b.length).reduce((s, m) => s + m - 1, 0);
+        let last = matterAt(a, b, pairs, 0);
+        expect(last, name).toEqual({ restA: a.length, flying: 0, restB: 0, splits: 0, merges: 0 });
+        for (let f = 1; f <= 600; f++) {
+          const h = f / 600;
+          const m = matterAt(a, b, pairs, h);
+          expect(m.restA + m.flying + m.restB - m.splits + m.merges, `${name} at h ${h}`).toBe(a.length);
+          // Splits and merges are only ever logged forward: a piece goes, or lands, once.
+          expect(m.splits, name).toBeGreaterThanOrEqual(last.splits);
+          expect(m.merges, name).toBeGreaterThanOrEqual(last.merges);
+          // Every cube in the air left a piece that is gone from the object, and every piece that is gone left cubes.
+          const gone = a.length - m.restA;
+          expect(m.flying + m.restB - m.merges >= gone || m.restB > 0, name).toBe(true);
+          last = m;
+        }
+        expect(last, name).toEqual({ restA: 0, flying: 0, restB: b.length, splits, merges });
+      }
+    });
+
+    it("loads a hand-over as 34 floats a cube: both ends, the floor's times, both forms and both shares", () => {
+      const a = datum;
       const b = undrd.inn;
-      fillPair(a, b, seeds, out);
-      expect(STRIDE).toBe(30);
-      for (let k = 0; k < n; k += 5) {
+      const pairs = pairUp(a, b, narrow);
+      const seeds = poolSeeds(pairs.length);
+      const out = new Float32Array(pairs.length * STRIDE);
+      expect(fillPair(a, b, pairs, seeds, out)).toBe(pairs.length);
+      expect(STRIDE).toBe(34);
+      const ma = shares(pairs, 0, a.length);
+      const mb = shares(pairs, 1, b.length);
+      pairs.forEach(([i, j], k) => {
         const o = k * STRIDE;
-        expect([...out.subarray(o, o + 3)]).toEqual([...Float32Array.from(a[k].p)]);
-        expect([...out.subarray(o + 9, o + 12)]).toEqual([...Float32Array.from(b[k].s)]);
-        expect([...out.subarray(o + 21, o + 24)]).toEqual([...Float32Array.from(b[k].c)]);
-        const t = cubeTimes([a[k].p[0], a[k].p[2]], [b[k].p[0], b[k].p[2]]);
+        expect([...out.subarray(o, o + 3)]).toEqual([...Float32Array.from(a[i].p)]);
+        expect([...out.subarray(o + 9, o + 12)]).toEqual([...Float32Array.from(b[j].s)]);
+        expect([...out.subarray(o + 21, o + 24)]).toEqual([...Float32Array.from(b[j].c)]);
+        const t = cubeTimes(a[i].at ?? [a[i].p[0], a[i].p[2]], b[j].at ?? [b[j].p[0], b[j].p[2]]);
         expect(out[o + 28]).toBeCloseTo(t[0], 6);
         expect(out[o + 29]).toBeCloseTo(t[1], 6);
-      }
+        expect(out[o + 30]).toBe(SHAPES[a[i].k ?? "box"]);
+        expect(out[o + 31]).toBe(SHAPES[b[j].k ?? "box"]);
+        expect(out[o + 32]).toBe(ma[i]);
+        expect(out[o + 33]).toBe(mb[j]);
+      });
     });
   });
 }
+
+describe("the cutters", () => {
+  const make = (x0: number, x1: number, z0: number, z1: number): Vox => ({ p: [(x0 + x1) / 2, 0.1, (z0 + z1) / 2], s: [x1 - x0, 0.2, z1 - z0], c: [1, 1, 1], f: [1, 1, 1] });
+  it("inCells cuts a box at the cell lines and keeps its volume; other forms stay whole", () => {
+    const v = make(-0.8, 1.7, 0.2, 0.9);
+    const cut = inCells([v]);
+    expect(cut.every(inOneCell)).toBe(true);
+    expect(cut.reduce((s, q) => s + q.s[0] * q.s[2], 0)).toBeCloseTo(2.5 * 0.7, 9);
+    expect(inCells([{ ...v, k: "blob" }])).toHaveLength(1);
+  });
+  it("band tiles a square band, cut at the cell lines, or gated as one with `gate`", () => {
+    const pieces = band(1.5, 1.9, 0.3, 2, make);
+    expect(pieces.every(inOneCell)).toBe(true);
+    expect(pieces.reduce((s, q) => s + q.s[0] * q.s[2], 0)).toBeCloseTo(3.8 * 3.8 - 9, 6);
+    expect(band(1.4, 2.2, 0.3, 1, make, 1.85).every((q) => q.at && (Math.abs(q.at[0]) === 1.85 || Math.abs(q.at[1]) === 1.85))).toBe(true);
+  });
+});

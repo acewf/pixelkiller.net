@@ -17,7 +17,7 @@ import { ERAS } from "@/theme/eras";
 import { ss } from "./build";
 import { project } from "./camera";
 import type { EraFactory, EraFrame, EraModule, Vox } from "./types";
-import { body, createKit, planPieces, rgbs } from "./voxels";
+import { createKit, planPieces, rgbs } from "./voxels";
 
 /** The chunk's marker: the e2e suite checks this module is fetched only when its section is near. */
 const MARKER = "pk-era-module:ledger";
@@ -163,27 +163,36 @@ const OBJECT = /* glsl */ `
     }
 `;
 
-/** Its object as voxels: nine key caps on the slab, and the slab in pieces about 0.33 across (0.66 below 900 px). */
+/**
+ * Its object as voxels: nine raised key caps (the plan's pieces, the orange one orange) on the slab, and the slab in
+ * pieces about 0.33 across (0.66 below 900 px), cut at the floor's cell lines; the slab's rounded corners are left to
+ * the pieces that lie inside them.
+ */
 export function ledgerVoxels(narrow: boolean): { inn: Vox[] } {
   const kit = createKit(narrow, 2026);
   const fly = rgbs(palette.flight);
-  const g = 0.33 * kit.q;
-  const nx = Math.round(3.9 / g);
-  const nz = Math.round(6.1 / g);
-  const sx = 3.9 / nx;
-  const sz = 6.1 / nz;
+  const len = 0.36 * kit.q;
+  /** A span cut at the cell lines, each part into pieces about `len` long: [lo, hi] per piece. */
+  const spans = (lo: number, hi: number) => {
+    const cuts = [lo, ...[-1.5, -0.5, 0.5, 1.5, 2.5, 3.5].filter((c) => c > lo && c < hi), hi];
+    return cuts.slice(1).flatMap((c, i) => {
+      const m = Math.max(1, Math.round((c - cuts[i]) / len));
+      return Array.from({ length: m }, (_, k) => [cuts[i] + ((c - cuts[i]) * k) / m, cuts[i] + ((c - cuts[i]) * (k + 1)) / m]);
+    });
+  };
   const slab: Vox[] = [];
-  for (let j = 0; j < nz; j++)
-    for (let i = 0; i < nx; i++) {
-      const x = -1.95 + (i + 0.5) * sx;
-      const z = -2.1 + (j + 0.5) * sz;
+  for (const [z0, z1] of spans(-2.1, 4))
+    for (const [x0, x1] of spans(-1.95, 1.95)) {
+      const x = (x0 + x1) / 2;
+      const z = (z0 + z1) / 2;
       const dx = Math.abs(x) - 1.25;
       const dz = Math.abs(z - 0.95) - 2.35;
-      // Inside the rounded slab (its corners cut at radius 0.7), by a margin.
-      if (Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0) - 0.7 < -0.08) slab.push({ p: [x, 0.17, z], s: [sx, 0.34, sz], c: [0.1, 0.09, 0.165], f: kit.pick(fly) });
+      // Inside the rounded slab (its corners cut at radius 0.7).
+      if (Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0) - 0.7 < 0)
+        slab.push({ p: [x, 0.17, z], s: [x1 - x0, 0.34, z1 - z0], c: [0.1, 0.09, 0.165], f: kit.pick(fly), part: "slab", k: "box" });
     }
-  const keys = planPieces(kit, 0.74, 0.05, 0.365, () => [0.32, 0.27, 0.45], fly);
-  return { inn: [...keys, ...body(kit, slab, (k) => slab[k % slab.length].p, fly)] };
+  const keys = planPieces(kit, 0.74, 0.05, 0.365, () => [0.32, 0.27, 0.45], fly).map((v) => ({ ...v, part: "key" }));
+  return { inn: [...keys, ...slab] };
 }
 
 export const createEra: EraFactory = () => {

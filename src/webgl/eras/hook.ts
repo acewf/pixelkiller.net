@@ -6,6 +6,8 @@
 import type { ChapterId } from "@/content/career";
 import type { StageFrame } from "../core/stage";
 import type { QualityLevel } from "../core/types";
+import { matterAt, type Matter } from "./matter";
+import type { Vox } from "./types";
 
 declare global {
   interface Window {
@@ -17,6 +19,10 @@ declare global {
       cubes: number;
       /** An era's own cubes (the Gamesys win) drawn in the last frame. */
       burst: number;
+      /** Undrd's chips drawn in the last frame. */
+      chips: number;
+      /** The loaded hand-over's matter at its current `h` (matter.ts), with its piece counts; null before one has flown. */
+      matter(): (Matter & { h: number; a: number; b: number; cubes: number }) | null;
       frames: number;
       /** The era under the viewport's centre, 1..9, or 0 on the bare floor (and outside Work). */
       era: number;
@@ -37,6 +43,8 @@ export interface HookSource {
   h(): number[];
   cubes(): number;
   burst(): number;
+  chips(): number;
+  pair(): { a: Vox[]; b: Vox[]; pairs: [number, number][]; h: number } | null;
   frames(): number;
   quality(): QualityLevel;
   work: HTMLElement;
@@ -64,6 +72,13 @@ export function installHook(src: HookSource): void {
     },
     get burst() {
       return src.burst();
+    },
+    get chips() {
+      return src.chips();
+    },
+    matter() {
+      const p = src.pair();
+      return p ? { ...matterAt(p.a, p.b, p.pairs, p.h), h: p.h, a: p.a.length, b: p.b.length, cubes: p.pairs.length } : null;
     },
     get frames() {
       return src.frames();

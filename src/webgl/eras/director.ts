@@ -6,10 +6,13 @@
  *
  * Each frame draws, at most:
  * 1. the full program of the object that is current (the leaving era's until `h = 0.5`, the arriving one's after: no
- *    cell of either is at rest between 0.28 and 0.72, so the switch cannot be seen);
+ *    cell of either is at rest between 0.28 and 0.72, so the switch cannot be seen), and its meshes if it has any
+ *    (models, on the mesh pass: meshes.ts), in the depth it wrote;
  * 2. the seep-only program of any other era whose build is above zero, added over it;
  * 3. the cubes, only while a hand-over is in flight (and an era's own while they fly: the Gamesys win, the Leo Burnett
- *    morph).
+ *    morph, Undrd's chips). A hand-over pairs its two objects' real pieces over the pool (voxels.ts `pairUp`): every
+ *    cube leaves from a piece of the object leaving and lands on a piece of the one arriving, splitting and merging
+ *    where their counts differ, and the floor lets go of and lands each piece in the same frame as its cubes.
  *
  * Near a light era every program draws the ground its dawn and dusk ramps reach, bound to the corridors; once a frame
  * of it is drawn, the era's section and corridors drop their CSS ground (`data-drawn`), and take it back the moment
@@ -33,8 +36,9 @@ import { BASE_POSE, blendPoses, floorAt, makeCamera, NARROW, POINTER_PITCH, POIN
 import { FLOOR_UNIFORMS, FLOOR_VERTEX, floorFragment, type FloorUniform } from "./floor";
 import { LIGHT_ERAS, NO_BAND } from "./ramps";
 import { ERA_MODULES, eraColours, eraTint } from "./registry";
+import type { MeshPass, MeshSet } from "./meshes";
 import type { EraColours, EraFrame, EraGlsl, EraModule, EraProps, EraVoxels, Vox } from "./types";
-import { createVoxelPass, datumVoxels, fillPair, poolSeeds, poolSize, STRIDE } from "./voxels";
+import { datumVoxels, fillPair, pairUp, poolSeeds, poolSize, STRIDE } from "./voxels";
 
 /** The chunk's marker: the css tier must never download it (e2e/tiers and e2e/eras check). */
 const MARKER = "pk-era-stage:module";
@@ -104,6 +108,8 @@ interface Slot {
   full: Program | null;
   seep: Program | null;
   props: EraProps | null;
+  /** Its meshes, once loaded (meshes.ts). */
+  meshes: MeshSet | null;
   /** The last `--w` written on the section. */
   written: string;
 }
@@ -156,7 +162,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const [genericFull, genericSeep, voxels] = await Promise.all([
         floorProgram(gl, null, true, [], "era generic", signal),
         floorProgram(gl, null, false, [], "era generic", signal),
-        createVoxelPass(gl, signal),
+        // The cube program is its own chunk, fetched while the floor programs link.
+        import("./voxelPass").then(({ createVoxelPass }) => createVoxelPass(gl, signal)),
       ]);
       if (disposed || !genericFull || !genericSeep || !voxels) {
         for (const p of [genericFull, genericSeep]) if (p && !gl.isContextLost()) gl.deleteProgram(p.p);
@@ -172,6 +179,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const seeds = poolSeeds(pool);
       const pairData = new Float32Array(pool * STRIDE);
       let loadedPair = "";
+      /** The hand-over loaded: its two objects and their pairing (the test hook reads its matter). */
+      let loaded: { a: Vox[]; b: Vox[]; pairs: [number, number][] } | null = null;
 
       const slots: Slot[] = career.chapters.map((ch, i) => ({
         id: ch.id,
@@ -185,6 +194,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         full: null,
         seep: null,
         props: null,
+        meshes: null,
         written: "",
       }));
       const datumColours = eraColours(null);
@@ -349,10 +359,48 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             slot.ext.lead = mod.lead;
             slot.ext.tail = mod.tail;
             slot.props = mod.props?.(env.props) ?? null;
+            // Its meshes (models) on the mesh pass, its own chunk, linked once for every era that has any.
+            if (mod.meshes)
+              void Promise.all([meshPass(), mod.meshes()]).then(([pass, list]) => {
+                if (disposed || !pass || gl.isContextLost()) return;
+                slot.meshes = pass.load(list);
+                wake();
+              });
             snap = true;
             wake();
           })
           .catch((error: unknown) => console.error(`[webgl] era ${slot.id}`, error));
+      };
+
+      let meshing: Promise<MeshPass | null> | null = null;
+      let meshes: MeshPass | null = null;
+      const meshPass = () =>
+        (meshing ??= import("./meshes").then(({ createMeshPass }) => createMeshPass(gl, signal)).then((p) => (meshes = p)));
+      /** Draws an era's meshes in the floor's depth, with the presence the floor pass had. */
+      const drawMeshes = (pic: Picture, cam: Camera, view: View, f: StageFrame, shared: Shared) => {
+        const s = pic.slot;
+        const mod = s?.module;
+        if (!s?.meshes || !meshes || !mod) return;
+        const at = meshes.at;
+        gl.useProgram(meshes.program);
+        gl.depthFunc(gl.LESS);
+        gl.uniform3fv(at.uCam, cam.pos);
+        gl.uniform3fv(at.uR, cam.r);
+        gl.uniform3fv(at.uU, cam.u);
+        gl.uniform3fv(at.uF, cam.f);
+        gl.uniform2f(at.uShift, view.shift[0], view.shift[1]);
+        gl.uniform2f(at.uRes, f.width, f.height);
+        gl.uniform3f(at.uSafe, safeX * f.dpr, 70 * f.dpr, view.width < NARROW ? 0 : 0.72);
+        gl.uniform4f(at.uText, ...shared.text);
+        gl.uniform1f(at.uPx, f.dpr);
+        gl.uniform4f(at.uBand, ...shared.band);
+        gl.uniform1f(at.uRamp, shared.ramp);
+        gl.uniform3f(at.uTint, ...s.tint);
+        gl.uniform1f(at.uVin, pic.vin);
+        gl.uniform1f(at.uVout, pic.vout);
+        gl.uniform1f(at.uLight, shared.light);
+        for (let i = 0; i < s.meshes.count; i++) s.meshes.draw(i, mod.meshPose?.(i) ?? null);
+        gl.depthFunc(gl.ALWAYS);
       };
 
       // ---------------------------------------------------------------- objects as voxels
@@ -384,6 +432,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       let frames = 0;
       let cubes = 0;
       let burstCubes = 0;
+      let chipCubes = 0;
       /** The light era whose ramps the last frame drew, -1 for none. */
       let lit = -1;
       let drawnOnce = false;
@@ -538,6 +587,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         let shownProps: { slot: Slot; cam: Camera; alpha: number; frame: EraFrame }[] = [];
         cubes = 0;
         burstCubes = 0;
+        chipCubes = 0;
         let wNow: number[];
 
         if (!still) {
@@ -594,6 +644,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           // 1. The current object's full program.
           const pic: Picture = { slot: curSlot, w: curSlot?.w ?? 0, vin: cur > 0 ? hs[cur - 1] : 1, vout: cur < pairs ? hs[cur] : 0, fade: 1 };
           setFloor(curSlot?.full ?? genericFull, pic, cam, view, f, shared);
+          drawMeshes(pic, cam, view, f, shared);
           // 2. Any other era's seep, added over it.
           gl.enable(gl.BLEND);
           gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -619,8 +670,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             gl.uniform1f(at.uTime, time);
             gl.uniform1f(at.uLift, narrow ? 0.8 : 1);
             gl.uniform1f(at.uBias, narrow ? 0 : 1);
-            gl.uniform1f(at.uAir, narrow ? 0.36 : 0.24);
-            gl.uniform1f(at.uBurst, burst ? 1 : 0);
+              gl.uniform1f(at.uBurst, burst ? 1 : 0);
             gl.uniform3f(at.uFlash, ...lerp3(glow, [1, 1, 1], 0.35));
             const curSeep = curSlot ? ss(0, 0.5, curSlot.w) : 0;
             gl.uniform3f(at.uTint, ...lerp3([0, 0, 0], curSlot?.tint ?? [0, 0, 0], curSeep));
@@ -631,13 +681,15 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             gl.uniform1f(at.uRamp, ramp);
           };
           if (flying) {
-            const n = poolSize(narrow);
             const key = `${pair}:${objectId(pair)}:${objectId(pair + 1)}:${narrow}`;
-            if (key !== loadedPair) {
-              fillPair(leaving(pair, narrow), objectVoxels(pair + 1, narrow).inn, seeds, pairData);
-              voxels.load(pairData.subarray(0, n * STRIDE));
+            if (key !== loadedPair || !loaded) {
+              const a = leaving(pair, narrow);
+              const b = objectVoxels(pair + 1, narrow).inn;
+              loaded = { a, b, pairs: pairUp(a, b, narrow) };
+              voxels.load(pairData.subarray(0, fillPair(a, b, loaded.pairs, seeds, pairData) * STRIDE));
               loadedPair = key;
             }
+            const n = loaded.pairs.length;
             voxelsOn(false);
             voxels.draw(n);
             cubes = n;
@@ -648,7 +700,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             if (!thrown?.count) continue;
             const pairH = thrown.h;
             voxelsOn(pairH === undefined);
-            if (pairH === undefined) burstCubes += thrown.count;
+            if (thrown.chips) chipCubes += thrown.count;
+            else if (pairH === undefined) burstCubes += thrown.count;
             else {
               gl.uniform1f(voxels.at.uH, pairH);
               cubes += thrown.count;
@@ -689,7 +742,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
               s.module.update(ef);
               if (s.props) shownProps.push({ slot: s, cam, alpha, frame: ef });
             }
-            setFloor(s?.full ?? genericFull, { slot: s, w: s ? 1 : 0, vin: 1, vout: 0, fade: 1 }, cam, view, f, shared);
+            const at: Picture = { slot: s, w: s ? 1 : 0, vin: 1, vout: 0, fade: 1 };
+            setFloor(s?.full ?? genericFull, at, cam, view, f, shared);
+            drawMeshes(at, cam, view, f, shared);
           };
           if (RM.f < 1) picture(RM.from, 1 - RM.f, false);
           picture(RM.to, RM.f, RM.f < 1);
@@ -761,6 +816,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             h: () => [...hs],
             cubes: () => cubes,
             burst: () => burstCubes,
+            chips: () => chipCubes,
+            pair: () => (loaded && loadedPair ? { ...loaded, h: hs[+loadedPair.split(":")[0]] } : null),
             frames: () => frames,
             quality: () => quality,
             work: env.work,
@@ -797,6 +854,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         if (options.perf) delete window.__pkEra;
         timer?.dispose();
         voxels.dispose();
+        for (const s of slots) s.meshes?.dispose();
+        meshes?.dispose();
         if (!gl.isContextLost()) {
           for (const p of [genericFull, genericSeep, ...slots.flatMap((s) => [s.full, s.seep])]) if (p) gl.deleteProgram(p.p);
           gl.deleteVertexArray(emptyVao);
