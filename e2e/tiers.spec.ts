@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { allScripts, collectScripts, HTML_STAGE, MARKER, path, project, SAMPLING, served } from "./helpers";
+import { allScripts, collectScripts, ERA_STAGE, HTML_STAGE, MARKER, path, project, SAMPLING, served } from "./helpers";
 import { career } from "../src/content/career";
 import { headingIsVisible } from "./occlusion";
 
@@ -25,6 +25,8 @@ test.describe("served tier and chunk isolation", () => {
       if (other === tier || project() === "chrome-no-hic") continue;
       for (const { url, body } of scripts) expect(body, `${other} marker in ${url}`).not.toContain(MARKER(other));
     }
+    // The era stage runs on WebGL: the css tier never downloads it.
+    if (tier === "css") for (const { url, body } of scripts) expect(body, `era stage in ${url}`).not.toContain(ERA_STAGE);
     // The html-in-canvas stage and its textured shader are the hic tier's alone.
     if (tier !== "hic" && project() !== "chrome-no-hic") {
       for (const { url, body } of scripts) {

@@ -5,6 +5,9 @@ export const MARKER = (tier: Tier) => `pk-tier-module:${tier}`;
 /** A literal that sits in webgl/core/htmlStage.ts and nowhere else, and one line of the textured shader: the hic stage's own code. */
 export const HTML_STAGE = "pk-html-stage";
 export const SAMPLING = "textureLod(uTex, c / uView, uMip)";
+/** Literals in the era stage's director and in an era's module (webgl/eras): the css tier must download neither. */
+export const ERA_STAGE = "pk-era-stage:module";
+export const ERA_MODULE = (id: string) => `pk-era-module:${id}`;
 
 // What each project's browser is served on a plain visit (see playwright.config.ts).
 export const SERVED: Record<string, Tier> = { "chrome-hic": "hic", "chrome-no-hic": "hic", firefox: "overlay", webkit: "overlay", css: "css" };
