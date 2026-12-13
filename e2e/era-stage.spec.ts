@@ -163,7 +163,8 @@ test.describe("css tier", () => {
 });
 
 test.describe("era stage", () => {
-  test.skip(() => project() !== "chrome-hic", "WebGL tiers: the chrome-hic project");
+  // Firefox and WebKit run the same stage, served the overlay tier (#34); chrome-no-hic is chrome-hic's stage again.
+  test.skip(() => !["chrome-hic", "firefox", "webkit"].includes(project()), "WebGL tiers: chrome-hic, firefox and webkit");
 
   test("never more than three WebGL contexts on the page", async ({ page }) => {
     await page.addInitScript(() => {
@@ -212,7 +213,9 @@ test.describe("era stage", () => {
       if (/\/models\/eras\//.test(r.url())) models.push(new URL(r.url()).pathname);
     });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await boot(page, "/?perf#roles");
+    // Past Roles, every era is more than 1.5 viewports away. (Landed on #roles, Novabase is 1.15 viewports up, so near by
+    // the rule; Chrome draws nothing there only because Work's edge merely touches the viewport, and Firefox does.)
+    await boot(page, "/?perf#craft");
     await page.waitForTimeout(1200);
     await page.waitForLoadState("networkidle");
     const before = await allScripts(read);
@@ -433,7 +436,9 @@ test.describe("era stage", () => {
       });
 
       test("Gamesys: the win pays out in gold cubes from the toy only, all of them, gone in about two seconds", async ({ page }) => {
-        await boot(page);
+        // The win pays out at Q2 only. Firefox and WebKit have no GPU timer query, so their ladder judges the cadence alone,
+        // and headless frame pacing (Firefox draws about 10 a second) earns a trial step to Q1: pin Q2 there.
+        await boot(page, project() === "chrome-hic" ? "/?perf" : "/?perf&quality=2");
         const eras = await extents(page);
         const vh = size.viewport.height;
         const g = eras[ERA.gamesys];
@@ -838,6 +843,7 @@ test.describe("era stage", () => {
 
   for (const [tier, row] of [["hic", UNDRD_ROW], ["overlay", UNDRD_ROW], ["overlay", NUTRI_ROW]] as const) {
     test(`a kill from the ${row} row and Back (${tier}): scroll restored, the era drawn before the page shows`, async ({ page }) => {
+      test.skip(tier === "hic" && project() !== "chrome-hic", "the hic tier needs html-in-canvas (texElementImage2D), which Firefox and WebKit lack");
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.addInitScript(() => {
         const w = window as unknown as { __shown: { drawn: boolean; stage?: string; light: string }[] };

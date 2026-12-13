@@ -229,15 +229,17 @@ test.describe("toys by tap", () => {
 });
 
 test.describe("keyboard", () => {
-  test("from the Work heading, Tab reaches the nine eras, then every era's toy and every project link, in order", async ({ page }) => {
+  test("from the Work heading, Tab reaches the nine eras, then every era's toy and every project link, in order", async ({ page, browserName }) => {
     await page.goto(path());
     await page.locator("#work-title").evaluate((el) => {
       el.setAttribute("tabindex", "-1");
       (el as HTMLElement).focus();
     });
+    // WebKit on macOS moves Tab between form controls only, as Safari does by default; Option-Tab reaches links too.
+    const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
     const seen: string[] = [];
     for (let i = 0; i < 80; i++) {
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tab);
       const at = await page.evaluate(() => {
         const el = document.activeElement as HTMLElement | null;
         if (!el || !el.closest("#work")) return null;
