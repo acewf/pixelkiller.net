@@ -68,6 +68,8 @@ export interface SiteContent {
   url: string;
   name: string;
   title: string;
+  /** The meta description: 155 characters or fewer. */
+  description: string;
   email: string;
   /** Company line used where the footer's © is out of place (e.g. the social card). */
   legal: string;
@@ -86,12 +88,14 @@ export interface SiteContent {
   };
   hero: {
     eyebrow: string;
+    /** One line under the headline on the social card: who and what. */
+    byline: string;
     titleLines: string[];
     lead: string;
     primary: Link;
     secondary: Link;
     /** The DOM plan view under the cube: keyboard and screen-reader navigation to each cell. */
-    plan: { label: string };
+    plan: { label: string; /** A filled square's link name; {title}, {year}, {n} and {total}. */ cellLabel: string };
   };
   career: Career;
   work: SectionMeta & {
@@ -181,7 +185,7 @@ export interface SiteContent {
     };
     cursor: { kill: string; open: string; drag: string };
     /** The sound toggle beside the readout: `SND OFF` / `SND ON`. */
-    sound: { label: string; on: string; off: string };
+    sound: { label: string; on: string; off: string; /** The button's accessible name; its state is aria-pressed. */ name: string };
   };
   notFound: { title: string; code: string; label: string; heading: string; body: string; cta: Link };
 }
@@ -191,7 +195,9 @@ const email = "contact@pixelkiller.net";
 export const site: SiteContent = {
   url: "https://pixelkiller.net",
   name: "Pixelkiller",
-  title: "Pixelkiller · Pedro Sousa Martins, developer since 2004",
+  title: "Pedro Sousa Martins · Developer and founder · Pixelkiller",
+  description:
+    "Pedro Sousa Martins, developer since 2004: Flash, AAA game sites at Square Enix, Ledger. Now founder of Pixelkiller Ltd. Twelve projects, one cube.",
   email,
   legal: "Pixelkiller Ltd · United Kingdom",
   skipLink: "Skip to content",
@@ -211,12 +217,16 @@ export const site: SiteContent = {
     ],
   },
   hero: {
-    eyebrow: "Developer and founder · since 2004",
+    eyebrow: "Founder · developer for over 20 years",
+    byline: "Pedro Sousa Martins · Developer and founder",
     titleLines: ["I’ve been", "killing pixels", "since 2004."],
-    lead: "Pedro Sousa Martins. Flash sites and e-learning, campaigns, kiosks, casino games, AAA game sites at Square Enix, Ledger Wallet, and now products of my own. Each cell of the cube is one of them.",
+    lead: "Pedro Sousa Martins, founder of Pixelkiller Ltd. Before that: Ledger, AAA game sites at Square Enix, casino games at Gamesys, and Flash sites and e‑learning back to 2004. Each cell of the cube is one project.",
     primary: { label: "See the work", href: "/#work", event: "cta-see-work" },
     secondary: { label: "Get in touch", href: `mailto:${email}`, event: "cta-get-in-touch" },
-    plan: { label: "The cube, one plan per era: each filled square is a project" },
+    plan: {
+      label: "The cube as three floor plans, one per layer: each filled square is a project",
+      cellLabel: "{title}, {year}, project {n} of {total}",
+    },
   },
   career,
   work: {
@@ -311,7 +321,7 @@ export const site: SiteContent = {
     id: "practices",
     index: "05",
     label: "Practices",
-    aside: "How I deliver",
+    aside: "How I build for the web",
     title: "How a page gets to you.",
     intro:
       "Most of a site’s speed is decided before the first byte leaves the server: what is built ahead of time, what waits for a request, and how much code your browser has to run. At Square Enix I kept AAA game sites consistently in the high 90s on Lighthouse, in part by choosing the right Next.js rendering for each page. These are the rules I work by.",
@@ -370,7 +380,7 @@ export const site: SiteContent = {
     id: "craft",
     index: "04",
     label: "Craft",
-    aside: "The making of this page",
+    aside: "How this site is made",
     title: "This page, taken apart.",
     intro:
       "No template and no 3D library: the cube, the transitions and the way the page breaks were written for this site. Here is how each part works, with the numbers, and something to try.",
@@ -380,12 +390,12 @@ export const site: SiteContent = {
         id: "cube",
         title: "A cube of {cells} cells.",
         figure: "{projects} / {cells}",
-        body: "The cube is the index. Each of the {projects} filled cells is a project, layered by era with the newest on top; the other {hollow} are hollow, left for what comes next. It is drawn in WebGL2 written for this site. Where WebGL is missing, the same cube is drawn in CSS and SVG, and every cell is a plain link underneath.",
+        body: "The cube is the index. Each of the {projects} filled cells is a project, layered by period with the newest on top; the other {hollow} are hollow, left for what comes next. It is drawn in WebGL2 written for this site. Where WebGL is missing, the same cube is drawn in CSS and SVG, and every cell is a plain link underneath.",
         demo: {
           label: "Explode the cube",
           alt: "Put it together",
           idle: "Drag across to pull the layers apart.",
-          done: "{projects} filled, {hollow} hollow, in three era layers.",
+          done: "{projects} filled, {hollow} hollow, in three layers.",
           marks: { from: "Together", to: "Apart" },
         },
       },
@@ -467,7 +477,7 @@ export const site: SiteContent = {
   chrome: {
     readout: { x: "X", y: "Y", cells: "cells", killed: "killed", cell: "Cell", loading: "Load", era: "Era", datum: "Datum", build: "Build" },
     cursor: { kill: "Kill", open: "Open", drag: "Drag" },
-    sound: { label: "Snd", on: "on", off: "off" },
+    sound: { label: "Snd", on: "on", off: "off", name: "Sound" },
   },
   footer: {
     line: "Pixelkiller Ltd · United Kingdom · © 2026",

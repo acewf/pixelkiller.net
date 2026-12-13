@@ -10,7 +10,7 @@ export const baseOpenGraph = {
   locale: "en_GB",
   siteName: site.name,
   title: site.title,
-  description: site.hero.lead,
+  description: site.description,
   // /og lives outside [tier]: a metadata file under it would emit /hic/opengraph-image.
   images: [{ url: "/og", width: 1200, height: 630, alt: site.title }],
 } satisfies NonNullable<Metadata["openGraph"]>;

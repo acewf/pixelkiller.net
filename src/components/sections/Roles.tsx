@@ -32,7 +32,8 @@ export function Roles() {
               <li key={role.id} data-now={role.end === null ? "" : undefined} data-fold={folded ? "" : undefined}>
                 <p className="pk-roles__when label-mono">{formatRange(role.start, role.end, months, roles.present)}</p>
                 <h3 className="pk-roles__title">
-                  {role.org} <span>{role.title}</span>
+                  {role.org}
+                  <span className="sr-only">, </span> <span>{role.title}</span>
                 </h3>
                 <a
                   href={`#era-${ch.id}`}

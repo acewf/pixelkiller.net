@@ -321,7 +321,7 @@ export const career: Career = {
       title: "Square Enix game sites",
       start: { year: 2018, month: 2 },
       end: { year: 2025, month: 1 },
-      what: "Websites for AAA game titles, including Final Fantasy (Final Fantasy VII among them), Tomb Raider, Life is Strange, Forspoken and Outriders.",
+      what: "Websites for AAA game titles, including Final Fantasy (VII among them), Tomb Raider, Life is Strange, Forspoken and Outriders.",
       why: "A launch sends its traffic to one page on one day. The site has to be fast, on brand, and still standing.",
       how: [
         "Front ends in React, Next.js and SvelteKit, on Node.js and GraphQL.",

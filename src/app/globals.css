@@ -446,12 +446,17 @@
   background: color-mix(in srgb, var(--ro-ground, var(--pk-ground)) 85%, transparent);
 }
 
+/* Over a ramp or a light era (ground.ts has written the plate) the plate is solid: its ink was picked for 4.5:1 on the plate alone. */
+html[style*="--ro-ground"] .pk-hud::before {
+  background: var(--ro-ground);
+}
+
 .pk-readout {
   position: relative;
   display: flex;
   gap: 14px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -526,7 +531,7 @@
   border: 1px solid transparent;
   background: none;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -547,6 +552,20 @@
 .pk-snd:focus-visible {
   outline: 1px solid var(--ro-ink, var(--pk-ink));
   outline-offset: -1px;
+}
+
+/* A short viewport (a desktop zoomed to 200% or more): the readout would sit on the headline, so only the sound toggle stays;
+   below 400px tall (zoom 400%) the header scrolls away with the page instead of taking 40% of the screen. */
+@media (max-height: 600px) {
+  .pk-readout {
+    display: none;
+  }
+}
+
+@media (max-height: 400px) {
+  .pk-header {
+    position: absolute;
+  }
 }
 
 /* The ruler needs the shell's side padding to clear the text: wide screens only. */
@@ -3545,5 +3564,47 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
     transition:
       color var(--pk-dur-2) var(--pk-ease-out),
       background-color var(--pk-dur-2) var(--pk-ease-out);
+  }
+}
+
+/* ------------------------------------------------------------------- print --
+   The cube, the chrome and the long Work, Craft and Practices sections are screen things: on paper, the headline,
+   the roles and the contact lines, black on white. */
+@media print {
+  *,
+  *::before,
+  *::after {
+    color: #000 !important;
+    background: none !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  canvas,
+  .pk-hud,
+  .pk-ruler,
+  .pk-reg,
+  .pk-grain,
+  .pk-cursor,
+  .pk-header,
+  .pk-plan,
+  .css-hero,
+  #work,
+  #craft,
+  #practices,
+  [data-ramp] {
+    display: none !important;
+  }
+
+  a[href^="https:"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.8em;
   }
 }
