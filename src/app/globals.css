@@ -423,11 +423,31 @@
   to { translate: 0 calc(100cqh - 2px); }
 }
 
+/* The readout and the sound toggle share one chip, bottom right: the ground at 85% (the plate ground.ts writes
+   over a light era or a ramp), 6px round. They sit on one baseline; the chip clears the corner cross. */
+.pk-hud {
+  position: fixed;
+  z-index: 91;
+  right: 38px;
+  bottom: 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px;
+  pointer-events: none;
+  isolation: isolate;
+}
+
+.pk-hud::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--ro-ground, var(--pk-ground)) 85%, transparent);
+}
+
 .pk-readout {
-  right: 18px;
-  bottom: 18px;
-  /* Clears the bottom-right registration cross. */
-  padding-right: 26px;
+  position: relative;
   display: flex;
   gap: 14px;
   font-family: var(--font-mono);
@@ -436,10 +456,7 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   white-space: nowrap;
-  /* Over a light era or a ramp, ground.ts gives the readout a plate (the box-shadow widens it without moving the text). */
   color: var(--ro-ink, var(--pk-muted));
-  background: var(--ro-ground, transparent);
-  box-shadow: 0 0 0 4px var(--ro-ground, transparent);
 }
 
 .pk-readout__cells::before,
@@ -475,7 +492,7 @@
 
 .pk-readout__live {
   position: absolute;
-  right: 26px;
+  right: 0;
   top: 0;
   max-width: calc(100vw - 100px);
   overflow: hidden;
@@ -499,13 +516,13 @@
   }
 }
 
-/* The sound toggle: the one clickable thing in the chrome layer, just above the readout. */
+/* The sound toggle: the one clickable thing in the chrome layer, at the end of the readout's line. A 24px
+   target, in the readout's ink (4.5:1 on its plate on every ground). */
 .pk-snd {
-  position: fixed;
-  z-index: 91;
-  right: 44px;
-  bottom: 36px;
-  padding: 4px 6px;
+  pointer-events: auto;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 7px 4px;
   border: 1px solid transparent;
   background: none;
   font-family: var(--font-mono);
@@ -513,28 +530,23 @@
   line-height: 1;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--chrome-bot) 72%, transparent);
+  color: var(--ro-ink, var(--pk-muted));
   cursor: pointer;
 }
 
 .pk-snd[aria-pressed="true"] {
-  color: var(--pk-accent, var(--pk-ink));
+  color: var(--ro-ink, var(--pk-ink));
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .pk-snd:hover {
-  color: var(--chrome-bot);
+  color: var(--ro-ink, var(--pk-ink));
 }
 
 .pk-snd:focus-visible {
-  outline: 1px solid var(--chrome-bot);
-  outline-offset: 2px;
-}
-
-@media (max-width: 719.98px) {
-  .pk-snd {
-    right: 24px;
-    bottom: 14px;
-  }
+  outline: 1px solid var(--ro-ink, var(--pk-ink));
+  outline-offset: -1px;
 }
 
 /* The ruler needs the shell's side padding to clear the text: wide screens only. */
@@ -552,12 +564,13 @@
     display: none;
   }
 
-  /* The kill count moves up beside the header, clear of the plan view at the fold. */
-  .pk-readout {
-    top: 8px;
+  /* The readout and the sound toggle move up into the header row, clear of the plan view at the fold. */
+  .pk-hud {
+    top: 4px;
     bottom: auto;
-    right: 24px;
-    padding-right: 0;
+    right: 18px;
+    padding-block: 2px;
+    align-items: center;
   }
 
   /* Corners and the kill count only (in Work, the era's number only): no separator in front of it. */
@@ -590,6 +603,7 @@
     }
 
     .pk-readout,
+    .pk-hud::before,
     .pk-reg--bl,
     .pk-reg--br {
       animation: pk-fade linear reverse both;
@@ -1574,6 +1588,28 @@ html[data-tier="css"] {
   animation-range: entry 0px entry 90px;
 }
 
+/* A project row rises 24px and fades in as 15% of it is in view, so it never stands grey at the fold. The
+   anchor (#project-<slug>) is the li; the transform is on the article inside it. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pk-row > .reveal {
+      animation-name: pk-reveal-row;
+      animation-range: entry 0% entry 15%;
+    }
+  }
+}
+
+@keyframes pk-reveal-row {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .pk-era__meta {
   display: flex;
   flex-wrap: wrap;
@@ -1636,15 +1672,23 @@ html[data-tier="css"] {
   text-wrap: pretty;
 }
 
+/* The folded-in roles: the label stays mono caps, the sentence is body text. */
 .pk-era__also {
   margin-top: 14px;
-  max-width: 44em;
+  max-width: 60ch;
+  font-size: 14px;
+  line-height: 1.55;
   color: var(--pk-muted);
-  line-height: 1.7;
+  text-wrap: pretty;
+}
+
+.pk-era__also-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
 }
 
 .pk-era__also b {
-  font-weight: 400;
+  font-weight: 600;
   color: var(--pk-ink-soft);
 }
 
@@ -1864,9 +1908,100 @@ html[data-tier="css"] {
   height: var(--pk-corridor);
 }
 
+.pk-corridor {
+  position: relative;
+  view-timeline: --pk-corr block;
+}
+
 .pk-corridor[data-ramp] {
   height: var(--pk-corridor-light);
   background: var(--pk-ramp);
+}
+
+/* ---- the year odometer: the left column of a corridor, a year in the display face (outline in the incoming
+   era's accent, a 10% fill) that rolls from the era behind to the era ahead as the corridor scrolls past, and a
+   mono line under it. It stands where the ground is dark (the upper part after a dawn, the lower after a dusk) so
+   the ink reads on it, and fades out over the corridor's last 15svh so it never meets the era title. */
+.pk-odo {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  pointer-events: none;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 15svh), transparent);
+}
+
+.pk-odo[data-spot="dawn"] {
+  justify-content: flex-start;
+  padding-top: 6%;
+}
+
+.pk-odo[data-spot="dusk"] {
+  justify-content: flex-end;
+  padding-bottom: 17%;
+}
+
+.pk-odo > .shell {
+  width: 100%;
+}
+
+.pk-odo__year {
+  display: flex;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 62%;
+  font-size: min(26vw, 52svh);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--odo) 10%, transparent);
+  -webkit-text-stroke: 1px var(--odo);
+}
+
+.pk-odo__d {
+  display: block;
+  height: 1em;
+  overflow: clip;
+}
+
+.pk-odo__strip {
+  display: block;
+  /* At rest the destination year; `--p` (0..1) is the fallback script's progress, the animation below the scrub. */
+  transform: translateY(calc(var(--p, 1) * var(--steps) * -1em));
+}
+
+.pk-odo__strip > i {
+  display: block;
+  height: 1em;
+  font-style: normal;
+}
+
+.pk-odo__line {
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--pk-ink);
+}
+
+@media (max-width: 719.98px) {
+  .pk-odo__year {
+    font-size: min(34vw, 30svh);
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    html:not([data-tier="css"]) .pk-odo__strip {
+      animation: pk-odo linear both;
+      animation-timeline: --pk-corr;
+      animation-range: cover 20% cover 75%;
+    }
+  }
+}
+
+@keyframes pk-odo {
+  from { transform: none; }
 }
 
 /* The era stage draws the same ramp, bound to the corridor, once it runs there. */

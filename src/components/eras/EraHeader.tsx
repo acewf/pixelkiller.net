@@ -71,8 +71,9 @@ export function EraHeader({ ch }: { ch: Chapter }) {
       </p>
       <p className="pk-era__remit reveal">{role.remit}</p>
       {alsoRoles(ch).map((r) => (
-        <p key={r.id} className="pk-era__also label-mono">
-          {work.eras.also} · <b>{r.org}</b>, {r.title}, {formatRange(r.start, r.end, months, roles.present)}. {r.remit}
+        <p key={r.id} className="pk-era__also">
+          <span className="pk-era__also-label label-mono">{work.eras.also} ·</span>{" "}
+          <b>{r.org}</b>, {r.title}, {formatRange(r.start, r.end, months, roles.present)}. {r.remit}
         </p>
       ))}
       <div className="reveal">

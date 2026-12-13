@@ -111,7 +111,7 @@ export function Readout() {
   }, []);
 
   return (
-    <p ref={root} aria-hidden="true" className="pk-chrome pk-readout">
+    <p ref={root} aria-hidden="true" className="pk-readout">
       <span ref={main} className="pk-readout__main">{initial.main}</span>
       <span ref={cells} className="pk-readout__cells">{initial.cells}</span>
       <span ref={killed} className="pk-readout__killed">{initial.killed}</span>
