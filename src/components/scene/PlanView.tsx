@@ -34,6 +34,7 @@ export function PlanView() {
                         <TransitionLink
                           href={`/work/${project.slug}`}
                           slug={project.slug}
+                          ret="plan"
                           data-plan-cell={index}
                           aria-label={project.title}
                           className="pk-plan__cell pk-plan__cell--project"

@@ -123,7 +123,7 @@ export function CubeStage() {
           const alive = !chromeState.get().killed.has(index);
           const origin = pointer ? ([pointer.x, pointer.y] as const) : undefined;
           // The controller records the kill; the scene hears of it only if the navigation really started.
-          if (transition({ href: `/work/${slug}`, origin, slug }) === "started" && alive) live?.kill?.(index);
+          if (transition({ href: `/work/${slug}`, origin, slug, ret: "plan" }) === "started" && alive) live?.kill?.(index);
         } else if (event.kind === "leave") {
           if (hot === index) {
             hot = null;

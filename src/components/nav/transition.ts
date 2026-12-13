@@ -46,6 +46,8 @@ export interface TransitionRequest {
    * tints the curtain: the accent cell is orange, the rest take the ink.
    */
   slug?: string | null;
+  /** The kind of link that asked (`data-return`), so focus returns to it after Back. */
+  ret?: string;
   /** Plays the transition reversed (Back). */
   back?: boolean;
 }
@@ -75,7 +77,10 @@ let userNavigated: string | null = null;
 const accentSlug: string | null = career.projects[0]?.slug ?? null;
 /** The project whose panel was opened last: its colour tints a Back, and its link takes focus on return. */
 let lastSlug: string | null = null;
-let settle: { path: string; resolve: () => void } | null = null;
+/** Which kind of link opened it (`data-return`: the plan view, a Work row), so Back returns to that very link. */
+let lastReturn: string | null = null;
+/** The wait for a pushed route: `resolve` ends it as arrived, `stop` clears its timers. */
+let settle: { path: string; resolve: () => void; stop: () => void } | null = null;
 let watchdog = 0;
 let endTimer = 0;
 let currentPath = typeof location === "undefined" ? "/" : location.pathname;
@@ -202,7 +207,11 @@ function flight(phase: "cover" | "swap" | "wait" | "open" | null): void {
  * otherwise on the page's heading.
  */
 function focusLanding(path: string): void {
-  const opener = path === "/" && lastSlug ? document.querySelector<HTMLElement>(`a[href^="/work/${lastSlug}"]`) : null;
+  const opener =
+    path === "/" && lastSlug
+      ? (lastReturn && document.querySelector<HTMLElement>(`a[data-return="${lastReturn}"][href^="/work/${lastSlug}"]`)) ||
+        document.querySelector<HTMLElement>(`a[href^="/work/${lastSlug}"]`)
+      : null;
   const target = opener ?? document.querySelector<HTMLElement>("main h1");
   if (!target) return;
   if (target === opener) target.focus({ preventScroll: true });
@@ -223,13 +232,16 @@ function waitForRoute(path: string, onSlow: () => void): Promise<boolean> {
     const slowTimer = window.setTimeout(onSlow, killTokens.settleCap);
     const hardTimer = window.setTimeout(() => done(false), killTokens.hardCap);
     const arrive = () => done(true);
-    function done(ok: boolean) {
+    const stop = () => {
       window.clearTimeout(slowTimer);
       window.clearTimeout(hardTimer);
+    };
+    function done(ok: boolean) {
+      stop();
       if (settle?.resolve === arrive) settle = null;
       resolve(ok);
     }
-    settle = { path, resolve: arrive };
+    settle = { path, resolve: arrive, stop };
   });
 }
 
@@ -271,6 +283,7 @@ function finish(): void {
   releaseInert();
   active = false;
   slow = false;
+  settle?.stop();
   settle = null;
   ownPush = null;
   userNavigated = null;
@@ -299,7 +312,10 @@ export function transition(input: TransitionRequest, { native = false } = {}): O
 
   const cell = cellOf(request.slug);
   if (cell !== null) killCell(cell);
-  if (request.slug) lastSlug = request.slug;
+  if (request.slug) {
+    lastSlug = request.slug;
+    lastReturn = request.ret ?? null;
+  }
 
   if (tierWillSwitch()) {
     location.assign(absolute(request.href));
@@ -406,7 +422,10 @@ export function routeChanged(to: string): void {
   currentPath = to;
   if (from === to) return;
   if (active) {
-    if (ownPush === null || to !== ownPush) userNavigated = to; // Back or Forward during the run
+    if (ownPush === null || to !== ownPush) {
+      userNavigated = to; // Back or Forward during the run
+      settle?.resolve(); // the wait for our route is over: the visitor's route wins
+    }
     if (inertWanted) holdInert();
     return;
   }

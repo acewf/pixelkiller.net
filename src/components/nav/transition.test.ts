@@ -61,7 +61,9 @@ async function setup() {
   };
   const flush = () => vi.advanceTimersByTimeAsync(40);
   const inert = () => page.map((p) => p.inert);
-  return { ctl, driver, router, covers, uncovers, render, flush, inert, root, go };
+  const assign = vi.fn();
+  (loc as unknown as { assign: typeof assign }).assign = assign;
+  return { ctl, driver, router, covers, uncovers, render, flush, inert, root, go, page, assign };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -174,5 +176,57 @@ describe("transition controller", () => {
     expect(t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG })).toBe("started");
     expect(assign).toHaveBeenCalledWith(`http://x/work/${SLUG}`);
     expect(t.driver.cover).not.toHaveBeenCalled();
+  });
+
+  it("Back during the slow-route wait: no assign, and the page opens on Back's route", async () => {
+    const t = await setup();
+    t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+    t.covers[0](true);
+    await t.flush();
+    await vi.advanceTimersByTimeAsync(kill.settleCap); // slow: the push is still out
+    t.go("/work/undrd-control");
+    t.ctl.routeChanged("/work/undrd-control"); // the visitor pressed Back
+    await t.flush();
+    expect(t.driver.uncover).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(kill.hardCap + kill.first);
+    expect(t.assign).not.toHaveBeenCalled();
+    expect(t.router.push).toHaveBeenCalledTimes(1);
+    expect(t.ctl.transitionActive()).toBe(false);
+    expect(t.inert()).toEqual([false, false, false]);
+  });
+
+  it("a cancelled slow run never assigns at the hard cap", async () => {
+    const t = await setup();
+    t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+    t.covers[0](true);
+    await t.flush();
+    await vi.advanceTimersByTimeAsync(kill.settleCap);
+    t.ctl.resetTransition();
+    await vi.advanceTimersByTimeAsync(kill.hardCap + 10);
+    expect(t.assign).not.toHaveBeenCalled();
+    expect(t.driver.uncover).not.toHaveBeenCalled();
+  });
+
+  it("releasing does not free an element that was inert before", async () => {
+    const t = await setup();
+    t.page[1].inert = true; // a modal's backdrop, say
+    t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+    expect(t.inert()).toEqual([true, true, true]);
+    t.ctl.resetTransition();
+    expect(t.inert()).toEqual([false, true, false]);
+  });
+
+  it("the timers of a finished run do not touch the next one", async () => {
+    const t = await setup();
+    t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+    t.covers[0](true);
+    await t.flush();
+    await t.render(`/work/${SLUG}`); // opening: the end timer and the watchdog are both armed
+    t.ctl.resetTransition();
+    expect(t.ctl.transition({ href: "/work/pixelkiller-net", slug: "pixelkiller-net" })).toBe("started");
+    await vi.advanceTimersByTimeAsync(kill.first + 100); // past the first run's end timer
+    expect(t.ctl.transitionActive()).toBe(true); // the second run is still waiting for its curtain
+    expect(t.inert()).toEqual([true, true, true]);
+    expect(t.assign).not.toHaveBeenCalled();
   });
 });

@@ -35,7 +35,7 @@ export function Work() {
                     id={`project-${p.slug}-title`}
                     className="pk-row-title font-display text-row font-bold text-balance [font-stretch:112%]"
                   >
-                    <TransitionLink href={`/work/${p.slug}`} slug={p.slug} className="block">
+                    <TransitionLink href={`/work/${p.slug}`} slug={p.slug} ret="row" className="block">
                       {p.title}
                     </TransitionLink>
                   </h3>

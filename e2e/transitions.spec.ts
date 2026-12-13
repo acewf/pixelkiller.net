@@ -186,6 +186,10 @@ test.describe("navigation plays the transition", () => {
     await expect(page).toHaveURL(new RegExp(`/work/${SLUG}`));
     await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
     await expect(page.locator("h1[data-panel-heading]")).toHaveText(project_.title);
+    // Back puts focus on the Work row link that was used, not on the plan view's.
+    await idle(page);
+    await page.evaluate(() => history.back());
+    await expect(link).toBeFocused({ timeout: 8000 });
     expect(errors).toEqual([]);
   });
 

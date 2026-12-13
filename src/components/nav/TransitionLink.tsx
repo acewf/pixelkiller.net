@@ -8,6 +8,8 @@ type Props = Omit<ComponentProps<typeof Link>, "href" | "onNavigate"> & {
   href: string;
   /** The project the link opens: its cell dies, and its colour tints the curtain. */
   slug?: string;
+  /** Which kind of link this is (a plan square, a Work row): Back puts focus on the same kind. */
+  ret?: string;
   /** Plays the transition reversed (a link back out of a panel). */
   back?: boolean;
 };
@@ -23,7 +25,7 @@ const noSubscription = () => () => {};
  * it is an ordinary anchor. On a page pinned with `?tier=`, the href gains it after mount so the
  * router prefetches the right tier.
  */
-export function TransitionLink({ href, slug, back, ...rest }: Props) {
+export function TransitionLink({ href, slug, back, ret, ...rest }: Props) {
   // The server and the first client render use `href`; after hydration the pinned tier is added.
   const target = useSyncExternalStore(
     noSubscription,
@@ -35,8 +37,9 @@ export function TransitionLink({ href, slug, back, ...rest }: Props) {
       href={target}
       {...rest}
       data-transition-link=""
+      data-return={ret}
       onNavigate={(event) => {
-        if (transition({ href: target, slug, back }, { native: true }) !== "native") event.preventDefault();
+        if (transition({ href: target, slug, back, ret }, { native: true }) !== "native") event.preventDefault();
       }}
     />
   );
