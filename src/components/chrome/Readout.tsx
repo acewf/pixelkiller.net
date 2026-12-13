@@ -42,6 +42,8 @@ export function Readout() {
     let cancelScramble = () => {};
     /** The cell the readout is showing (its index), or null for the idle line. */
     let shown: number | null = null;
+    /** The notice the readout is showing (`COPIED`), or null. */
+    let noticed: string | null = null;
 
     // The idle line stays in flow at a fixed size; the hovered cell and the loading count are written to an
     // overlay anchored at the right edge, so changing them moves nothing.
@@ -49,6 +51,24 @@ export function Readout() {
       liveEl.textContent = text;
     };
     const render = (s: ChromeSnapshot) => {
+      // A notice answers an action, so it shows over the cell and the idle line until it is cleared.
+      if (s.notice) {
+        if (noticed !== s.notice) {
+          cancelScramble();
+          noticed = s.notice;
+          shown = null;
+          rootEl.dataset.mode = "notice";
+          cancelScramble = scramble(s.notice, write);
+        }
+        return;
+      }
+      if (noticed !== null) {
+        noticed = null;
+        cancelScramble();
+        cancelScramble = () => {};
+        write("");
+        delete rootEl.dataset.mode;
+      }
       const cell = s.cell && s.cell.title !== null && s.loading === null ? s.cell : null;
       const parts = readoutParts(copy, s);
       if (cell) {

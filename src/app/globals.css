@@ -2308,13 +2308,17 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   from { opacity: 0; }
 }
 
-/* ---- roles, compact: one line per job, each pointing at its era */
-.pk-roles {
+/* ---- roles, compact: one line per job, each pointing at its era. Beside it on wide screens, the timeline. */
+.pk-roles-grid {
   margin-top: clamp(40px, 5vw, 64px);
+}
+
+.pk-roles {
   max-width: 720px;
 }
 
 .pk-roles li {
+  position: relative;
   display: grid;
   grid-template-columns: 168px 1fr auto;
   gap: 4px 28px;
@@ -2348,7 +2352,7 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   line-height: 1.2;
 }
 
-.pk-roles__title span {
+.pk-roles__role {
   display: block;
   font-size: 15px;
   font-weight: 500;
@@ -2382,6 +2386,220 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 
 .pk-roles__to:hover {
   color: var(--pk-accent);
+}
+
+/* A lit row (its bar is pointed at or focused, or the row itself): a wash of its era's colour. */
+.pk-roles li[data-lit] {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--dot) 14%, transparent), transparent 70%);
+}
+
+.pk-roles li[data-lit] .pk-roles__to {
+  color: var(--pk-ink);
+}
+
+/* Below the timeline's breakpoint, each row carries its era's colour as a 6px bar at its left; a folded role's is hollow. */
+@media (max-width: 1039.98px) {
+  .pk-roles li,
+  .pk-roles li[data-fold] {
+    padding-left: 20px;
+  }
+
+  .pk-roles li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 14px;
+    bottom: 14px;
+    width: 6px;
+    background: var(--dot);
+  }
+
+  .pk-roles li[data-fold]::before {
+    left: 6px;
+    background: none;
+    border: 1px solid var(--dot);
+  }
+
+  .pk-gantt {
+    display: none;
+  }
+}
+
+/* The timeline: 2026 at the top, the first year at the bottom, a tick a year. Each job is a 14px bar in its era's
+   colour, from its start (bottom) to its end (top); a role folded into an era is a hollow bar beside its era's.
+   Every bar is a link to its era. Positions come from Roles.tsx as percentages of the list's height. */
+@media (min-width: 1040px) {
+  .pk-roles-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 720px) minmax(0, 1fr);
+    column-gap: clamp(40px, 5vw, 88px);
+  }
+
+  .pk-gantt {
+    --lane: 14px;
+    --lane-gap: 6px;
+    --axis: 64px;
+    position: relative;
+    border-top: 1px solid color-mix(in srgb, var(--pk-line) 16%, transparent);
+  }
+}
+
+.pk-gantt__axis,
+.pk-gantt__bars {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pk-gantt__year {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--y);
+  border-top: 1px solid color-mix(in srgb, var(--pk-line) 8%, transparent);
+}
+
+.pk-gantt__year i {
+  position: absolute;
+  left: 0;
+  top: calc(var(--mid) - var(--y));
+  translate: 0 -50%;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: var(--pk-muted);
+}
+
+/* Every fifth year reads a step brighter, so the decades are easy to find. */
+.pk-gantt__year:nth-child(5n + 2) i {
+  color: var(--pk-ink-soft);
+}
+
+.pk-gantt__bars li {
+  position: absolute;
+  top: var(--y0);
+  height: calc(var(--y1) - var(--y0));
+  left: var(--axis);
+  right: 0;
+}
+
+.pk-gantt__bar {
+  position: absolute;
+  inset: 0 0 auto;
+  display: block;
+  height: max(100%, 24px);
+  color: var(--pk-muted);
+}
+
+.pk-gantt__bars li[data-fold] {
+  right: auto;
+  left: calc(var(--axis) + var(--lane) + var(--lane-gap));
+  width: var(--lane);
+  z-index: 1;
+}
+
+/* The band behind a lit bar: its span of years across the whole column. */
+.pk-gantt__bar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  height: 100%;
+  left: calc(-1 * var(--axis));
+  right: 0;
+  background: color-mix(in srgb, var(--dot) 12%, transparent);
+  border-block: 1px solid color-mix(in srgb, var(--dot) 40%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pk-gantt__bars li[data-fold] .pk-gantt__bar::before {
+  content: none;
+}
+
+/* The fill keeps the job's own length; the link over it is at least 24px tall, a usable target. */
+.pk-gantt__fill {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: var(--lane);
+  height: 100%;
+  min-height: 2px;
+  pointer-events: none;
+  background: var(--dot);
+  transform-origin: 50% 0;
+}
+
+.pk-gantt__bars li[data-fold] .pk-gantt__fill {
+  background: none;
+  border: 2px solid var(--dot);
+}
+
+.pk-gantt__label {
+  position: absolute;
+  left: calc(2 * var(--lane) + 2 * var(--lane-gap) + 8px);
+  top: 0;
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.pk-gantt__bar:hover,
+.pk-gantt__bar:focus-visible,
+.pk-gantt__bars li[data-lit] .pk-gantt__bar {
+  color: var(--pk-ink);
+}
+
+.pk-gantt__bars li[data-lit] .pk-gantt__bar::before {
+  opacity: 1;
+}
+
+.pk-gantt__bars li[data-lit] .pk-gantt__fill {
+  box-shadow: 0 0 18px color-mix(in srgb, var(--dot) 70%, transparent);
+}
+
+.pk-gantt__bar:focus-visible {
+  outline: 2px solid var(--pk-accent);
+  outline-offset: 2px;
+}
+
+/* While one job is lit, the other bars step back (their labels keep their contrast). */
+.pk-roles-grid[data-lit] .pk-gantt__bars li:not([data-lit]) .pk-gantt__fill {
+  opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-roles li,
+  .pk-gantt__bars li,
+  .pk-gantt__bar,
+  .pk-gantt__bar::before,
+  .pk-gantt__fill {
+    transition:
+      opacity var(--pk-dur-2) var(--pk-ease-out),
+      background-color var(--pk-dur-2) var(--pk-ease-out),
+      color var(--pk-dur-2) var(--pk-ease-out),
+      box-shadow var(--pk-dur-2) var(--pk-ease-out);
+  }
+}
+
+/* The bars draw down from their end as the timeline scrolls in. Static under reduced motion and without support. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pk-gantt__fill {
+      animation: pk-gantt-draw linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 30%;
+    }
+  }
+}
+
+@keyframes pk-gantt-draw {
+  from {
+    scale: 1 0;
+  }
 }
 
 @media (max-width: 719.98px) {
@@ -2641,6 +2859,145 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   .pk-next__link:focus-visible .pk-next__arrow {
     translate: 0.2em 0;
   }
+}
+
+/* ---- practices: seven cards; the last spans the row with this site's real budgets */
+.pk-practices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 40px;
+}
+
+.pk-practice {
+  border-top: 1px solid color-mix(in srgb, var(--pk-line) 14%, transparent);
+  padding-top: 22px;
+}
+
+.pk-practice[data-wide] {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 32px clamp(40px, 5vw, 88px);
+  margin-top: clamp(8px, 2vw, 32px);
+  border-top-color: var(--pk-accent);
+}
+
+@media (min-width: 1040px) {
+  .pk-practice[data-wide] {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  }
+}
+
+/* "Not when": the accent label behind a 1px accent rule. */
+.pk-practice__not {
+  padding-left: 14px;
+  border-left: 1px solid var(--pk-accent);
+}
+
+/* The 3 x 3 mark: lit cells in the accent, the rest outlined. */
+.pk-glyph {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 6px);
+  gap: 2px;
+}
+
+.pk-glyph i {
+  width: 6px;
+  height: 6px;
+  border: 1px solid color-mix(in srgb, var(--pk-line) 28%, transparent);
+}
+
+.pk-glyph i[data-on] {
+  border-color: var(--pk-accent);
+  background: var(--pk-accent);
+}
+
+/* The budgets: Craft's orange mono numerals, two to a row, four on wide screens (eight budgets, no orphans). */
+.pk-budgets dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid color-mix(in srgb, var(--pk-line) 14%, transparent);
+}
+
+@media (min-width: 1040px) {
+  .pk-budgets dl {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.pk-budget {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 20px 20px 22px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--pk-line) 14%, transparent);
+}
+
+.pk-budget__figure {
+  font-family: var(--font-mono);
+  font-size: 48px;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  color: var(--pk-accent);
+  white-space: nowrap;
+}
+
+.pk-budget__figure small {
+  font-size: 20px;
+  letter-spacing: 0;
+}
+
+.pk-budget__label {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--pk-ink-soft);
+  text-wrap: pretty;
+}
+
+.pk-budget__source {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  color: var(--pk-muted);
+}
+
+/* ---- contact: the closing headline's letters part around the pointer (MoveHeadline.tsx) */
+.pk-move__word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.pk-move__l {
+  display: inline-block;
+  will-change: translate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-move__l {
+    translate: none !important;
+    will-change: auto;
+  }
+}
+
+/* The readout's answer to an action (COPIED, from Contact's email): shown over everything else, and kept in view at
+   the foot of the page, where the readout otherwise fades for the footer. */
+.pk-readout[data-mode="notice"] {
+  animation: none;
+  opacity: 1;
+}
+
+.pk-readout[data-mode="notice"] .pk-readout__live {
+  display: block;
+  visibility: visible;
+  color: var(--pk-accent);
+}
+
+.pk-readout[data-mode="notice"] > :not(.pk-readout__live) {
+  visibility: hidden;
 }
 
 /* ---- the eras' type accents, each scaled by --w */
