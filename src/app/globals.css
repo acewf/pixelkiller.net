@@ -1886,6 +1886,9 @@ main > #work ~ section {
   display: block;
   width: 100%;
   height: 100%;
+  /* The large viewport (spec 8): a mobile toolbar that shows or hides leaves the box, and so the drawing buffer,
+     as it is, rather than reallocating it on every frame of the toolbar's slide. */
+  height: 100lvh;
   pointer-events: none;
   visibility: hidden;
 }
