@@ -7,7 +7,7 @@ Every model here is original work for this site. Each was built from its own Fre
 | `undrd.glb`, `undrd.lo.glb` | Undrd | endmill, collet, holder, spindle, head, coolant, vise, stock | `scripts/models/freecad/era_undrd.py` | Pixelkiller | Own work | 2026-12-13 |
 | `ledger.glb`, `ledger.lo.glb` | Ledger | case, screen, button, side keys, port | `scripts/models/freecad/era_ledger.py` | Pixelkiller | Own work | 2026-12-13 |
 | `square-enix.glb`, `square-enix.lo.glb` | Square Enix | climber, bearer, archer, pillar nw/sw/ne/se, torch nw/sw/ne/se, relic | `scripts/models/freecad/era_square_enix.py` | Pixelkiller | Own work | 2026-12-13 |
-| `gamesys.glb`, `gamesys.lo.glb` | Gamesys | bezel, bulbs, lever | `scripts/models/freecad/era_gamesys.py` | Pixelkiller | Own work | 2026-12-13 |
+| `gamesys.glb`, `gamesys.lo.glb` | Gamesys | bezel, bulbs, housing, lever | `scripts/models/freecad/era_gamesys.py` | Pixelkiller | Own work | 2026-12-13 |
 | `nutri-ventures.glb`, `nutri-ventures.lo.glb` | Nutri-Ventures | critter-curl, critter-twin, critter-leaf, critter-bud, critter-tuft | `scripts/models/freecad/era_nutri_ventures.py` | Pixelkiller | Own work | 2026-12-13 |
 | `mobbit.glb`, `mobbit.lo.glb` | Mobbit | board frame, kiosk, seats, desk | `scripts/models/freecad/era_mobbit.py` | Pixelkiller | Own work | 2026-12-13 |
 | `leo-burnett.glb`, `leo-burnett.lo.glb` | Leo Burnett | turntable, trainer, car, wheel fl/fr/rl/rr | `scripts/models/freecad/era_leo_burnett.py` | Pixelkiller | Own work | 2026-12-13 |

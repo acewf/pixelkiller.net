@@ -102,23 +102,24 @@
       "parts": [
         "bezel",
         "bulbs",
+        "housing",
         "lever"
       ],
       "files": {
         "hi": {
           "file": "gamesys.glb",
-          "triangles": 3468,
-          "bytes": 111288,
-          "gzip": 28411
+          "triangles": 5836,
+          "bytes": 130576,
+          "gzip": 38534
         },
         "lo": {
           "file": "gamesys.lo.glb",
-          "triangles": 1276,
-          "bytes": 60936,
-          "gzip": 11745
+          "triangles": 2668,
+          "bytes": 85660,
+          "gzip": 21367
         }
       },
-      "lodRatio": 0.368
+      "lodRatio": 0.457
     },
     "nutri-ventures": {
       "source": "scripts/models/freecad/era_nutri_ventures.py (FreeCAD 1.1, built by npm run models)",
