@@ -88,8 +88,12 @@ test.describe("kill and Back drive the cube environment", () => {
     // The hic stage swaps as soon as its opaque first frame is up (the dip, from 120 to 680 ms, would be under it), so there the
     // scene is gone a few frames in: the light has begun to fall and the camera to push, and the page is already hidden.
     if (kind === "hic") {
-      expect(Math.min(...kill.map((s) => s.light))).toBeLessThan(1);
-      expect(Math.max(...kill.map((s) => s.push))).toBeGreaterThan(0);
+      // How far in the scene got before it unmounted varies with the machine (a few software-GL frames). The light starts
+      // to fall at 120 ms, so the dip can only be seen if a frame was drawn after that; if the last frame came earlier,
+      // there was nothing to see yet (the Back half of this test proves the dip finishes). The push starts at 0.
+      const last = kill[kill.length - 1].t!;
+      if (last >= 140) expect(Math.min(...kill.map((s) => s.light))).toBeLessThan(1);
+      if (last >= 40) expect(Math.max(...kill.map((s) => s.push))).toBeGreaterThan(0);
     } else {
       expect(Math.min(...kill.map((s) => s.light))).toBeLessThan(0.35);
       expect(Math.max(...kill.map((s) => s.push))).toBeGreaterThan(0.95);
