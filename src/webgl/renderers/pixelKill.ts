@@ -24,6 +24,7 @@
 import { linkProgram, uniformLocations } from "../core/program";
 import type { Rgb } from "../core/types";
 import { EASING } from "../glsl/chunks";
+import { UNIT_CUBE_STRIDE, unitCube, VOXEL } from "../glsl/voxel";
 import { createRng } from "../scene/random";
 
 export type KillMode = "kill" | "assemble" | "intro" | "dither";
@@ -68,8 +69,7 @@ uniform sampler2D uTex;
 uniform vec2 uView, uGrid, uOrigin; uniform float uCell, uT, uPersp, uMip, uFlat, uDir; uniform int uMode; uniform vec3 uGround;
 out vec2 vUv; out vec2 vLocal; out vec3 vCol; out float vShade, vAccent, vFront, vEdge;
 const int LIVE[23] = int[23](0,1,2,3,5,6,7,8,9,10,11,12,14,15,16,17,18,19,20,21,23,25,26);
-${EASING}
-vec3 rot(vec3 v, vec3 k, float a){ float c = cos(a), s = sin(a); return v*c + cross(k, v)*s + k*dot(k, v)*(1.0 - c); }
+${EASING}${VOXEL}
 void main(){
   vec2 c = (aCell + 0.5) * uCell;
   ${kit.sampleCell}
@@ -102,8 +102,8 @@ void main(){
     vec3 sc = vec3(float(s % 3), float((s / 3) % 3), float(s / 9)) - 1.0;
     float S = min(uView.x, uView.y) * 0.105;
     vec3 local = sc * S + (aRnd.yzw - 0.5) * S * 0.84;
-    local = rot(local, vec3(1.0, 0.0, 0.0), -0.52);
-    local = rot(local, vec3(0.0, 1.0, 0.0), 0.785 + T * 0.75);
+    local = pkRot(local, vec3(1.0, 0.0, 0.0), -0.52);
+    local = pkRot(local, vec3(0.0, 1.0, 0.0), 0.785 + T * 0.75);
     vec3 start = vec3(uView * 0.5, -260.0) + local;
     float appear = clamp((T - aRnd.w * 0.5) / 0.35, 0.0, 1.0);
     float d = 1.05 + (aCell.y / uGrid.y) * 0.5 + aRnd.w * 0.35;
@@ -117,7 +117,7 @@ void main(){
   bool empty = uFlat < 0.5 && avg.a < 0.012;
   if (empty || scl < 1e-3) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float sz = uCell * scl;
-  vec3 p = rot(aPos * sz, axis, ang), n = rot(aNor, axis, ang);
+  vec3 p = pkRot(aPos * sz, axis, ang), n = pkRot(aNor, axis, ang);
   vec3 w = vec3(c, -sz * 0.5) + off + p;
   w.z = min(w.z, uPersp * 0.8);
   float ww = (uPersp - w.z) / uPersp;
@@ -127,7 +127,8 @@ void main(){
   vLocal = abs(aNor.x) > 0.5 ? aPos.yz + 0.5 : abs(aNor.y) > 0.5 ? aPos.xz + 0.5 : aPos.xy + 0.5;
   float lam = max(dot(n, normalize(vec3(-0.35, -0.55, 0.75))), 0.0);
   float turned = smoothstep(0.0, 0.35, abs(ang));
-  vShade = vFront > 0.5 ? mix(1.0, 0.5 + 0.6 * lam, turned) : 0.35 + 0.75 * lam;
+  // Side faces take the shared tones (glsl/voxel), in a y-up frame: the grid's y runs down the screen.
+  vShade = vFront > 0.5 ? mix(1.0, 0.5 + 0.6 * lam, turned) : pkFaceTone(vec3(n.x, -n.y, n.z)) + 0.2;
   vec3 straight = avg.a > 0.0 ? avg.rgb / avg.a : uGround;
   vCol = mix(uGround, straight, clamp(avg.a * 2.4, 0.0, 1.0));
   vAccent = acc; vEdge = edge;
@@ -171,25 +172,6 @@ void main(){
 
 const UNIFORMS = ["uTex", "uView", "uGrid", "uOrigin", "uCell", "uT", "uPersp", "uMip", "uFlat", "uDir", "uMode", "uGround", "uAccent", "uInk", "uTone"] as const;
 const DITHER_UNIFORMS = ["uView", "uCell", "uMix", "uDpr", "uTone", "uTex", "uGround"] as const;
-
-/** The cube's 36 vertices: position then normal, 24 bytes each. */
-function cubeGeometry(): Float32Array {
-  const faces = [
-    [[0, 0, 1], [1, 0, 0], [0, 1, 0]],
-    [[0, 0, -1], [-1, 0, 0], [0, 1, 0]],
-    [[1, 0, 0], [0, 0, -1], [0, 1, 0]],
-    [[-1, 0, 0], [0, 0, 1], [0, 1, 0]],
-    [[0, 1, 0], [1, 0, 0], [0, 0, -1]],
-    [[0, -1, 0], [1, 0, 0], [0, 0, 1]],
-  ];
-  const out: number[] = [];
-  for (const [n, u, v] of faces) {
-    for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) {
-      out.push(...[0, 1, 2].map((k) => n[k] * 0.5 + u[k] * a + v[k] * b), ...n);
-    }
-  }
-  return new Float32Array(out);
-}
 
 export interface PixelKillFrame {
   mode: KillMode;
@@ -256,11 +238,11 @@ export async function createPixelKill(
   const instances = gl.createBuffer();
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, geometry);
-  gl.bufferData(gl.ARRAY_BUFFER, cubeGeometry(), gl.STATIC_DRAW);
+  gl.bufferData(gl.ARRAY_BUFFER, unitCube(), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, UNIT_CUBE_STRIDE, 0);
   gl.enableVertexAttribArray(1);
-  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, UNIT_CUBE_STRIDE, 12);
   gl.bindBuffer(gl.ARRAY_BUFFER, instances);
   gl.enableVertexAttribArray(2);
   gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 24, 0);
