@@ -57,7 +57,7 @@ describe("no literal durations or easings outside the token block", () => {
    * `sm:group-hover:`): they bring their own default duration and easing. A bare `transition` counts only as a class
    * (right after a quote or a variant colon), so prose that says "transition" is left alone.
    */
-  const BARE_UTILITY = /(?<![\w.-])(?:transition-[a-z]+(?:-[a-z]+)*|animate-[a-z][a-z-]*|ease-(?:in|out|in-out|linear))(?![\w-])|(?<=["'`:\s])(?<=["'`:])transition(?![\w-])/;
+  const BARE_UTILITY = /(?<![\w.-])(?:transition-[a-z]+(?:-[a-z]+)*|animate-[a-z][a-z-]*|ease-(?:in|out|in-out|linear))(?![\w-])/;
   /**
    * A bare number as a duration in JavaScript: a `duration:` or `delay:` option, a numeric `.animate(frames, 300)`,
    * or a timer's delay argument, in function or arrow form (`setTimeout(() => go(), 250)`).
@@ -77,10 +77,26 @@ describe("no literal durations or easings outside the token block", () => {
     );
   const isSource = (file: string) => !file.endsWith(".test.ts") && !file.endsWith(".test.tsx");
 
+  /**
+   * A bare `transition` token in a class list: a quoted string of class-like tokens that is only `transition`, or
+   * has another utility (a hyphen, a variant colon or a bracket) beside it. Prose ("the kill transition runs once")
+   * has no such neighbour.
+   */
+  const bareTransitions = (code: string): string[] =>
+    [...code.matchAll(/(["'`])([^"'`\n]*)\1/g)].flatMap(([, , text]) => {
+      const tokens = text.trim().split(/\s+/);
+      if (!tokens.includes("transition")) return [];
+      const classLike = tokens.every((t) => /^[!\w:\[\]()./%#-]+$/.test(t));
+      const hasUtility = tokens.length === 1 || tokens.some((t) => t !== "transition" && /[:\-[]/.test(t));
+      return classLike && hasUtility ? ["transition"] : [];
+    });
+  /** The sanctioned form: a transition utility whose duration and easing are both tokens, in the same class list. */
+  const SANCTIONED = /(?<![\w-])transition(?:-[a-z]+)*(?=(?=[^"'`\n]*duration-\(--pk-dur-\d\))[^"'`\n]*ease-\(--pk-ease-[a-z]+\))/g;
+
   const scan = (text: string, rules: RegExp[]): string[] => {
-    // `transition-transform` with the token duration beside it (`duration-(--pk-dur-2)`) is the sanctioned form.
-    const code = stripComments(text).replace(/(?<![\w-])transition(?:-[a-z]+)*(?=[^"'`\n]*duration-\(--pk-dur-\d\))/g, "");
-    return rules.flatMap((rule) => code.match(new RegExp(rule, "g")) ?? []);
+    const code = stripComments(text).replace(SANCTIONED, "");
+    const found = rules.flatMap((rule) => code.match(new RegExp(rule, "g")) ?? []);
+    return rules.includes(BARE_UTILITY) ? [...found, ...bareTransitions(code)] : found;
   };
   const hitsIn = (dirs: string[], rules: RegExp[], skip: (file: string) => boolean = () => false) =>
     dirs
@@ -125,7 +141,11 @@ describe("no literal durations or easings outside the token block", () => {
     expect(scan("setTimeout(() => go(), dur[3]); el.animate(frames, dur[4]);", [JS_DURATION])).toEqual([]);
     expect(scan('className="sm:hover:transition-colors md:animate-spin hover:ease-out"', [BARE_UTILITY]).length).toBe(3);
     expect(scan('className="transition hover:text-ink"', [BARE_UTILITY]).length).toBe(1);
-    expect(scan('className="motion-safe:transition-transform motion-safe:duration-(--pk-dur-2)"', [BARE_UTILITY])).toEqual([]);
+    expect(scan('className="flex gap-2 transition hover:text-ink"', [BARE_UTILITY]).length).toBe(1);
+    expect(scan('className="transition"', [BARE_UTILITY]).length).toBe(1);
+    expect(scan('className="motion-safe:transition-transform motion-safe:duration-(--pk-dur-2)"', [BARE_UTILITY]).length).toBe(1);
+    expect(scan('className="flex transition-colors duration-(--pk-dur-3) ease-(--pk-ease-out)"', [BARE_UTILITY])).toEqual([]);
+
     expect(scan('const note = "The kill transition runs once"; // a page transition', [BARE_UTILITY])).toEqual([]);
     expect(scan("setTimeout(fn, dur[3]); animate(frames, { duration: dur[3] });", [JS_DURATION])).toEqual([]);
     expect(scan("animation: pk-ruler-travel linear both; background: linear-gradient(red, blue);", [KEYWORD_EASING_CSS, LITERAL])).toEqual([]);

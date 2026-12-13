@@ -58,6 +58,13 @@ describe("cadence by coefficient of variation", () => {
     expect(feed(ladder, three)).toBe("hold");
   });
 
+  it("steps down for heavy jank the median would hide", () => {
+    const jank = (share: number, ms: number) => (i: number) => ({ interval: (i % 10) / 10 < share ? ms / 1000 : 0.0167, cpu: 2, gpu: null });
+    expect(decide(run(30, jank(0.4, 33.3)))).toBe("down");
+    expect(decide(run(30, jank(0.45, 50)))).toBe("down");
+    expect(decide(run(30, jank(0.3, 33.3)))).toBe("down");
+  });
+
   it("still steps down for a genuinely slow, unsteady device", () => {
     expect(decide(run(30, (i) => ({ interval: i % 2 ? 0.05 : 0.09, cpu: 2, gpu: null })))).toBe("down");
   });

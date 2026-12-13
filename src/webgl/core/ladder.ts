@@ -77,12 +77,14 @@ export function decide(samples: readonly LadderSample[]): Verdict {
   }
   const intervals = clamped(samples);
   const typical = median(intervals);
+  const average = mean(intervals);
   if (steadyCadence(intervals)) {
     // The cadence itself says nothing about cost; only the main thread can be judged outright.
     if (mean(samples.map((s) => s.cpu)) > COST_LIMIT_MS) return "down";
     return typical > TRIAL_INTERVAL_MS ? "trial" : "hold";
   }
-  return typical > INTERVAL_LIMIT_MS ? "down" : "hold";
+  // Unsteady: judge by the mean, so heavy jank (a quarter of the frames at 33 ms) is not hidden by the median.
+  return average > INTERVAL_LIMIT_MS ? "down" : "hold";
 }
 
 export interface Ladder {

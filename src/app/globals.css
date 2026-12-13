@@ -423,11 +423,31 @@
   margin-right: 14px;
 }
 
-.pk-readout span:empty,
+/* Each part is a fixed number of mono cells wide and left-aligned, and a hidden part keeps its
+   place, so no change of text moves anything (zero layout shift). */
+.pk-readout {
+  --pk-glyph: calc(1ch + 0.1em);
+}
+
+.pk-readout__main {
+  flex: none;
+  width: calc(34 * var(--pk-glyph));
+  overflow: hidden;
+  text-align: left;
+}
+
+.pk-readout__cells {
+  min-width: calc(8 * var(--pk-glyph));
+}
+
+.pk-readout__killed {
+  min-width: calc(9 * var(--pk-glyph));
+}
+
 /* A hovered cell or the intro's count takes the whole line. */
 .pk-readout[data-mode="cell"] :is(.pk-readout__cells, .pk-readout__killed),
 .pk-readout[data-loading] :is(.pk-readout__cells, .pk-readout__killed) {
-  display: none;
+  visibility: hidden;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -462,6 +482,10 @@
   /* Corners and the kill count only: no separator in front of it. */
   .pk-readout__killed::before {
     content: none;
+  }
+
+  .pk-readout__killed {
+    min-width: 0;
   }
 
   .pk-reg { width: 10px; height: 10px; }
@@ -973,6 +997,17 @@ html:is([data-tier="css"], [data-gl="off"]):is([data-intro="load"], [data-intro=
 
 html:is([data-tier="css"], [data-gl="off"])[data-intro="play"] .css-hero__plan {
   opacity: 0;
+}
+
+/* The same no-script fallback for the plan: it leaves as the cube arrives, after the cap. */
+html:is([data-tier="css"], [data-gl="off"])[data-intro="load"] .css-hero__plan {
+  animation: pk-plan-out var(--pk-dur-4) var(--pk-ease-out) calc(var(--pk-dur-6) * 2) both;
+}
+
+@keyframes pk-plan-out {
+  to {
+    opacity: 0;
+  }
 }
 
 html:is([data-tier="css"], [data-gl="off"])[data-intro] .css-hero__cube {

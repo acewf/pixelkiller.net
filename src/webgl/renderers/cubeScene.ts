@@ -48,10 +48,11 @@ const HEADER_PX = 80;
 /** Clearance (NDC) between the side-framed cube and the type before the stacked framing takes over. */
 const FRAMING_MARGIN = 0.03;
 /** The stacked framing may push the camera back this far (a multiple of its distance) to clear the type. */
-const FIT_MAX = 1.3;
+const FIT_MAX = 1.45;
 const FIT_STEP = 0.05;
 /** The most the stacked cube may lift (CSS px) into the free space under the header, once backing off is not enough. */
 const LIFT_PX = 70;
+const LIFT_STEP_PX = 5;
 const SEED = 20040611;
 const FLOATS_PER_INSTANCE = 12;
 
@@ -381,9 +382,9 @@ export function createCubeSceneRenderer(): SceneRenderer {
     }
     return { x0, x1, y0, y1 };
   };
-  const clearOfType = (cam: CameraState): boolean => {
+  const clearOfType = (cam: CameraState, zones: readonly NdcRect[] = framing): boolean => {
     const b = restBounds(cam);
-    return !framing.some(
+    return !zones.some(
       (r) => b.x0 - FRAMING_MARGIN < r.x1 && b.x1 + FRAMING_MARGIN > r.x0 && b.y0 - FRAMING_MARGIN < r.y1 && b.y1 + FRAMING_MARGIN > r.y0,
     );
   };
@@ -397,23 +398,29 @@ export function createCubeSceneRenderer(): SceneRenderer {
   const chooseFraming = (aspect: number, cssWidth: number) => {
     const key = `${aspect.toFixed(4)}|${cssWidth}|${framingVersion}`;
     if (key === framingKey) return framingChoice;
+    const cssHeight = cssWidth / aspect;
     const pose = (stacked: boolean, fit = 1, lift = 0) => poseCamera({ aspect, cssWidth, scroll: 0, stacked, fit, lift });
     let stacked = cssWidth < MOBILE_WIDTH;
     if (!stacked && framing.length) stacked = !clearOfType(pose(false));
     let fit = 1;
     let lift = 0;
     if (stacked && framing.length) {
-      const back = (l: number) => {
-        let f = 1;
-        while (f < FIT_MAX - 1e-6 && !clearOfType(pose(true, f, l))) f += FIT_STEP;
-        return f;
-      };
-      fit = back(0);
-      if (!clearOfType(pose(true, fit, 0))) {
-        // Backing off is spent: lift the cube into the free space under the header, then back off again.
-        lift = (2 * LIFT_PX) / (cssWidth / aspect);
-        fit = back(lift);
+      // The stacked cube must clear the type below and the header above (the nav's hit boxes). Search the
+      // smallest back-off first (never a bigger cube), and for each the smallest lift, in LIFT_STEP_PX steps.
+      const header: NdcRect = { x0: -1, x1: 1, y0: 1 - (2 * HEADER_PX) / cssHeight, y1: 1 };
+      const clear = (cam: CameraState) => clearOfType(cam, [...framing, header]);
+      let found = false;
+      for (let f = 1; f < FIT_MAX + 1e-6 && !found; f += FIT_STEP) {
+        for (let px = 0; px <= LIFT_PX && !found; px += LIFT_STEP_PX) {
+          const l = (2 * px) / cssHeight;
+          if (clear(pose(true, f, l))) {
+            fit = f;
+            lift = l;
+            found = true;
+          }
+        }
       }
+      if (!found) fit = FIT_MAX;
     }
     framingKey = key;
     framingChoice = { stacked, fit, lift };
