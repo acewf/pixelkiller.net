@@ -2612,6 +2612,110 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   }
 }
 
+/* ---- practices: seven cards; the last spans the row with this site's real budgets */
+.pk-practices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 40px;
+}
+
+.pk-practice {
+  border-top: 1px solid color-mix(in srgb, var(--pk-line) 14%, transparent);
+  padding-top: 22px;
+}
+
+.pk-practice[data-wide] {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 32px clamp(40px, 5vw, 88px);
+  margin-top: clamp(8px, 2vw, 32px);
+  border-top-color: var(--pk-accent);
+}
+
+@media (min-width: 1040px) {
+  .pk-practice[data-wide] {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  }
+}
+
+/* "Not when": the accent label behind a 1px accent rule. */
+.pk-practice__not {
+  padding-left: 14px;
+  border-left: 1px solid var(--pk-accent);
+}
+
+/* The 3 x 3 mark: lit cells in the accent, the rest outlined. */
+.pk-glyph {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 6px);
+  gap: 2px;
+}
+
+.pk-glyph i {
+  width: 6px;
+  height: 6px;
+  border: 1px solid color-mix(in srgb, var(--pk-line) 28%, transparent);
+}
+
+.pk-glyph i[data-on] {
+  border-color: var(--pk-accent);
+  background: var(--pk-accent);
+}
+
+/* The budgets: Craft's orange mono numerals, two to a row, four on wide screens (eight budgets, no orphans). */
+.pk-budgets dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid color-mix(in srgb, var(--pk-line) 14%, transparent);
+}
+
+@media (min-width: 1040px) {
+  .pk-budgets dl {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.pk-budget {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 20px 20px 22px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--pk-line) 14%, transparent);
+}
+
+.pk-budget__figure {
+  font-family: var(--font-mono);
+  font-size: 48px;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  color: var(--pk-accent);
+  white-space: nowrap;
+}
+
+.pk-budget__figure small {
+  font-size: 20px;
+  letter-spacing: 0;
+}
+
+.pk-budget__label {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--pk-ink-soft);
+  text-wrap: pretty;
+}
+
+.pk-budget__source {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  color: var(--pk-muted);
+}
+
 /* ---- the eras' type accents, each scaled by --w */
 
 /* 01 Undrd: a cyan accent word, a dimension line under the title, dashed row rules with corner ticks. */

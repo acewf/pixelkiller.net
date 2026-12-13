@@ -1,4 +1,5 @@
 import { career, type Career, type ChapterId } from "./career";
+import type { BudgetId } from "./budgets";
 import type { CraftFactKey } from "./facts";
 import { assertContent } from "./validate";
 
@@ -135,7 +136,13 @@ export interface SiteContent {
     title: string;
     intro: string;
     notWhenLabel: string;
-    items: { id: string; title: string; body: string; notWhen: string }[];
+    /** `glyph`: the lit cells (0..8, row by row) of the card's 3 x 3 mark. Decorative. */
+    items: { id: string; title: string; body: string; notWhen: string; glyph: number[] }[];
+    /**
+     * The last card's table of this site's real budgets. The figures come from src/content/budgets.ts; a row's label
+     * may quote `{director}` and `{tris}`.
+     */
+    budgets: { label: string; sourceLabel: string; rows: { id: BudgetId; label: string }[] };
   };
   craft: SectionMeta & { title: string; intro: string; tryLabel: string; items: CraftItem[] };
   /** The 12 short month names used to format dates such as "Jul 2025 – May 2026". */
@@ -296,51 +303,72 @@ export const site: SiteContent = {
       {
         id: "ssg",
         title: "Build it once (SSG).",
-        body: "If a page is the same for everyone and changes only when I deploy, I render it at build time and serve the file. Nothing is worked out while you wait. This site is built that way, once for each kind of browser.",
+        body: "Same for everyone, changed only by a deploy: rendered at build time and served as a file, with nothing worked out while you wait. This site is built once per kind of browser.",
         notWhen:
           "The content changes more often than I deploy, or differs per person. Then a static page is a stale page.",
+        glyph: [0, 1, 2, 3, 4, 5, 6, 7, 8],
       },
       {
         id: "isr",
         title: "Refresh in the background (ISR).",
-        body: "When content is the same for everyone but changes without a deploy, such as an article published from a CMS, I keep the page static and let it rebuild itself in the background, on a timer or when the content changes. You get the cached page; the next visitor gets the new one.",
+        body: "Same for everyone but changed without a deploy, like a CMS article: the page stays static and rebuilds in the background, on a timer or on change. You get the cached copy; the next visitor gets the new one.",
         notWhen:
           "The data must be right the moment it changes. I would never show a balance or a price from a cache that could be minutes old.",
+        glyph: [0, 1, 2, 3, 4, 5, 6, 7],
       },
       {
         id: "ssr",
         title: "Render on request (SSR).",
-        body: "Some pages depend on who is asking or on what just happened: a signed-in dashboard, search results, anything behind a login. Those render per request, close to the data, and stream so the page starts arriving before it is finished.",
+        body: "Dashboards, search results, anything behind a login: pages that depend on who asks or what just happened render per request, close to the data, and stream, arriving before they are finished.",
         notWhen:
           "The only thing that differs per visitor can be decided earlier, at the edge or in the browser. SSR makes every request pay for work a cache could have done once.",
+        glyph: [0, 1, 2, 3],
       },
       {
         id: "server-picks",
         title: "Let the server pick the version.",
-        body: "Not every browser can do the same things. Instead of sending everything and letting the browser sort it out, the server reads what your browser says it is and sends the build made for it. The words are the same in every version. On this site, recent Chrome gets the html-in-canvas version, other browsers with WebGL get an overlay version, and browsers without it, crawlers and anyone asking to save data get CSS transitions. If the guess is wrong, your browser corrects it and remembers.",
+        body: "Browsers differ, so the server reads what yours says it is and sends the build made for it, with the same words in each. Recent Chrome gets html-in-canvas, other WebGL browsers an overlay, and the rest, crawlers and data savers CSS transitions. A wrong guess is corrected by your browser and remembered.",
         notWhen:
           "The difference is a preference that can change while the page is open, like reduced motion. That stays in the browser.",
+        glyph: [1, 4, 7],
       },
       {
         id: "ship-less",
         title: "Ship only your version’s code.",
-        body: "Each version carries only its own JavaScript, and the heavy parts load once the browser confirms it can use them. The text itself ships no JavaScript. If you got the canvas version, you downloaded none of the fallback, and the other way round.",
+        body: "Each version carries only its own JavaScript, and the heavy parts load once your browser confirms it can use them. The text ships none, and no version downloads another’s.",
         notWhen:
           "A split costs more round trips than it saves. A few kilobytes that every page needs belong in the main bundle.",
+        glyph: [4],
       },
       {
         id: "everyone",
         title: "Everyone gets the page.",
-        body: "The words are real HTML, even while a shader is drawing them, so screen readers, search, translation, the keyboard, and copy and paste all work. If your system asks for less motion, the intro is skipped, the cube holds still, and transitions become a short dither or a plain cut. At Square Enix the component libraries I built for game sites met WCAG 2.1 AA, and I hold my own work to the same bar.",
+        body: "Real HTML, even while a shader draws it, so screen readers, search, translation, the keyboard and copy and paste all work. Ask for less motion and the intro is skipped, the cube holds still, transitions become a dither or a cut. My Square Enix component libraries met WCAG 2.1 AA; I hold my own work to that bar.",
         notWhen: "There is no “not when” for this one.",
+        glyph: [1, 3, 4, 5, 7],
       },
       {
         id: "budgets",
         title: "Budgets, not hopes.",
-        body: "I set limits before I build: how much JavaScript each version may ship, how soon the main content must appear, and no layout shift. On this site the build fails if a page stops being static, and the end-to-end tests fail on any layout shift when a guess is corrected, or when a transition overruns its time. The cube draws only while it is on screen, and the transition canvas draws nothing between transitions.",
+        body: "I set limits before I build. Here the build fails if a page stops being static, and the end-to-end tests fail on any layout shift when a guess is corrected, or when a transition overruns. The cube draws only while on screen; the transition canvas draws nothing between cuts.",
         notWhen: "Never skip it. But set the numbers from measurements, not from a figure someone liked.",
+        glyph: [3, 4, 6, 7, 8],
       },
     ],
+    budgets: {
+      label: "This site’s budgets",
+      sourceLabel: "Held in",
+      rows: [
+        { id: "kill-first", label: "The first kill, from click to control back" },
+        { id: "kill-later", label: "Every kill after it" },
+        { id: "draw", label: "Mean draw cost a frame before a scene drops a quality level" },
+        { id: "interval", label: "Mean frame interval before an unsteady scene drops a level" },
+        { id: "era-chunk", label: "Each era’s scene code, gzipped; the director {director}" },
+        { id: "era-model", label: "Each era’s model, gzipped, at most {tris} triangles" },
+        { id: "shift", label: "Layout shift when a wrong guess is corrected" },
+        { id: "fallback", label: "Another version’s code in yours" },
+      ],
+    },
   },
   craft: {
     id: "craft",
