@@ -33,8 +33,7 @@ and, once, `npx playwright install firefox webkit` for the other two.
 The browser probe asks for WebGL2 with `failIfMajorPerformanceCaveat`, so a
 machine with no GPU (software GL: most CI runners, some VMs) is detected as the
 `css` tier: the cube scene never mounts there and the css hero shows instead.
-Run the e2e on a machine with a GPU, or in headed Chrome with a software-GL flag
-that Chrome does not treat as a caveat; the tier assertions assume real WebGL2.
+Run the e2e on a machine with a GPU; the tier assertions assume real WebGL2.
 
 ## Structure
 
@@ -193,17 +192,25 @@ same for everyone and the HTML must never be cached by that URL.
    starts with `npm run start -- -p 3000`, publishing the port to the host's
    `127.0.0.1` only (`-p 127.0.0.1:3000:3000`).
 
-   Do not start Next with `-H 127.0.0.1` (or `HOSTNAME=127.0.0.1`): the proxy's
-   rewrite to the tier build then reads as another origin and fails. Keep the
-   default bind and keep port 3000 closed to the outside with the firewall
-   (systemd) or the `127.0.0.1` publish above (Docker); only nginx talks to it.
+   Do not start Next with `-H 127.0.0.1` (or `::1`). Next normalises a loopback
+   IP to `localhost`, so the proxy's rewrite to the tier build looks like another
+   origin and fails (and behind nginx's `X-Forwarded-Proto: https` it ends in a
+   500). `next start` reads only `-H` for this, not `HOSTNAME`. To keep port 3000
+   off the network, pick one:
 
-3. **nginx**: copy `deploy/nginx.conf.example`, fill in the certificate paths,
+   - (a) `-H localhost`. Check what it bound with `ss -ltnp | grep 3000` (it may
+     be `127.0.0.1` or `[::1]`) and point nginx's `upstream` at that address.
+   - (b) Keep the default bind and lock the service down in systemd:
+     `IPAddressDeny=any` and `IPAddressAllow=localhost` in its `[Service]`
+     section (the firewall works too). In Docker, publish
+     `127.0.0.1:3000:3000`.
+
+3. **nginx** (it also does the compression: `next.config.ts` sets `compress: false`): copy `deploy/nginx.conf.example`, fill in the certificate paths,
    and reload. It sets `Cache-Control: private, no-cache` and
    `Vary: Cookie, Sec-CH-UA, User-Agent, Save-Data` on HTML and RSC responses
    (Next marks prerendered pages shared-cacheable and overwrites a `Vary` set
-   in the proxy, so nginx owns both), and `public, max-age=31536000, immutable`
-   on `/_next/static/`. It forwards the tier headers and leaves the `rsc`
+   in the proxy, so nginx owns both). `/_next/static/` is left to Next, which
+   already sends `public, max-age=31536000, immutable`. It forwards the tier headers and leaves the `rsc`
    header and the `_rsc` query parameter alone.
 
 Nothing needs purging: HTML is never cached by a shared cache, and the hashed

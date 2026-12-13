@@ -9,7 +9,7 @@
 #   the cache-keying headers are set here, once, where nothing can overwrite them.
 # - HTML and RSC responses therefore carry `private, no-cache` and the full Vary.
 #   Each request still reaches Next, which serves a prerendered file: no render cost.
-# - Only hashed /_next/static/ files are cached, as immutable.
+# - Only hashed /_next/static/ files are cached, as immutable (Next sends that header itself).
 #
 # If a CDN is ever added in front of nginx: forward Cookie, Sec-CH-UA, User-Agent and
 # Save-Data, never strip the `rsc` request header or the `_rsc` query param, and cache
@@ -35,10 +35,21 @@ server {
     return 301 https://pixelkiller.net$request_uri;
 }
 
+# www -> apex over TLS (the certificate must cover www.pixelkiller.net too)
 server {
     listen 443 ssl;
     listen [::]:443 ssl;
     http2 on;
+    server_name www.pixelkiller.net;
+    ssl_certificate     /etc/letsencrypt/live/pixelkiller.net/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/pixelkiller.net/privkey.pem;
+    return 301 https://pixelkiller.net$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;   # nginx before 1.25.1: remove this line and write `listen 443 ssl http2;` (and the [::] one) instead
     server_name pixelkiller.net;
 
     # TLS: replace with your certificate paths (for example from certbot).
@@ -48,21 +59,31 @@ server {
     ssl_session_cache   shared:SSL:10m;
     ssl_session_timeout 1d;
 
-    # Compression. Skip tiny bodies; images are already compressed.
+    # Strict-Transport-Security: enable only once https works for every subdomain you use,
+    # because browsers then refuse plain http for the whole max-age. Left off on purpose.
+    # add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # Compression (next.config.ts sets compress: false, so this is the only place). Skip tiny
+    # bodies; images are already compressed.
     gzip on;
     gzip_vary on;
     gzip_comp_level 5;
     gzip_min_length 256;
     gzip_proxied any;
     gzip_types text/plain text/css text/xml application/json application/javascript
-               text/javascript application/xml image/svg+xml font/ttf;
+               text/javascript text/x-component application/xml image/svg+xml font/ttf;
 
     brotli on;
     brotli_comp_level 5;
     brotli_min_length 256;
     brotli_types text/plain text/css text/xml application/json application/javascript
-                 text/javascript application/xml image/svg+xml font/ttf;
+                 text/javascript text/x-component application/xml image/svg+xml font/ttf;
 
+    # nginx inheritance: add_header and proxy_set_header are inherited from an outer level only
+    # while the inner block defines none of its own. The `location /` block below adds headers,
+    # so any add_header you put here (HSTS above, for example) is dropped there unless you
+    # repeat it in that block. The proxy_set_header lines below are inherited by both locations.
+    #
     # Headers the tier choice depends on, and the ones Next needs for RSC. nginx forwards
     # request headers it does not know by default; these are spelled out so that nobody
     # "tidies" them away. Cookie, User-Agent, Save-Data, Sec-CH-UA and rsc are forwarded
@@ -78,11 +99,11 @@ server {
     proxy_set_header User-Agent $http_user_agent;
     proxy_set_header Save-Data $http_save_data;
 
-    # Hashed build assets: cache forever. The filename changes when the content does.
+    # Hashed build assets. Next already sends `public, max-age=31536000, immutable` on a 200
+    # for these, so nothing is overridden here: forcing the header with `add_header ... always`
+    # would also pin a 404 (a file from an older deploy) in caches for a year.
     location /_next/static/ {
         proxy_pass http://pixelkiller_next;
-        proxy_hide_header Cache-Control;
-        add_header Cache-Control "public, max-age=31536000, immutable" always;
     }
 
     # Everything else: HTML (3 tier variants behind one URL) and RSC payloads.
