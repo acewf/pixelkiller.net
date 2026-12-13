@@ -458,7 +458,7 @@ export const career: Career = {
     { id: "ledger", n: 2, name: "Ledger", title: "Ledger", accent: "Ledger", roles: ["ledger"], also: [], light: false },
     { id: "square-enix", n: 3, name: "Square Enix", title: "Square Enix", accent: "Enix", roles: ["square-enix"], also: [], light: false },
     { id: "gamesys", n: 4, name: "Gamesys", title: "Gamesys", accent: "Gamesys", roles: ["gamesys"], also: [], light: false },
-    { id: "nutri-ventures", n: 5, name: "Nutri-Ventures", title: "Nutri-Ventures", accent: "Nutri-Ventures", roles: ["the-hotel"], also: ["euro-m"], light: true },
+    { id: "nutri-ventures", n: 5, name: "The Hotel", title: "The Hotel", accent: "The Hotel", roles: ["the-hotel"], also: ["euro-m"], light: true },
     { id: "mobbit", n: 6, name: "Mobbit", title: "Mobbit", accent: "Mobbit", roles: ["mobbit"], also: ["freelance"], light: false },
     { id: "leo-burnett", n: 7, name: "Leo Burnett", title: "Leo Burnett", accent: "Burnett", roles: ["leo-burnett"], also: ["havas"], light: false },
     { id: "pkage", n: 8, name: "Pkage", title: "Pkage", accent: "Pkage", roles: ["pkage"], also: [], light: false },
