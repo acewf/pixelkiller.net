@@ -1,6 +1,7 @@
 import type { Tier } from "@/lib/tier";
 import { dur } from "@/motion/tokens";
 import { detectTier, rememberTier } from "./probe";
+import { shouldRemember } from "./remember";
 
 const RANK: Record<Tier, number> = { css: 0, overlay: 1, hic: 2 };
 const SENT_KEY = "pk-render-tier-sent";
@@ -25,13 +26,10 @@ export function settle(served: Tier, stages: Partial<Record<Tier, Stage>>): () =
   const detected = detectTier();
   const why = serverWhy();
 
-  // Lower is about capability and safety: always remembered. Higher is only a better
-  // guess, so it never overwrites a tier the visitor or a cookie already pinned, and a
-  // plain ?tier= (no &remember) is a one-off that must leave no cookie at all.
-  const pinned = why === "query" || why === "cookie";
+  // See shouldRemember: downward findings are remembered except for a plain one-off ?tier=;
+  // upward findings never overwrite a pinned tier.
+  if (shouldRemember({ served, detected, why, search: location.search, cookie: document.cookie })) rememberTier(detected);
   const lower = RANK[detected] < RANK[served];
-  const oneOff = why === "query" && !new URLSearchParams(location.search).has("remember");
-  if (detected !== served && !oneOff && (lower || !pinned)) rememberTier(detected);
 
   // Tells the cube scene what this browser can run, before it creates a context.
   document.documentElement.dataset.detected = detected;

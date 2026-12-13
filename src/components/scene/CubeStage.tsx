@@ -340,7 +340,13 @@ export function CubeStage() {
       // and no context is ever created, so there is no switch from a scene to the css hero.
       if (document.documentElement.dataset.detected === "css") {
         canvas.dataset.stage = "off";
-        teardown = startCssHero();
+        // The css hero shows under html[data-gl="off"] (or the css tier); this page is another tier.
+        document.documentElement.dataset.gl = "off";
+        const stopHero = startCssHero();
+        teardown = () => {
+          stopHero();
+          delete document.documentElement.dataset.gl;
+        };
         return;
       }
       void Promise.all([import("./mountScene"), import("@/webgl/renderers"), import("@/webgl/core/stage")]).then(

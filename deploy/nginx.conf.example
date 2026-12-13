@@ -23,6 +23,8 @@
 # it into /etc/nginx/conf.d/ and run `nginx -t`.
 
 upstream pixelkiller_next {
+    # Must match the address `next start` is bound to (README, option (a): `-H localhost` may bind
+    # [::1]:3000 instead of 127.0.0.1:3000; check with `ss -ltnp | grep 3000`).
     server 127.0.0.1:3000;
     keepalive 16;
 }
@@ -39,7 +41,7 @@ server {
 server {
     listen 443 ssl;
     listen [::]:443 ssl;
-    http2 on;
+    http2 on;   # nginx before 1.25.1: same change as in the main 443 block below
     server_name www.pixelkiller.net;
     ssl_certificate     /etc/letsencrypt/live/pixelkiller.net/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/pixelkiller.net/privkey.pem;
@@ -49,7 +51,7 @@ server {
 server {
     listen 443 ssl;
     listen [::]:443 ssl;
-    http2 on;   # nginx before 1.25.1: remove this line and write `listen 443 ssl http2;` (and the [::] one) instead
+    http2 on;   # nginx before 1.25.1: remove this line and write `listen 443 ssl http2;` (and the [::] one) instead, in BOTH 443 blocks (this one and the www redirect above)
     server_name pixelkiller.net;
 
     # TLS: replace with your certificate paths (for example from certbot).

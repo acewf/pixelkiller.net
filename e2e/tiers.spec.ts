@@ -218,6 +218,7 @@ test("404 is styled", async ({ page }) => {
 test("back and forward show the page, not a blank canvas", async ({ page }) => {
   const chrome = project().startsWith("chrome") || project() === "css";
   await page.addInitScript(() => {
+    sessionStorage.setItem("pk-intro", "1"); // no intro: the page is in its final state
     const w = window as unknown as { __pageshow: boolean[] };
     w.__pageshow = [];
     addEventListener("pageshow", (e) => w.__pageshow.push(e.persisted));
@@ -229,16 +230,24 @@ test("back and forward show the page, not a blank canvas", async ({ page }) => {
   const text = await main();
   expect(text).toContain("pixels");
 
-  // Nothing may cover the headline: elementFromPoint at its centre must land in it, not on a stage canvas.
-  const topmostIsHeading = () =>
-    page.evaluate(() => {
-      const h = document.querySelector("main h1");
-      if (!h) return false;
-      const r = h.getBoundingClientRect();
-      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return !!hit && h.contains(hit) && !(hit instanceof HTMLCanvasElement);
+  // Nothing may cover the headline. The stage canvas sits above the page (z-index 5, pointer-events: none,
+  // so elementFromPoint cannot see it): compare a crop of the h1 with the stage shown and with it hidden.
+  // The scene may add faint pixels there, so the PNGs are not byte-equal; but an opaque (blank) canvas
+  // would flatten the text, and a flat image compresses to a fraction of the size.
+  const topmostIsHeading = async () => {
+    const h1 = page.locator("main h1").first();
+    const shown = await h1.screenshot({ animations: "disabled" });
+    await page.evaluate(() => {
+      const style = document.createElement("style");
+      style.id = "pk-hide";
+      style.textContent = "canvas.pk-stage { visibility: hidden !important; }";
+      document.head.append(style);
     });
-  expect(await topmostIsHeading()).toBe(true);
+    const hidden = await h1.screenshot({ animations: "disabled" });
+    await page.evaluate(() => document.getElementById("pk-hide")?.remove());
+    return hidden.length > 1000 && shown.length > hidden.length * 0.8;
+  };
+  await expect.poll(topmostIsHeading).toBe(true);
 
   // history.back() rather than page.goBack(): a bfcache restore fires no load event, which goBack waits for.
   const back = () => page.evaluate(() => history.back());
@@ -248,7 +257,7 @@ test("back and forward show the page, not a blank canvas", async ({ page }) => {
   await back();
   await expect.poll(main).toBe(text);
   await expect(page.locator("main h1").first()).toBeVisible();
-  expect(await topmostIsHeading()).toBe(true);
+  await expect.poll(topmostIsHeading).toBe(true);
   if (chrome) {
     // Chrome only: the page really came out of the back-forward cache (Playwright disables it by default).
     await expect
@@ -261,5 +270,5 @@ test("back and forward show the page, not a blank canvas", async ({ page }) => {
   await back();
   await expect.poll(main).toBe(text);
   await expect(page.locator("main h1").first()).toBeVisible();
-  expect(await topmostIsHeading()).toBe(true);
+  await expect.poll(topmostIsHeading).toBe(true);
 });

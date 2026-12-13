@@ -20,9 +20,10 @@ export default defineConfig({
   },
   projects: [
     // The installed Google Chrome (158): Playwright's bundled Chromium may predate html-in-canvas.
-    { name: "chrome-hic", use: { ...devices["Desktop Chrome"], channel: "chrome", launchOptions: BFCACHE } },
+    { name: "chrome-hic", testIgnore: /no-gpu/, use: { ...devices["Desktop Chrome"], channel: "chrome", launchOptions: BFCACHE } },
     {
       name: "chrome-no-hic",
+      testIgnore: /no-gpu/,
       use: {
         ...devices["Desktop Chrome"],
         channel: "chrome",
@@ -30,9 +31,19 @@ export default defineConfig({
       },
     },
     // Needs `npx playwright install firefox webkit`.
-    { name: "firefox", use: { ...devices["Desktop Firefox"] } },
-    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+    { name: "firefox", testIgnore: /no-gpu/, use: { ...devices["Desktop Firefox"] } },
+    { name: "webkit", testIgnore: /no-gpu/, use: { ...devices["Desktop Safari"] } },
     // Chrome again, with ?tier=css on every visit (see e2e/tiers.spec.ts).
-    { name: "css", use: { ...devices["Desktop Chrome"], channel: "chrome", launchOptions: BFCACHE } },
+    { name: "css", testIgnore: /no-gpu/, use: { ...devices["Desktop Chrome"], channel: "chrome", launchOptions: BFCACHE } },
+    // No GPU: the probe must find no WebGL2, and the css hero must show with no context created.
+    {
+      name: "chrome-no-gpu",
+      testMatch: /no-gpu/,
+      use: {
+        ...devices["Desktop Chrome"],
+        channel: "chrome",
+        launchOptions: { args: ["--disable-gpu", "--disable-software-rasterizer"] },
+      },
+    },
   ],
 });
