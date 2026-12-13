@@ -71,6 +71,8 @@ export interface Career {
 
 /** The centre cell is not visible from outside, so it never holds a project. */
 export const CENTRE: Cell = [1, 1, 1];
+/** The cube has 3 x 3 x 3 cells. */
+export const CELL_COUNT = 27;
 
 /** Every cell with no project is hollow. Derived, never stored, so adding a project fills a hole. */
 export function hollowCells(career: Career): Cell[] {

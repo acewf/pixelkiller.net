@@ -60,14 +60,17 @@ export function createGpuTimer(gl: WebGL2RenderingContext): GpuTimer | null {
       open = null;
     },
     drain() {
-      const all: number[] = [];
+      const finished: number[] = [];
       while (pending.length) {
         const query = pending[0];
         if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) break;
         pending.shift();
-        if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) all.push(Number(gl.getQueryParameter(query, gl.QUERY_RESULT)) / 1e6);
+        finished.push(Number(gl.getQueryParameter(query, gl.QUERY_RESULT)) / 1e6);
         gl.deleteQuery(query);
       }
+      // The disjoint flag covers everything since it was last read, and reading clears it:
+      // read it once per drain and drop the whole batch if the GPU's clock was disturbed.
+      const all = finished.length && !gl.getParameter(ext.GPU_DISJOINT_EXT) ? finished : [];
       if (all.length) latest = all[all.length - 1];
       return { latest, all };
     },

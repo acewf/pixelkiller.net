@@ -14,6 +14,11 @@ function nearestEdge(rect: DOMRect, x: number, y: number): Edge {
   return gaps.reduce((a, b) => (b[1] < a[1] ? b : a))[0];
 }
 
+/** The fill is at rest when the button is not hovered and nothing on it (the fill's clip-path, the colour) is mid-transition. */
+function atRest(button: HTMLElement): boolean {
+  return !("hover" in button.dataset) && button.getAnimations({ subtree: true }).length === 0;
+}
+
 /**
  * Tells every `.pk-btn` which edge the pointer came in through (`data-from`),
  * and drives `data-hover`, so the wipe starts from that edge (CSS :hover would
@@ -25,6 +30,12 @@ export function PointerEdge() {
       if (event.pointerType === "touch") return;
       const button = (event.target as Element | null)?.closest<HTMLElement>(".pk-btn");
       if (!button || (event.relatedTarget instanceof Node && button.contains(event.relatedTarget))) return;
+      // Re-entering while the fill is still travelling (the leave wipe has not finished): keep the
+      // edge it is on and let it reverse from where it is. Resetting now would snap it to rest.
+      if (!atRest(button)) {
+        button.dataset.hover = "";
+        return;
+      }
       // Set the edge while the fill is still at rest, flush it, then start the wipe.
       // Changing the edge must not itself animate the resting clip, so it is committed with transitions off.
       button.dataset.reset = "";

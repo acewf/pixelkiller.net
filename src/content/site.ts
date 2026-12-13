@@ -76,8 +76,23 @@ export interface SiteContent {
   months: string[];
   contact: SectionMeta & { prompt: string; title: string; line: string; email: Link; linksLabel: string; links: Link[] };
   footer: { line: string; backToTop: string };
-  /** Fixed bottom-right readout (the chrome layer). */
-  chrome: { readout: string };
+  /** The chrome layer: the fixed bottom-right readout and the custom cursor's labels. Shown uppercase. */
+  chrome: {
+    readout: {
+      /** Pointer axes: `X 0412 Y 0233`. */
+      x: string;
+      y: string;
+      /** `27 CELLS`. */
+      cells: string;
+      /** `03 KILLED`. */
+      killed: string;
+      /** `CELL 05 LEDGER WALLET`. */
+      cell: string;
+      /** `LOAD 12 / 27`, while the intro fills the plan. */
+      loading: string;
+    };
+    cursor: { kill: string; dead: string; drag: string };
+  };
   notFound: { title: string; code: string; label: string; heading: string; body: string; cta: Link };
 }
 
@@ -241,7 +256,10 @@ export const site: SiteContent = {
       { label: "GitHub", href: "https://github.com/acewf", event: "outbound-github" },
     ],
   },
-  chrome: { readout: "27 cells" },
+  chrome: {
+    readout: { x: "X", y: "Y", cells: "cells", killed: "killed", cell: "Cell", loading: "Load" },
+    cursor: { kill: "Kill", dead: "Dead", drag: "Drag" },
+  },
   footer: {
     line: "Pixelkiller Ltd · United Kingdom · © 2026",
     backToTop: "Back to top ↑",

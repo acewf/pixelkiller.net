@@ -4,6 +4,7 @@ import { TIERS } from "@/lib/tier";
 import { tier } from "next/root-params";
 import { Analytics } from "@/components/Analytics";
 import { Chrome } from "@/components/chrome/Chrome";
+import { INTRO_BOOT } from "@/components/scene/introSession";
 import { baseOpenGraph } from "@/content/seo";
 import { site } from "@/content/site";
 import { defaultTheme, themes } from "@/theme/themes";
@@ -39,8 +40,10 @@ export const dynamicParams = false;
 // node_modules/next/dist/docs/app/api-reference/functions/next-root-params.md
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en-GB" data-tier={await tier()} data-theme={defaultTheme} className={fontClassNames}>
+    <html lang="en-GB" data-tier={await tier()} data-theme={defaultTheme} className={fontClassNames} suppressHydrationWarning>
       <body className="bg-ground font-sans text-ink antialiased">
+        {/* Decides before the first paint whether the intro plays (sets <html data-intro>): once per session, never under reduced motion. */}
+        <script dangerouslySetInnerHTML={{ __html: INTRO_BOOT }} />
         {children}
         <Chrome />
         <Analytics domain={new URL(site.url).hostname} />

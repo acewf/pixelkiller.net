@@ -5,6 +5,8 @@ import type { RendererFactory, RendererOptions, SceneRenderer } from "@/webgl/co
 
 /** A lost context the browser has not restored by then is treated as gone for good. */
 const RESTORE_TIMEOUT_MS = 10_000;
+/** Without requestIdleCallback the scene mounts this long (ms) after the page settles. */
+const IDLE_FALLBACK = 200;
 
 export interface SceneController {
   /** The live renderer, or null while starting, while the context is lost, or without WebGL. */
@@ -32,7 +34,7 @@ function whenIdle(task: () => void, timeout = 1200): () => void {
     const id = window.requestIdleCallback(task, { timeout });
     return () => window.cancelIdleCallback(id);
   }
-  const id = window.setTimeout(task, 200);
+  const id = window.setTimeout(task, IDLE_FALLBACK);
   return () => window.clearTimeout(id);
 }
 

@@ -399,6 +399,8 @@
 .pk-readout {
   right: 18px;
   bottom: 18px;
+  /* Clears the bottom-right registration cross. */
+  padding-right: 26px;
   display: flex;
   gap: 14px;
   font-family: var(--font-mono);
@@ -406,12 +408,21 @@
   line-height: 1;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+  white-space: nowrap;
   color: var(--pk-muted);
 }
 
-.pk-readout__static {
-  /* Clears the bottom-right registration cross. */
-  margin-right: 26px;
+.pk-readout__cells::before,
+.pk-readout__killed::before {
+  content: "·";
+  margin-right: 14px;
+}
+
+.pk-readout span:empty,
+/* A hovered cell or the intro's count takes the whole line. */
+.pk-readout[data-mode="cell"] :is(.pk-readout__cells, .pk-readout__killed),
+.pk-readout[data-loading] :is(.pk-readout__cells, .pk-readout__killed) {
+  display: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -420,7 +431,6 @@
   }
 }
 
-/* The ruler and readout only make sense on wide screens. */
 /* The ruler needs the shell's side padding to clear the text: wide screens only. */
 @media (max-width: 1039.98px) {
   .pk-ruler {
@@ -430,8 +440,14 @@
 
 @media (max-width: 719.98px) {
   .pk-ruler,
-  .pk-readout__static {
+  .pk-readout__main,
+  .pk-readout__cells {
     display: none;
+  }
+
+  /* Corners and the kill count only: no separator in front of it. */
+  .pk-readout__killed::before {
+    content: none;
   }
 
   .pk-reg { width: 10px; height: 10px; }
@@ -876,6 +892,85 @@ html:is([data-tier="css"], [data-gl="off"]) .css-hero {
   overflow: visible;
 }
 
+/* Two layers for the pointer parallax (set from --px and --py, -1..1, by CubeStage's
+   css hero): the grid plane and its light move 4px, the cube and plan 8px. */
+.css-hero__grid,
+.css-hero__front {
+  position: absolute;
+  inset: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .css-hero__grid {
+    translate: calc(var(--px, 0) * 4px) calc(var(--py, 0) * 4px);
+    transition: translate var(--pk-dur-3) var(--pk-ease-out);
+  }
+
+  .css-hero__front {
+    translate: calc(var(--px, 0) * 8px) calc(var(--py, 0) * 8px);
+    transition: translate var(--pk-dur-3) var(--pk-ease-out);
+  }
+}
+
+/* The intro's plan grid: nine squares that fill as the page loads (three cells
+   each), then cross-fade to the cube over dur-4. data-intro is "load" while
+   filling, "play" while cross-fading, "done" after; without it (no script) the
+   cube is simply there. */
+.css-hero__plan {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--cube-w) * 0.62);
+  translate: -50% -50%;
+  grid-template-columns: repeat(3, 1fr);
+  gap: calc(var(--cube-w) * 0.05);
+  opacity: 0;
+  transition: opacity var(--pk-dur-4) var(--pk-ease-out);
+}
+
+.css-hero__plan > span {
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--pk-ink) 24%, transparent);
+}
+
+.css-hero__plan > span[data-on] {
+  border-color: color-mix(in srgb, var(--pk-ink) 52%, transparent);
+  background: color-mix(in srgb, var(--pk-ink) 20%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .css-hero__plan > span[data-on] {
+    animation: pk-plan-flash var(--pk-dur-1) var(--pk-ease-out);
+  }
+}
+
+@keyframes pk-plan-flash {
+  from {
+    border-color: var(--pk-accent);
+    background: var(--pk-accent);
+  }
+}
+
+html:is([data-tier="css"], [data-gl="off"]):is([data-intro="load"], [data-intro="play"]) .css-hero__plan {
+  display: grid;
+  opacity: 1;
+}
+
+html:is([data-tier="css"], [data-gl="off"])[data-intro="play"] .css-hero__plan {
+  opacity: 0;
+}
+
+html:is([data-tier="css"], [data-gl="off"])[data-intro] .css-hero__cube {
+  animation: none;
+  opacity: 1;
+  transition: opacity var(--pk-dur-4) var(--pk-ease-out);
+}
+
+html:is([data-tier="css"], [data-gl="off"])[data-intro="load"] .css-hero__cube {
+  opacity: 0;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   html:is([data-tier="css"], [data-gl="off"]) .css-hero__cube {
     animation: pk-settle var(--pk-dur-5) var(--pk-ease-out) calc(var(--pk-stagger) * 4) both;
@@ -912,7 +1007,8 @@ html:is([data-tier="css"], [data-gl="off"]) .css-hero {
 /* ------------------------------------------------------------------- stage --
    The cube scene's canvas: one fixed layer over the page (the environment is
    light added to it), under the header and the detail layer. It never takes a
-   click or a touch; CubeStage listens on the window instead. */
+   click or a touch; CubeStage listens on the window instead. It appears at once:
+   the scene's own intro (loader, tilt, light) is the entrance. */
 .pk-stage {
   position: fixed;
   inset: 0;
@@ -925,12 +1021,6 @@ html:is([data-tier="css"], [data-gl="off"]) .css-hero {
 
 html:is([data-tier="css"], [data-gl="off"]) .pk-stage {
   display: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .pk-stage[data-stage="on"] {
-    animation: pk-fade var(--pk-dur-6) var(--pk-ease-inout) both;
-  }
 }
 
 /* A cell under the pointer: the hand cursor, and the drag grip while orbiting. */
@@ -1035,5 +1125,118 @@ html[data-cell-drag] * {
 @media (prefers-reduced-motion: reduce) {
   .pk-plan__cell {
     transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------- cursor --
+   A 4px dot at the pointer and four ticks (the corners of a box) trailing it on a
+   spring, driven from Cursor.tsx. Fine pointers with motion allowed only: that
+   component sets <html data-cursor="on">, which is what hides the native cursor.
+   Over text and fields it sets data-cursor-native and the native cursor comes
+   back. pointer-events none, so it can never take a click. */
+.pk-cursor {
+  display: none;
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 120;
+  pointer-events: none;
+  color: var(--pk-ink);
+  opacity: 0;
+  transition: opacity var(--pk-dur-2) var(--pk-ease-out);
+}
+
+html[data-cursor="on"] .pk-cursor {
+  display: block;
+}
+
+.pk-cursor[data-visible]:not([data-mode="native"]) {
+  opacity: 1;
+}
+
+html[data-cursor="on"]:not([data-cursor-native]),
+html[data-cursor="on"]:not([data-cursor-native]) * {
+  cursor: none !important;
+}
+
+.pk-cursor__dot {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  will-change: transform;
+}
+
+.pk-cursor__box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  --w: 10px;
+  --h: 10px;
+  will-change: transform;
+  transition: color var(--pk-dur-2) var(--pk-ease-out);
+}
+
+.pk-cursor[data-mode="cell"] .pk-cursor__box,
+.pk-cursor[data-mode="link"] .pk-cursor__box {
+  color: var(--pk-accent);
+}
+
+.pk-cursor__tick {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 5px;
+  height: 5px;
+  border: 0 solid currentColor;
+}
+
+.pk-cursor__tick--tl {
+  translate: calc(var(--w) / -2) calc(var(--h) / -2);
+  border-top-width: 1px;
+  border-left-width: 1px;
+}
+
+.pk-cursor__tick--tr {
+  translate: calc(var(--w) / 2 - 5px) calc(var(--h) / -2);
+  border-top-width: 1px;
+  border-right-width: 1px;
+}
+
+.pk-cursor__tick--bl {
+  translate: calc(var(--w) / -2) calc(var(--h) / 2 - 5px);
+  border-bottom-width: 1px;
+  border-left-width: 1px;
+}
+
+.pk-cursor__tick--br {
+  translate: calc(var(--w) / 2 - 5px) calc(var(--h) / 2 - 5px);
+  border-bottom-width: 1px;
+  border-right-width: 1px;
+}
+
+.pk-cursor__label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 3px 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--pk-accent);
+  background: color-mix(in srgb, var(--pk-ground) 82%, transparent);
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce), (pointer: coarse), (hover: none) {
+  .pk-cursor {
+    display: none !important;
   }
 }

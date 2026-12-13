@@ -36,12 +36,28 @@ export interface CellEvent {
 /** Quality ladder step: 2 everything, 1 no reflection and half the dust, 0 no dust or torch. */
 export type QualityLevel = 0 | 1 | 2;
 
+/** Where the cube scene's intro is: loading (the plan fills), playing (the tilt and settle), or done. */
+export type IntroPhase = "load" | "play" | "done";
+
+export interface IntroOptions {
+  /** False when the intro is skipped (a repeat visit, reduced motion): the scene starts at its final frame. */
+  play: boolean;
+  /** Resolves when the page's fonts are ready: one of the three real tasks the loader waits on. */
+  fonts: Promise<unknown>;
+  /** Milliseconds the page has already waited before the scene could draw (counts toward the cap). */
+  waited?: () => number;
+  /** The fill count (0..total) or the phase changed. */
+  onChange?: (state: { phase: IntroPhase; filled: number; total: number }) => void;
+}
+
 export interface RendererOptions {
   palette: ScenePalette;
   /** Cube scene: the hovered cell changed, or a cell was pressed. */
   onCell?: (event: CellEvent) => void;
   /** Cube scene: sample frame times (see core/perf.ts) and expose them on `window.__pkPerf`. */
   perf?: boolean;
+  /** Cube scene: plays the intro (see IntroOptions). Without it the scene starts at its final frame. */
+  intro?: IntroOptions;
   /** Cube scene: pins the quality level and turns the ladder off. */
   quality?: QualityLevel;
 }
@@ -77,6 +93,8 @@ export interface SceneRenderer {
   drag?(phase: "start" | "move" | "end", dx?: number, dy?: number): void;
   /** Cube scene: steps the quality ladder by hand. */
   setQuality?(level: QualityLevel): void;
+  /** Cube scene: ends the intro at once (a key or a click). */
+  skipIntro?(): void;
   /** Cube scene: stops drawing while the stage is hidden or under 10% visible. */
   setPaused?(paused: boolean): void;
   dispose(): void;

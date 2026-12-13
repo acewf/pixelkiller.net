@@ -1,16 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { createLadder, decide, LADDER_FRAMES, type LadderSample } from "./ladder";
+import { createLadder, decide, LADDER_FRAMES, steadyCadence, variation, type LadderSample } from "./ladder";
 
 const run = (n: number, make: (i: number) => LadderSample) => Array.from({ length: n }, (_, i) => make(i));
+const feed = (ladder: ReturnType<typeof createLadder>, make: (i: number) => LadderSample, canStepDown = true) => {
+  let last: ReturnType<typeof ladder.push> = "hold";
+  for (let i = 0; i < LADDER_FRAMES; i++) last = ladder.push(make(i), canStepDown);
+  return last;
+};
 
 describe("quality ladder decision", () => {
-  it("holds at a steady 30 Hz cadence with cheap draws", () => {
-    expect(decide(run(30, () => ({ interval: 0.0333, cpu: 2, gpu: null })))).toBe("hold");
+  it("holds at 60 Hz", () => {
+    expect(decide(run(30, () => ({ interval: 0.0167, cpu: 1, gpu: null })))).toBe("hold");
+  });
+
+  it("holds at a steady 30 Hz cadence when the GPU time says the frames are cheap", () => {
     expect(decide(run(30, () => ({ interval: 0.0333, cpu: 2, gpu: 1 })))).toBe("hold");
   });
 
-  it("holds at 60 Hz", () => {
-    expect(decide(run(30, () => ({ interval: 0.0167, cpu: 1, gpu: null })))).toBe("hold");
+  it("asks for a trial at a steady 30 Hz cadence with cheap draws and no GPU timer", () => {
+    expect(decide(run(30, () => ({ interval: 0.0333, cpu: 2, gpu: null })))).toBe("trial");
   });
 
   it("steps down for 90 ms intervals with a heavy draw", () => {
@@ -25,7 +33,32 @@ describe("quality ladder decision", () => {
     expect(decide(run(30, () => ({ interval: 0.0167, cpu: 3, gpu: 18 })))).toBe("down");
     expect(decide(run(30, () => ({ interval: 0.0333, cpu: 3, gpu: 2 })))).toBe("hold");
   });
+});
 
+describe("cadence by coefficient of variation", () => {
+  it("counts 60, 48, 40 and 30 Hz as steady, whatever the multiple of vsync", () => {
+    for (const ms of [16.7, 20.8, 25, 33.3]) {
+      const jittered = Array.from({ length: 30 }, (_, i) => ms * (1 + (i % 2 ? 0.04 : -0.04)));
+      expect(steadyCadence(jittered)).toBe(true);
+    }
+  });
+
+  it("does not count a stuttering cadence as steady", () => {
+    const stutter = Array.from({ length: 30 }, (_, i) => (i % 3 === 0 ? 60 : 17));
+    expect(variation(stutter)).toBeGreaterThan(0.15);
+    expect(steadyCadence(stutter)).toBe(false);
+  });
+
+  it("holds at a steady 48 Hz with cheap draws: no trial, no step", () => {
+    expect(decide(run(30, (i) => ({ interval: 0.0208 * (i % 2 ? 1.03 : 0.97), cpu: 2, gpu: null })))).toBe("hold");
+  });
+
+  it("asks for a trial at a steady 40 Hz with no timer", () => {
+    expect(decide(run(30, () => ({ interval: 0.025 * 1.02, cpu: 2, gpu: null })))).toBe("trial");
+  });
+});
+
+describe("ladder", () => {
   it("clamps one long stall instead of resetting the window", () => {
     const ladder = createLadder();
     const verdicts: string[] = [];
@@ -40,5 +73,34 @@ describe("quality ladder decision", () => {
     for (let i = 0; i < LADDER_FRAMES - 1; i++) ladder.push({ interval: 0.09, cpu: 30, gpu: null });
     expect(ladder.push({ interval: 1.5, cpu: 30, gpu: null })).toBe("hold");
     expect(ladder.push({ interval: 0.09, cpu: 30, gpu: null })).toBe("hold");
+  });
+
+  it("keeps a trial step-down when the cadence improves", () => {
+    const ladder = createLadder();
+    expect(feed(ladder, () => ({ interval: 0.0333, cpu: 2, gpu: null }))).toBe("down");
+    expect(ladder.trialing).toBe(true);
+    expect(feed(ladder, () => ({ interval: 0.0167, cpu: 2, gpu: null }))).toBe("hold");
+    expect(ladder.trialing).toBe(false);
+  });
+
+  it("puts the level back when the trial did not help, and does not try again", () => {
+    const ladder = createLadder();
+    expect(feed(ladder, () => ({ interval: 0.0333, cpu: 2, gpu: null }))).toBe("down");
+    expect(feed(ladder, () => ({ interval: 0.0333, cpu: 2, gpu: null }))).toBe("up");
+    expect(ladder.trialing).toBe(false);
+    expect(feed(ladder, () => ({ interval: 0.0333, cpu: 2, gpu: null }))).toBe("hold");
+  });
+
+  it("does not start a trial at the lowest level", () => {
+    const ladder = createLadder();
+    expect(feed(ladder, () => ({ interval: 0.0333, cpu: 2, gpu: null }), false)).toBe("hold");
+    expect(ladder.trialing).toBe(false);
+  });
+
+  it("drops a pending trial on reset", () => {
+    const ladder = createLadder();
+    feed(ladder, () => ({ interval: 0.0333, cpu: 2, gpu: null }));
+    ladder.reset();
+    expect(ladder.trialing).toBe(false);
   });
 });

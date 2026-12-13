@@ -31,6 +31,26 @@ export const dur = {
 export const stagger = 45;
 export const staggerLine = 90;
 
+/**
+ * The intro's schedule, in milliseconds. `min` and `cap` bound the loader (the cells
+ * fill no faster than `min`, and the intro gives up waiting at `cap`); the rest are
+ * offsets from L, the moment loading finished.
+ */
+export const intro = {
+  min: 600,
+  cap: 2500,
+  /** The three layers start to settle. */
+  settle: 200,
+  /** Stagger between the layers' settles. */
+  settleStagger: 120,
+  /** The floor grid wipes out; reflection and dust fade in. */
+  floor: 500,
+  /** The accent cell ignites. */
+  ignite: 1200,
+  /** Cell hover and press are enabled. */
+  hover: 1400,
+} as const;
+
 /** The CSS `cubic-bezier()` string for a token, for the Web Animations API and inline styles. */
 export const cssEase = (name: keyof typeof ease): string => `cubic-bezier(${ease[name].join(", ")})`;
 

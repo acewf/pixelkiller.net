@@ -12,14 +12,15 @@
  * motion tokens, and to stop drawing when nothing moves.
  */
 import { career } from "../../content/career";
-import { dur } from "../../motion/tokens";
+import { bezier, dur, ease } from "../../motion/tokens";
+import { createLoader, type LoadTask } from "../../motion/loader";
 import { createLadder } from "../core/ladder";
 import { createFrameSampler, createGpuTimer, type FrameSampler } from "../core/perf";
 import { linkProgram, uniformLocations } from "../core/program";
 import { createStage, SCENE_ATTRIBUTES, type Stage } from "../core/stage";
-import type { CellEvent, NdcRect, QualityLevel, RendererOptions, SceneRenderer } from "../core/types";
+import type { CellEvent, IntroPhase, NdcRect, QualityLevel, RendererOptions, SceneRenderer } from "../core/types";
 import { EASING, GRAIN, GRID_LINE, SAFE_ZONE } from "../glsl/chunks";
-import { createCameraRig, MOBILE_WIDTH, projectToNdc, rayFloor, rayThrough, type CameraState } from "../scene/camera";
+import { createCameraRig, MOBILE_WIDTH, poseCamera, projectToNdc, rayFloor, rayThrough, type CameraState } from "../scene/camera";
 import {
   buildCells,
   CELL_SCALE,
@@ -28,6 +29,7 @@ import {
   pickCell,
   Tween,
 } from "../scene/cells";
+import { fillOrder, introAt, LAYER_GAP } from "../scene/intro";
 import { createRng } from "../scene/random";
 
 /** World height of the floor, below the cube. */
@@ -45,6 +47,9 @@ const DPR_AT_QUALITY: Record<QualityLevel, number> = { 2: Infinity, 1: 1.25, 0: 
 const HEADER_PX = 80;
 /** Clearance (NDC) between the side-framed cube and the type before the stacked framing takes over. */
 const FRAMING_MARGIN = 0.03;
+/** The stacked framing may push the camera back this far (a multiple of its distance) to clear the type. */
+const FIT_MAX = 1.3;
+const FIT_STEP = 0.05;
 const SEED = 20040611;
 const FLOATS_PER_INSTANCE = 12;
 
@@ -59,14 +64,14 @@ void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)
 /** Halo behind the cube, a faint shaft from the upper left, grain: light only. */
 const BACKGROUND_FRAGMENT = `${HEAD}
 uniform vec2 uRes, uCube;
-uniform float uTime, uHalo, uBeam, uScroll;
+uniform float uTime, uHalo, uBeam, uScroll, uLight;
 uniform vec3 uInk, uAcc;
 uniform vec4 uSafe[4];
 out vec4 o;
 ${EASING}${GRAIN}${SAFE_ZONE}
 void main(){
   // The halo and the shaft are gone by the end of the hero.
-  float L = 1.0 - pkEaseInOut(uScroll);
+  float L = (1.0 - pkEaseInOut(uScroll)) * uLight;
   vec2 ndc = gl_FragCoord.xy / uRes * 2.0 - 1.0;
   float asp = uRes.x / uRes.y;
   vec2 d = (ndc - uCube) * vec2(asp, 1.0);
@@ -100,13 +105,13 @@ uniform vec3 uCam, uInk, uAcc, uAccPos;
 uniform vec4 uCur, uHot;
 uniform vec4 uSafe[4];
 uniform vec2 uRes, uAccColumn;
-uniform float uPitch, uBob, uScroll, uFog, uAccOn, uTime;
+uniform float uPitch, uBob, uScroll, uFog, uAccOn, uTime, uLight, uWipe;
 uniform float uOcc[9];
 ${EASING}${GRAIN}${GRID_LINE}${SAFE_ZONE}
 float sdBox(vec2 p, vec2 b){ vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 float column(vec2 ci, vec2 target){ return step(abs(ci.x - target.x), 0.1) * step(abs(ci.y - target.y), 0.1); }
 void main(){
-  float L = mix(1.0, 0.25, pkEaseInOut(uScroll));
+  float L = mix(1.0, 0.25, pkEaseInOut(uScroll)) * uLight;
   float vd = length(vW - uCam);
   vec2 p = vW.xz;
   float pool = exp(-dot(p, p) / 150.0) * L;
@@ -139,7 +144,9 @@ void main(){
   float zone = pkSafeMask(gl_FragCoord.xy / uRes * 2.0 - 1.0, uSafe);
   col *= 1.0 - 0.8 * zone;
   col *= 1.0 + (pkGrain(gl_FragCoord.xy, uTime) - 0.5) * 0.3;
-  o = vec4(col, shade * 0.55 * exp(-vd * uFog) * (1.0 - zone));
+  // The intro wipes the floor outward from the footprint.
+  float reveal = 1.0 - smoothstep(uWipe - 6.0, uWipe, max(sd, 0.0));
+  o = vec4(col * reveal, shade * 0.55 * exp(-vd * uFog) * (1.0 - zone) * reveal);
 }`;
 
 const CUBE_VERTEX = `${HEAD}
@@ -177,10 +184,11 @@ out vec4 o;
 uniform vec3 uCam, uGround, uInk, uAcc, uAccPos;
 uniform vec4 uSafe[4];
 uniform vec2 uRes;
-uniform float uAccOn, uMirror, uFloor, uFogK, uFogStart, uCubeY, uAlpha, uScroll;
+uniform float uAccOn, uMirror, uFloor, uFogK, uFogStart, uCubeY, uAlpha, uScroll, uLight;
 ${EASING}${SAFE_ZONE}
 void main(){
-  float L = mix(1.0, 0.25, pkEaseInOut(uScroll));
+  // The cells stay readable as a plan while the rest of the light is still off.
+  float L = mix(1.0, 0.25, pkEaseInOut(uScroll)) * mix(0.55, 1.0, uLight);
   vec3 n = normalize(vN), V = normalize(uCam - vW);
   vec2 dd = min(vUv, 1.0 - vUv);
   float e = min(dd.x, dd.y);
@@ -217,7 +225,7 @@ void main(){
 const DUST_VERTEX = `${HEAD}
 layout(location=0) in vec4 aP;
 uniform mat4 uVP;
-uniform float uTime, uDpr, uH, uScroll, uHeader;
+uniform float uTime, uDpr, uH, uScroll, uHeader, uFade;
 uniform vec3 uCam;
 uniform vec4 uSafe[4];
 out float vA;
@@ -235,6 +243,7 @@ void main(){
   float L = 1.0 - pkEaseInOut(uScroll);
   vA = (0.25 + 0.75 * cone) * (0.4 + 0.6 * aP.w) * exp(-max(d - 30.0, 0.0) * 0.05) * L;
   vec2 ndc = clip.xy / clip.w;
+  vA *= uFade;
   vA *= 1.0 - 0.85 * pkSafeMask(ndc, uSafe);
   vA *= 1.0 - smoothstep(1.0 - uHeader, 1.0 - uHeader * 0.5, ndc.y); // nothing drifts behind the header
 }`;
@@ -248,16 +257,16 @@ void main(){
   o = vec4(uInk * a, 0.0);
 }`;
 
-const BACKGROUND_UNIFORMS = ["uRes", "uCube", "uTime", "uHalo", "uBeam", "uScroll", "uInk", "uAcc", "uSafe"] as const;
+const BACKGROUND_UNIFORMS = ["uRes", "uCube", "uTime", "uHalo", "uBeam", "uScroll", "uLight", "uInk", "uAcc", "uSafe"] as const;
 const FLOOR_UNIFORMS = [
   "uVP", "uCam", "uInk", "uAcc", "uAccPos", "uCur", "uSafe", "uHot", "uRes", "uAccColumn", "uPitch", "uBob",
-  "uScroll", "uFog", "uAccOn", "uTime", "uOcc",
+  "uScroll", "uFog", "uAccOn", "uTime", "uLight", "uWipe", "uOcc",
 ] as const;
 const CUBE_UNIFORMS = [
   "uVP", "uMirror", "uFloor", "uCam", "uGround", "uInk", "uAcc", "uAccPos", "uSafe", "uRes", "uAccOn", "uFogK",
-  "uFogStart", "uCubeY", "uAlpha", "uScroll",
+  "uFogStart", "uCubeY", "uAlpha", "uScroll", "uLight",
 ] as const;
-const DUST_UNIFORMS = ["uVP", "uTime", "uDpr", "uH", "uScroll", "uHeader", "uCam", "uSafe", "uInk"] as const;
+const DUST_UNIFORMS = ["uVP", "uTime", "uDpr", "uH", "uScroll", "uHeader", "uFade", "uCam", "uSafe", "uInk"] as const;
 
 /** Off-screen rect: nothing is dimmed. */
 const MAX_ZONES = 4;
@@ -318,6 +327,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
   let safe: readonly NdcRect[] = [];
   const safeFlat = new Float32Array(MAX_ZONES * 4);
   let framing: readonly NdcRect[] = [];
+  let framingVersion = 0;
   const ladder = createLadder();
   let timer: ReturnType<typeof createGpuTimer> = null;
   let paused = false;
@@ -336,6 +346,19 @@ export function createCubeSceneRenderer(): SceneRenderer {
   let frames = 0;
   let sampler: FrameSampler | null = null;
 
+  // Intro: the loader fills the plan, then the schedule runs from L (see scene/intro.ts).
+  const loader = createLoader(cells.length);
+  const rank = new Map(fillOrder().map((cell, order) => [cell, order]));
+  let intro: RendererOptions["intro"];
+  let playIntro = false;
+  let introPhase: IntroPhase = "done";
+  let reportedFill = -1;
+  const loadTask = (task: LoadTask) => () => loader.complete(task);
+
+  // Framing: side by side, or stacked above the type; chosen once per size and cached.
+  let framingKey = "";
+  let framingChoice = { stacked: false, fit: 1 };
+
   const info = (index: number): CellEvent["cell"] => {
     const { cell, slug, title } = cells[index];
     return { index, cell, slug, title };
@@ -346,23 +369,42 @@ export function createCubeSceneRenderer(): SceneRenderer {
     safe.slice(0, MAX_ZONES).forEach((r, i) => safeFlat.set([r.x0, r.y0, r.x1, r.y1], i * 4));
   };
 
-  /**
-   * Side by side (cube at 72% / 45%) unless the cube would touch the type, or the
-   * viewport is narrow: then the cube sits centred above it.
-   */
-  const needsStacking = (aspect: number, cssWidth: number): boolean => {
-    if (cssWidth < MOBILE_WIDTH) return true;
-    if (!framing.length) return false;
-    const side = rig.update(aspect, cssWidth, 0, false);
+  /** The cube's footprint on screen at rest, in NDC. */
+  const restBounds = (cam: CameraState) => {
     const half = PITCH + 0.5;
     let x0 = 1, x1 = -1, y0 = 1, y1 = -1;
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
-      const [x, y] = projectToNdc(side, [sx * half, sy * half, sz * half]);
+      const [x, y] = projectToNdc(cam, [sx * half, sy * half, sz * half]);
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
-    return framing.some(
-      (r) => x0 - FRAMING_MARGIN < r.x1 && x1 + FRAMING_MARGIN > r.x0 && y0 - FRAMING_MARGIN < r.y1 && y1 + FRAMING_MARGIN > r.y0,
+    return { x0, x1, y0, y1 };
+  };
+  const clearOfType = (cam: CameraState): boolean => {
+    const b = restBounds(cam);
+    return !framing.some(
+      (r) => b.x0 - FRAMING_MARGIN < r.x1 && b.x1 + FRAMING_MARGIN > r.x0 && b.y0 - FRAMING_MARGIN < r.y1 && b.y1 + FRAMING_MARGIN > r.y0,
     );
+  };
+
+  /**
+   * Side by side (cube at 72% / 45%) unless the cube would touch the type, or the
+   * viewport is narrow: then the cube sits centred above it. The stacked framing
+   * checks its own clearance too: if the cube still touches the type it backs off
+   * (up to FIT_MAX) before giving up. Asked every frame, answered from a cache.
+   */
+  const chooseFraming = (aspect: number, cssWidth: number) => {
+    const key = `${aspect.toFixed(4)}|${cssWidth}|${framingVersion}`;
+    if (key === framingKey) return framingChoice;
+    const pose = (stacked: boolean, fit = 1) => poseCamera({ aspect, cssWidth, scroll: 0, stacked, fit });
+    let stacked = cssWidth < MOBILE_WIDTH;
+    if (!stacked && framing.length) stacked = !clearOfType(pose(false));
+    let fit = 1;
+    if (stacked && framing.length) {
+      while (fit < FIT_MAX - 1e-6 && !clearOfType(pose(true, fit))) fit += FIT_STEP;
+    }
+    framingKey = key;
+    framingChoice = { stacked, fit };
+    return framingChoice;
   };
 
   const parked = () => paused || scroll >= 1;
@@ -372,6 +414,12 @@ export function createCubeSceneRenderer(): SceneRenderer {
     async mount(canvas, options) {
       const { palette } = options;
       onCell = options.onCell;
+      intro = options.intro;
+      playIntro = Boolean(intro?.play);
+      if (playIntro) {
+        introPhase = "load";
+        void Promise.resolve(intro!.fonts).then(loadTask("fonts"), loadTask("fonts"));
+      }
       if (options.quality !== undefined) {
         quality = options.quality;
         pinned = true;
@@ -458,6 +506,9 @@ export function createCubeSceneRenderer(): SceneRenderer {
           get quality() {
             return quality;
           },
+          get intro() {
+            return introPhase;
+          },
           /** The cube's bounding box on screen, as fractions of the viewport (0..1, y down). */
           bounds() {
             if (!camera) return null;
@@ -502,9 +553,30 @@ export function createCubeSceneRenderer(): SceneRenderer {
 
         created.setMaxDpr(Math.min(mobile ? DPR_CAP_MOBILE : DPR_CAP, DPR_AT_QUALITY[quality]));
 
+        // The intro: reduced motion and a page opened below the hero show the final frame at once.
+        if (playIntro && (still || scroll >= 1)) {
+          playIntro = false;
+          loader.skip();
+        }
+        if (playIntro && !loader.begun) {
+          loader.begin(frame.time, (intro?.waited?.() ?? 0) / 1000);
+          loader.complete("compile"); // the programs linked before the first frame could run
+        }
+        const load = playIntro ? loader.step(frame.time) : null;
+        const iv = introAt(!playIntro ? Infinity : load?.loadedAt == null ? null : frame.time - load.loadedAt);
+        if (playIntro && iv.phase === "done") playIntro = false;
+        if (iv.phase !== introPhase || (load && load.filled !== reportedFill)) {
+          introPhase = iv.phase;
+          reportedFill = load?.filled ?? cells.length;
+          intro?.onChange?.({ phase: introPhase, filled: reportedFill, total: cells.length });
+        }
+        const introRunning = iv.phase !== "done";
+
         rig.step(dt, still);
+        rig.setIntro(iv.tilt);
         const effectiveScroll = still ? 0 : Math.min(1, scroll);
-        const cam = rig.update(width / height, cssWidth, effectiveScroll, needsStacking(width / height, cssWidth));
+        const framed = chooseFraming(width / height, cssWidth);
+        const cam = rig.update(width / height, cssWidth, effectiveScroll, framed.stacked, framed.fit);
         camera = cam;
         const bob = still ? 0 : Math.sin((frame.time / BOB_PERIOD) * Math.PI * 2) * BOB;
         const time = quality === 0 ? 0 : frame.shaderTime;
@@ -512,9 +584,9 @@ export function createCubeSceneRenderer(): SceneRenderer {
         // Pick against last frame's centres, then move the cells.
         let under: number | null = null;
         const ray = pointer.active ? rayThrough(cam, pointer.x, pointer.y) : null;
-        if (ray && pickable && !dragging && effectiveScroll < 1) under = pickCell(cells, centres, ray);
+        if (ray && pickable && !dragging && effectiveScroll < 1 && iv.hover) under = pickCell(cells, centres, ray);
         if (!dragging) {
-          const next = under ?? external;
+          const next = iv.hover ? (under ?? external) : null;
           if (next !== hovered) {
             if (hovered !== null) onCell?.({ kind: "leave", cell: info(hovered) });
             hovered = next;
@@ -539,10 +611,16 @@ export function createCubeSceneRenderer(): SceneRenderer {
             pop = tween.step(frame.time);
           }
           const centre = cellCentre(c, bob, pop);
+          centre[1] += (c.y - 1) * LAYER_GAP * (1 - iv.settle[c.y]);
           centres[c.index] = centre;
           if (c.reserved) continue;
-          const outline = still ? (isHot ? 1 : 0) : Math.min(1, Math.max(0, pop));
-          put(centre, c.solid ? CELL_SCALE : 1, c.accent ? acc : inkBase, c.solid ? 0 : 1, outline, c.solid && c.accent ? 1 : 0);
+          // While loading, a cell pops in over dur-1 when its turn comes, with a flash of outline.
+          const order = rank.get(c.index) ?? 0;
+          const born = load ? (order < load.filled ? bezier(ease.out, Math.min(1, (frame.time - load.times[order]) / (dur[1] / 1000))) : 0) : 1;
+          const flash = load && born < 1 ? 1 - born : 0;
+          const outline = still ? (isHot ? 1 : 0) : Math.max(Math.min(1, Math.max(0, pop)), flash, c.accent ? iv.flash : 0);
+          const scale = (c.solid ? CELL_SCALE : 1) * born;
+          put(centre, scale, inkBase, c.solid ? 0 : 1, outline, c.solid && c.accent && iv.ignite > 0 ? 1 : 0);
         }
         gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, instances);
@@ -560,7 +638,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         torch.k += (torchTarget - torch.k) * (1 - Math.exp(-dt / (dur[3] / 3000)));
 
         const accentCentre = accent ? centres[accent.index] : [0, 0, 0];
-        const accentOn = accent ? 1 : 0;
+        const accentOn = accent ? iv.ignite : 0;
         const hot = hovered !== null ? cells[hovered] : null;
         const hotAmount = hot ? (still ? 1 : Math.min(1, tweens[hot.index].value)) : 0;
         const cubeNdc = projectToNdc(cam, [0, bob, 0]);
@@ -580,6 +658,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.uniform1f(bg.u.uHalo, 0.05);
         gl.uniform1f(bg.u.uBeam, 0.045);
         gl.uniform1f(bg.u.uScroll, effectiveScroll);
+        gl.uniform1f(bg.u.uLight, iv.light);
         gl.uniform3fv(bg.u.uInk, ink);
         gl.uniform3fv(bg.u.uAcc, acc);
         gl.uniform4fv(bg.u.uSafe, safeFlat);
@@ -603,6 +682,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.uniform1f(fl.u.uFog, 0.012 + effectiveScroll * 0.02);
         gl.uniform1f(fl.u.uAccOn, accentOn);
         gl.uniform1f(fl.u.uTime, time);
+        gl.uniform1f(fl.u.uLight, iv.light);
+        gl.uniform1f(fl.u.uWipe, iv.wipe);
         gl.uniform1fv(fl.u.uOcc, columnFill);
         gl.bindVertexArray(floorVao);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -622,12 +703,13 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.uniform1f(cb.u.uFogStart, cam.distance + 1 - effectiveScroll * 16);
         gl.uniform1f(cb.u.uCubeY, bob);
         gl.uniform1f(cb.u.uScroll, effectiveScroll);
+        gl.uniform1f(cb.u.uLight, iv.light);
         gl.bindVertexArray(cubeVao);
         gl.enable(gl.DEPTH_TEST);
         gl.depthMask(true);
-        if (quality === 2) {
+        if (quality === 2 && iv.fade > 0) {
           gl.uniform1f(cb.u.uMirror, 1);
-          gl.uniform1f(cb.u.uAlpha, 0.2);
+          gl.uniform1f(cb.u.uAlpha, 0.2 * iv.fade);
           gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, live.length);
           gl.clear(gl.DEPTH_BUFFER_BIT);
         }
@@ -635,7 +717,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.uniform1f(cb.u.uAlpha, 1);
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, live.length);
 
-        const dust = dustVertices(mobile);
+        const dust = iv.fade > 0 ? dustVertices(mobile) : 0;
         if (dust > 0) {
           gl.depthMask(false);
           gl.useProgram(du.p);
@@ -645,6 +727,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
           gl.uniform1f(du.u.uH, height / dpr);
           gl.uniform1f(du.u.uScroll, effectiveScroll);
           gl.uniform1f(du.u.uHeader, (2 * HEADER_PX) / (height / dpr));
+          gl.uniform1f(du.u.uFade, iv.fade);
           gl.uniform3fv(du.u.uCam, cam.eye);
           gl.uniform4fv(du.u.uSafe, safeFlat);
           gl.uniform3fv(du.u.uInk, ink);
@@ -658,10 +741,16 @@ export function createCubeSceneRenderer(): SceneRenderer {
         sampler?.end(gpuDone.all);
 
         // Quality ladder: judged on what the frame cost, not on how often the browser asked for one.
-        if (!still && !pinned && quality > 0 && gap > 0) {
-          const verdict = ladder.push({ interval: gap, cpu: performance.now() - drawStart, gpu: gpuDone.latest });
-          if (verdict === "down") {
+        // The intro is not judged: its first frames pay for shader start-up.
+        if (playIntro) loader.complete("frame");
+        if (!still && !pinned && !introRunning && (quality > 0 || ladder.trialing) && gap > 0) {
+          const verdict = ladder.push({ interval: gap, cpu: performance.now() - drawStart, gpu: gpuDone.latest }, quality > 0);
+          if (verdict === "down" && quality > 0) {
             quality = (quality - 1) as QualityLevel;
+            sessionQuality = quality;
+          } else if (verdict === "up" && quality < 2) {
+            // A trial step-down that did not help: the cadence is the device's, not the scene's.
+            quality = (quality + 1) as QualityLevel;
             sessionQuality = quality;
           }
         }
@@ -709,6 +798,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
 
     setFraming(zones) {
       framing = zones;
+      framingVersion++;
       wake();
     },
 
@@ -721,6 +811,12 @@ export function createCubeSceneRenderer(): SceneRenderer {
     setPickable(value) {
       pickable = value;
       if (!value && still) wake();
+    },
+
+    skipIntro() {
+      if (!playIntro) return;
+      loader.skip();
+      wake();
     },
 
     press() {

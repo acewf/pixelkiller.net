@@ -15,6 +15,10 @@ export const FOV = rad(26);
 /** The corner of the cube that faces the viewer. */
 const YAW = rad(45);
 const PITCH = rad(19);
+/** The intro's opening pitch: nearly straight down, so the cube reads as a 3x3 plan. */
+const PLAN_PITCH = rad(88);
+/** The camera never passes the pole, where the view would flip. */
+const PITCH_MAX = rad(89);
 export const DISTANCE = 31;
 export const DISTANCE_MOBILE = 44;
 /** Below this width (CSS px) the scene uses the mobile framing. */
@@ -178,19 +182,58 @@ export interface CameraRig {
   /** Pointer movement in CSS pixels. */
   dragBy(dx: number, dy: number): void;
   dragEnd(): void;
+  /**
+   * The intro's tilt, 0 looking straight down with the corner not yet turned toward the viewer
+   * (the 3x3 plan), 1 at the rest pose. The pointer's parallax and drag fade in with it.
+   */
+  setIntro(tilt: number): void;
   /** Advances the eased and sprung values by `dt` seconds. `still` holds everything at rest. */
   step(dt: number, still: boolean): void;
   /**
    * Camera for the current state at this aspect ratio, viewport width (CSS px) and
    * scroll (0..1). `stacked` forces the narrow framing (cube centred above the
-   * headline); by default it is chosen below MOBILE_WIDTH.
+   * headline); by default it is chosen below MOBILE_WIDTH. `fit` multiplies the
+   * distance (above 1 shrinks the cube) when the stacked framing needs more clearance.
    */
-  update(aspect: number, cssWidth: number, scroll: number, stacked?: boolean): CameraState;
+  update(aspect: number, cssWidth: number, scroll: number, stacked?: boolean, fit?: number): CameraState;
   /** Current yaw and pitch offsets in radians (parallax plus drag), for tests and the debug hook. */
   readonly offsets: { yaw: number; pitch: number };
 }
 
+interface Pose {
+  aspect: number;
+  cssWidth: number;
+  scroll: number;
+  stacked?: boolean;
+  fit?: number;
+  /** Yaw and pitch offsets (parallax, drag), radians. */
+  yaw?: number;
+  pitch?: number;
+  /** Intro tilt, 0 plan view to 1 rest pose. */
+  tilt?: number;
+}
+
+/** The camera for a pose. Pure, so the scene can also ask where the cube would sit at rest. */
+export function poseCamera({ aspect, cssWidth, scroll, stacked, fit = 1, yaw: dy = 0, pitch: dp = 0, tilt = 1 }: Pose): CameraState {
+  const mobile = stacked ?? cssWidth < MOBILE_WIDTH;
+  const yaw = YAW * tilt + dy;
+  const pitch = Math.min(PITCH_MAX, PLAN_PITCH + (PITCH - PLAN_PITCH) * tilt + dp + scroll * SCROLL_PITCH);
+  const distance = ((mobile ? DISTANCE_MOBILE : DISTANCE) + scroll * SCROLL_DISTANCE) * fit;
+  const eye: Vec3 = [
+    TARGET[0] + distance * Math.cos(pitch) * Math.sin(yaw),
+    TARGET[1] + distance * Math.sin(pitch),
+    TARGET[2] + distance * Math.cos(pitch) * Math.cos(yaw),
+  ];
+  const projection = mat4.perspective(FOV, aspect, 1, 500);
+  const lens = mobile ? LENS_MOBILE : LENS_DESKTOP;
+  projection[8] -= lens.x;
+  projection[9] -= lens.y + scroll * SCROLL_LIFT;
+  const vp = mat4.mul(projection, mat4.lookAt(eye, TARGET));
+  return { vp, ivp: mat4.invert(vp), eye, distance, mobile };
+}
+
 export function createCameraRig(): CameraRig {
+  let introTilt = 1;
   const target = { x: 0, y: 0 };
   const parallax = { x: 0, y: 0 };
   const drag = { yaw: 0, pitch: 0, vYaw: 0, vPitch: 0, active: false };
@@ -239,22 +282,20 @@ export function createCameraRig(): CameraRig {
       offsets.yaw = parallax.x * PARALLAX_YAW + drag.yaw;
       offsets.pitch = parallax.y * PARALLAX_PITCH + drag.pitch;
     },
-    update(aspect, cssWidth, scroll, stacked) {
-      const mobile = stacked ?? cssWidth < MOBILE_WIDTH;
-      const yaw = YAW + offsets.yaw;
-      const pitch = PITCH + offsets.pitch + scroll * SCROLL_PITCH;
-      const distance = (mobile ? DISTANCE_MOBILE : DISTANCE) + scroll * SCROLL_DISTANCE;
-      const eye: Vec3 = [
-        TARGET[0] + distance * Math.cos(pitch) * Math.sin(yaw),
-        TARGET[1] + distance * Math.sin(pitch),
-        TARGET[2] + distance * Math.cos(pitch) * Math.cos(yaw),
-      ];
-      const projection = mat4.perspective(FOV, aspect, 1, 500);
-      const lens = mobile ? LENS_MOBILE : LENS_DESKTOP;
-      projection[8] -= lens.x;
-      projection[9] -= lens.y + scroll * SCROLL_LIFT;
-      const vp = mat4.mul(projection, mat4.lookAt(eye, TARGET));
-      return { vp, ivp: mat4.invert(vp), eye, distance, mobile };
+    setIntro(tilt) {
+      introTilt = clamp(tilt);
+    },
+    update(aspect, cssWidth, scroll, stacked, fit = 1) {
+      return poseCamera({
+        aspect,
+        cssWidth,
+        scroll,
+        stacked,
+        fit,
+        yaw: offsets.yaw * introTilt,
+        pitch: offsets.pitch * introTilt,
+        tilt: introTilt,
+      });
     },
   };
 }

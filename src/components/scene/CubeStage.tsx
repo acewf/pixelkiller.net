@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { CellEvent, NdcRect, SceneRenderer } from "@/webgl/core/types";
+import { chromeState } from "@/components/chrome/chromeState";
+import type { CellEvent, IntroOptions, NdcRect, SceneRenderer } from "@/webgl/core/types";
+import { startCssHero } from "./cssHero";
+import { onSkip, rememberIntro } from "./introSession";
 import type { SceneController } from "./mountScene";
 
 /** Links, buttons and fields keep their clicks: the cube is never picked through them. */
@@ -26,7 +29,7 @@ export function CubeStage() {
     if (!canvas) return;
     if (document.documentElement.dataset.tier === "css") {
       canvas.dataset.stage = "off";
-      return;
+      return startCssHero();
     }
 
     const params = new URLSearchParams(location.search);
@@ -50,6 +53,34 @@ export function CubeStage() {
       let hot: number | null = null;
       let press: { x: number; y: number; dragging: boolean } | null = null;
       const lit = new Set<Element>();
+      let stopCssHero: (() => void) | null = null;
+
+      // The intro: plays when the head script asked for it ("load"); a key or a click skips it.
+      // Before the scene exists a skip only marks the intro as over, and the scene starts at its final frame.
+      const startedAt = performance.now();
+      let introOver = root.dataset.intro !== "load";
+      const stopSkip = introOver
+        ? () => {}
+        : onSkip(() => {
+            if (live?.skipIntro) live.skipIntro();
+            else introOver = true;
+          });
+      const intro: IntroOptions = {
+        get play() {
+          return !introOver;
+        },
+        fonts: document.fonts?.ready ?? Promise.resolve(),
+        waited: () => performance.now() - startedAt,
+        onChange: ({ phase, filled }) => {
+          root.dataset.intro = phase;
+          chromeState.setLoading(phase === "load" ? filled : null);
+          if (phase === "done") {
+            introOver = true;
+            rememberIntro();
+            stopSkip();
+          }
+        },
+      };
 
       const ndc = (x: number, y: number): [number, number] => [
         ((x - box.left) / box.width) * 2 - 1,
@@ -60,6 +91,7 @@ export function CubeStage() {
         const { index } = event.cell;
         if (event.kind === "enter") {
           hot = index;
+          chromeState.setCell({ index, title: event.cell.title });
           if (event.cell.slug) root.dataset.cellHover = "";
           const plan = document.querySelector(`[data-plan-cell="${index}"]`);
           if (plan) {
@@ -69,6 +101,7 @@ export function CubeStage() {
         } else if (event.kind === "leave") {
           if (hot === index) {
             hot = null;
+            chromeState.setCell(null);
             delete root.dataset.cellHover;
           }
           const plan = document.querySelector(`[data-plan-cell="${index}"]`);
@@ -121,6 +154,7 @@ export function CubeStage() {
           press.dragging = true;
           live.drag?.("start");
           root.dataset.cellDrag = "";
+          chromeState.setDragging(true);
         }
         if (press?.dragging) {
           live.drag?.("move", event.clientX - press.x, event.clientY - press.y);
@@ -160,6 +194,7 @@ export function CubeStage() {
         if (current.dragging) {
           live.drag?.("end");
           delete root.dataset.cellDrag;
+          chromeState.setDragging(false);
         } else if (!cancelled && !interactive(event.target)) {
           live.press?.();
         }
@@ -173,6 +208,7 @@ export function CubeStage() {
         if (press?.dragging) {
           live?.drag?.("end");
           delete root.dataset.cellDrag;
+          chromeState.setDragging(false);
         }
         press = null;
       };
@@ -228,15 +264,18 @@ export function CubeStage() {
 
       const controller: SceneController = mountScene(canvas, select, {
         attributes,
-        options: { onCell, perf: params.has("perf"), quality },
+        options: { onCell, perf: params.has("perf"), quality, intro },
         onStatus: (status, renderer) => {
           live = renderer;
           hot = null;
           delete root.dataset.cellHover;
           canvas.dataset.stage = status;
-          // WebGL is gone for good: the page falls back to the css tier's hero.
-          if (status === "off") root.dataset.gl = "off";
-          else delete root.dataset.gl;
+          chromeState.setCell(null);
+          // WebGL is gone for good: the page falls back to the css tier's hero (and its intro).
+          if (status === "off") {
+            root.dataset.gl = "off";
+            stopCssHero ??= startCssHero();
+          } else delete root.dataset.gl;
           if (renderer) {
             box = canvas.getBoundingClientRect();
             updateFraming();
@@ -264,6 +303,11 @@ export function CubeStage() {
         document.removeEventListener("visibilitychange", onVisibility);
         resizeObserver.disconnect();
         heroObserver.disconnect();
+        stopSkip();
+        stopCssHero?.();
+        chromeState.setCell(null);
+        chromeState.setDragging(false);
+        chromeState.setLoading(null);
         for (const el of lit) el.removeAttribute("data-hot");
         delete root.dataset.cellHover;
         delete root.dataset.cellDrag;

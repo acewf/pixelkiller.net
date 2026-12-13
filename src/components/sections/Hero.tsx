@@ -3,6 +3,9 @@ import { ArrowRight, VoxelMark } from "../icons";
 import { CubeStage } from "../scene/CubeStage";
 import { PlanView } from "../scene/PlanView";
 
+/** The css tier's plan grid while it loads: the cube seen from above, nine columns. */
+const PLAN_SQUARES = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
+
 export function Hero() {
   const { hero } = site;
   return (
@@ -20,14 +23,23 @@ export function Hero() {
       {/* Shown only in the css tier (globals.css); the WebGL tiers draw the cube instead. */}
       <div aria-hidden="true" className="css-hero">
         <div className="css-hero__stage">
-          <div className="css-hero__glow" />
-          <div className="css-hero__floor" />
-          <div className="css-hero__pool" />
-          <div className="css-hero__shadow" />
-          <VoxelMark className="css-hero__cube" />
+          <div className="css-hero__grid">
+            <div className="css-hero__glow" />
+            <div className="css-hero__floor" />
+            <div className="css-hero__pool" />
+            <div className="css-hero__shadow" />
+          </div>
+          <div className="css-hero__front">
+            <div className="css-hero__plan">
+              {PLAN_SQUARES.map((i) => (
+                <span key={i} data-plan-square />
+              ))}
+            </div>
+            <VoxelMark className="css-hero__cube" />
+          </div>
         </div>
       </div>
-      <div className="shell relative z-[2] flex flex-1 flex-col justify-end pt-[168px] pb-[52px]">
+      <div className="shell relative z-[2] flex flex-1 flex-col justify-end pt-[168px] pb-[104px]">
         <p data-hero-safe className="fade-in label-mono mb-[22px] w-fit text-muted">{hero.eyebrow}</p>
         <h1
           id="hero-title"

@@ -46,36 +46,66 @@ describe("scrambleAt", () => {
 });
 
 describe("no literal durations or easings outside the token block", () => {
+  /** A cubic-bezier, a Tailwind duration or delay, or a number of seconds or milliseconds. */
   const LITERAL = /cubic-bezier\(|\bduration-\d|\bdelay-\d|\b(?!0s\b)\d*\.?\d+m?s\b/;
+  /** A keyword easing (`ease`, `ease-in-out`), which hides a curve nobody chose. `linear` is allowed (scroll-driven timelines), and so is `steps()`: the grain steps through its frames. */
+  const KEYWORD_EASING_CSS = /(?<![\w-])ease(?:-in-out|-in|-out)?(?![\w-])/;
+  /** The same in TypeScript, where a bare `ease` is the token object (`ease.out`): only the keyword forms, quoted or after a duration. */
+  const KEYWORD_EASING = /(?<![\w-])ease-(?:in-out|in|out)(?![\w-])|["'`]ease["'`]|\d(?:ms|s)\s+ease(?![\w.-])/;
+  /** Tailwind's bare `transition`, `transition-colors`, `animate-spin` ... : they bring their own default duration and easing. */
+  const BARE_UTILITY = /(?<![\w:.-])(?:transition(?:-[a-z]+)*|animate-[a-z][a-z-]*|ease-(?:in|out|in-out|linear))(?![\w-])/;
+  /** A bare number as a duration in JavaScript: a `duration:` or `delay:` option, or a timer's delay argument. */
+  const JS_DURATION = /\b(?:duration|delay|durationMs|delayMs)\s*[:=]\s*[\d_.]+|\b(?:setTimeout|setInterval)\s*\([^()]*?,\s*[\d_.]+\s*\)/;
+
   const stripComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
   const files = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [],
     );
+  const isSource = (file: string) => !file.endsWith(".test.ts") && !file.endsWith(".test.tsx");
+
+  const scan = (text: string, rules: RegExp[]): string[] => {
+    const code = stripComments(text);
+    return rules.flatMap((rule) => code.match(new RegExp(rule, "g")) ?? []);
+  };
+  const hitsIn = (dirs: string[], rules: RegExp[], skip: (file: string) => boolean = () => false) =>
+    dirs
+      .flatMap((dir) => files(join(__dirname, dir)))
+      .filter((file) => isSource(file) && !skip(file))
+      .flatMap((file) => scan(readFileSync(file, "utf8"), rules).map((m) => `${file}: ${m}`));
 
   it("globals.css", () => {
     const start = css.indexOf("--pk-ease-out:");
     const end = css.indexOf("}", start);
-    const outside = stripComments(css.slice(0, start) + css.slice(end));
-    expect(outside.match(new RegExp(LITERAL, "g")) ?? []).toEqual([]);
+    const outside = css.slice(0, start) + css.slice(end);
+    expect(scan(outside, [LITERAL, KEYWORD_EASING_CSS])).toEqual([]);
   });
 
   it("src/webgl", () => {
     // The GLSL easing constants are generated from the tokens (chunks.ts), so no literal curve appears there either.
-    const hits = files(join(__dirname, "../webgl"))
-      .filter((file) => !file.endsWith(".test.ts"))
-      .flatMap((file) => {
-        const found = stripComments(readFileSync(file, "utf8")).match(new RegExp(LITERAL, "g")) ?? [];
-        return found.map((m) => `${file}: ${m}`);
-      });
-    expect(hits).toEqual([]);
+    expect(hitsIn(["../webgl"], [LITERAL, KEYWORD_EASING, JS_DURATION])).toEqual([]);
   });
 
   it("src/components", () => {
-    const hits = files(join(__dirname, "../components")).flatMap((file) => {
-      const found = stripComments(readFileSync(file, "utf8")).match(new RegExp(LITERAL, "g")) ?? [];
-      return found.map((m) => `${file}: ${m}`);
-    });
-    expect(hits).toEqual([]);
+    expect(hitsIn(["../components"], [LITERAL, KEYWORD_EASING, BARE_UTILITY, JS_DURATION])).toEqual([]);
+  });
+
+  it("src/app", () => {
+    expect(hitsIn(["../app"], [LITERAL, KEYWORD_EASING, BARE_UTILITY, JS_DURATION])).toEqual([]);
+  });
+
+  it("src/motion (apart from the tokens themselves)", () => {
+    expect(hitsIn(["."], [LITERAL, KEYWORD_EASING, BARE_UTILITY, JS_DURATION], (file) => file.endsWith("/tokens.ts"))).toEqual([]);
+  });
+
+  it("the scan itself catches what it should", () => {
+    expect(scan("transition: color 0.3s ease;", [LITERAL, KEYWORD_EASING_CSS]).length).toBe(2);
+    expect(scan('el.style.transition = "opacity 300ms ease";', [LITERAL, KEYWORD_EASING]).length).toBeGreaterThan(0);
+    expect(scan("const e = ease.out; import { ease } from 'x'; bezier(ease.inout, t);", [KEYWORD_EASING])).toEqual([]);
+    expect(scan("transition: color var(--pk-dur-3) var(--pk-ease-out);", [LITERAL, KEYWORD_EASING_CSS])).toEqual([]);
+    expect(scan('<a className="transition-colors hover:text-ink animate-spin">', [BARE_UTILITY]).length).toBe(2);
+    expect(scan("el.animate(frames, { duration: 300 }); setTimeout(fn, 250);", [JS_DURATION]).length).toBe(2);
+    expect(scan("setTimeout(fn, dur[3]); animate(frames, { duration: dur[3] });", [JS_DURATION])).toEqual([]);
+    expect(scan("animation: pk-ruler-travel linear both; background: linear-gradient(red, blue);", [KEYWORD_EASING_CSS, LITERAL])).toEqual([]);
   });
 });
