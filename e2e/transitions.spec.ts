@@ -287,6 +287,65 @@ test.describe("Back reassembles and the cell stays hollow", () => {
   });
 });
 
+test.describe("scroll", () => {
+  const scrollY = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
+  /** Smooth scrolling is on in the page: wait until the position holds still. */
+  const still = async (page: Page) => {
+    let last = -1;
+    await expect
+      .poll(async () => {
+        const y = await scrollY(page);
+        const same = y === last;
+        last = y;
+        return same;
+      })
+      .toBe(true);
+  };
+
+  test("a panel opened by link, then All work, lands at the top of home", async ({ page }) => {
+    await boot(page, `/work/${SLUG}`);
+    await page.getByRole("link", { name: "All work" }).click();
+    await expect(page.locator("#hero-title")).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    await page.waitForTimeout(1200); // a smooth scroll from the router would still be running
+    expect(await scrollY(page)).toBe(0);
+    await expect(page.locator("#hero-title")).toBeInViewport();
+  });
+
+  test("home to a panel lands at the top of the panel", async ({ page }) => {
+    await boot(page);
+    await plan(page).click();
+    await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    await page.waitForTimeout(1200);
+    expect(await scrollY(page)).toBe(0);
+    await expect(page.locator("h1[data-panel-heading]")).toBeInViewport();
+  });
+
+  test("a Work row round trip restores the saved home scroll exactly", async ({ page }) => {
+    await boot(page);
+    const link = page.locator(`#project-${SLUG}-title a`);
+    await link.scrollIntoViewIfNeeded();
+    await still(page);
+    const saved = await scrollY(page);
+    expect(saved).toBeGreaterThan(500);
+    await link.evaluate((el) =>
+      Promise.race([
+        Promise.all(el.closest("li")!.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))),
+        new Promise((r) => setTimeout(r, 2000)),
+      ]),
+    );
+    await link.click();
+    await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    await page.evaluate(() => history.back());
+    await expect(link).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    await page.waitForTimeout(1200);
+    expect(await scrollY(page)).toBe(saved);
+  });
+});
+
 test.describe("a dead cell", () => {
   test("pressing it reopens its project without counting another kill", async ({ page }) => {
     const errors = watchErrors(page);

@@ -252,6 +252,9 @@ export function notifyRoute(path: string): void {
 
 function saveHomeScroll(): void {
   if (location.pathname !== "/") return;
+  // The controller puts the page back where it was on return. Left on "auto", Firefox restores the
+  // history entry's scroll as well, from the position we have already set, and ends up twice as far.
+  history.scrollRestoration = "manual";
   try {
     sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
   } catch {
@@ -262,7 +265,14 @@ function saveHomeScroll(): void {
 function restoreHomeScroll(): void {
   try {
     const y = Number(sessionStorage.getItem(SCROLL_KEY));
-    if (y > 0) window.scrollTo({ top: y, behavior: "instant" });
+    if (y > 0) {
+      // Not smooth, whatever the page's CSS says: `behavior: "instant"` is not honoured everywhere.
+      const root = document.documentElement;
+      const before = root.style.scrollBehavior;
+      root.style.scrollBehavior = "auto";
+      window.scrollTo(0, y);
+      root.style.scrollBehavior = before;
+    }
   } catch {
     /* the page stays where it is */
   }

@@ -24,7 +24,7 @@ export const viewport: Viewport = {
 
 export default function GlobalNotFound() {
   return (
-    <html lang="en-GB" data-tier="css" data-theme={defaultTheme} className={fontClassNames}>
+    <html lang="en-GB" data-scroll-behavior="smooth" data-tier="css" data-theme={defaultTheme} className={fontClassNames}>
       <body className="bg-ground font-sans text-ink antialiased">
         <NotFoundView />
         <Chrome />

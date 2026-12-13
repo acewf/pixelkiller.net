@@ -19,6 +19,7 @@ async function setup() {
   const heading = { tabIndex: 0, focus: vi.fn() };
   const store = new Map<string, string>();
   vi.stubGlobal("location", loc);
+  vi.stubGlobal("history", { scrollRestoration: "auto" });
   vi.stubGlobal("document", {
     documentElement: root,
     body: {},
@@ -222,11 +223,16 @@ describe("transition controller", () => {
     t.covers[0](true);
     await t.flush();
     await t.render(`/work/${SLUG}`); // opening: the end timer and the watchdog are both armed
+    expect(t.router.push).toHaveBeenCalledTimes(1);
     t.ctl.resetTransition();
+    t.router.push.mockClear();
     expect(t.ctl.transition({ href: "/work/pixelkiller-net", slug: "pixelkiller-net" })).toBe("started");
     await vi.advanceTimersByTimeAsync(kill.first + 100); // past the first run's end timer
     expect(t.ctl.transitionActive()).toBe(true); // the second run is still waiting for its curtain
     expect(t.inert()).toEqual([true, true, true]);
+    // Past the first run's watchdog too: only the second run's own watchdog may act.
+    await vi.advanceTimersByTimeAsync(kill.first * 3 + kill.hardCap + 10);
+    expect(t.router.push.mock.calls.map((c) => c[0])).toEqual(["/work/pixelkiller-net"]);
     expect(t.assign).not.toHaveBeenCalled();
   });
 });

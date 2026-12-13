@@ -43,7 +43,7 @@ export const dynamicParams = false;
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const current = await tier();
   return (
-    <html lang="en-GB" data-tier={current} data-theme={defaultTheme} className={fontClassNames} suppressHydrationWarning>
+    <html lang="en-GB" data-scroll-behavior="smooth" data-tier={current} data-theme={defaultTheme} className={fontClassNames} suppressHydrationWarning>
       <body className="bg-ground font-sans text-ink antialiased">
         {/* Decides before the first paint whether the intro plays (sets <html data-intro>): once per session, never under reduced motion. */}
         <script dangerouslySetInnerHTML={{ __html: INTRO_BOOT }} />
