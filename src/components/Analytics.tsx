@@ -5,7 +5,7 @@ import { useEffect } from "react";
 
 declare global {
   interface Window {
-    umami?: { track: (event: string) => void };
+    umami?: { track: (event: string, data?: Record<string, string | number | boolean>) => void };
   }
 }
 

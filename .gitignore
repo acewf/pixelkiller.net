@@ -37,3 +37,7 @@ next-env.d.ts
 
 # agent tooling state (oh-my-claudecode), wherever a hook writes it
 .omc/
+
+# playwright
+/test-results/
+/playwright-report/

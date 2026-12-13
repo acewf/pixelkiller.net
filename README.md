@@ -22,8 +22,13 @@ npm run dev     # dev server on http://localhost:3000
 npm run build   # production build; every route is prerendered
 npm start       # serve the production build
 npm run lint    # eslint .
+npm test        # vitest (unit)
+npm run e2e     # playwright: builds, serves on :3210, runs e2e/tiers.spec.ts
 npx tsc --noEmit
 ```
+
+`npm run e2e` needs Google Chrome 157 or newer for the html-in-canvas projects
+and, once, `npx playwright install firefox webkit` for the other two.
 
 ## Structure
 

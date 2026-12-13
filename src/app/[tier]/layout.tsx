@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { TIERS } from "@/lib/tier";
+import { TIERS, type Tier } from "@/lib/tier";
 import { tier } from "next/root-params";
 import { Analytics } from "@/components/Analytics";
 import { Chrome } from "@/components/chrome/Chrome";
+import { TierEnhancer } from "@/components/tier/TierEnhancer";
 import { INTRO_BOOT } from "@/components/scene/introSession";
 import { baseOpenGraph } from "@/content/seo";
 import { site } from "@/content/site";
@@ -39,13 +40,15 @@ export const dynamicParams = false;
 // readable here and in any Server Component without prop drilling. Docs:
 // node_modules/next/dist/docs/app/api-reference/functions/next-root-params.md
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  const current = await tier();
   return (
-    <html lang="en-GB" data-tier={await tier()} data-theme={defaultTheme} className={fontClassNames} suppressHydrationWarning>
+    <html lang="en-GB" data-tier={current} data-theme={defaultTheme} className={fontClassNames} suppressHydrationWarning>
       <body className="bg-ground font-sans text-ink antialiased">
         {/* Decides before the first paint whether the intro plays (sets <html data-intro>): once per session, never under reduced motion. */}
         <script dangerouslySetInnerHTML={{ __html: INTRO_BOOT }} />
         {children}
         <Chrome />
+        <TierEnhancer tier={current as Tier} />
         <Analytics domain={new URL(site.url).hostname} />
       </body>
     </html>
