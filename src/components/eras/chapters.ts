@@ -15,13 +15,6 @@ export function chapterYears(ch: Chapter): string {
   return `${r.start.year} – ${r.end ? r.end.year : rolesCopy.present}`;
 }
 
-/** `2015 – 18`, the era list's short form. */
-export function chapterYearsShort(ch: Chapter): string {
-  const r = mainRole(ch);
-  if (!r.end) return `${r.start.year} – ${rolesCopy.present}`;
-  return `${r.start.year} – ${String(r.end.year).slice(-2)}`;
-}
-
 /** Each project's number across the whole of Work, 01 to 12, in era order. */
 export const projectNumbers: ReadonlyMap<string, number> = new Map(
   career.chapters.flatMap((ch) => chapterProjects(ch)).map((p, i) => [p.slug, i + 1]),

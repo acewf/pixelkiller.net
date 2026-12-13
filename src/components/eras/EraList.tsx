@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { site } from "@/content/site";
 import { ERAS } from "@/theme/eras";
 import { pad } from "../SectionLabel";
-import { chapterYearsShort } from "./chapters";
+import { chapterYears } from "./chapters";
 
 /** The nine eras as the plan again: a 3×3 grid of links under the Work heading, newest first. */
 export function EraList() {
@@ -16,8 +16,9 @@ export function EraList() {
               <span>
                 <b>{pad(ch.n)}</b>
                 <span className="pk-era-list__sep"> · </span>
-                <span className="pk-era-list__years">{chapterYearsShort(ch)}</span>
+                <span className="pk-era-list__years">{chapterYears(ch)}</span>
               </span>
+              <span className="sr-only">, </span>
               <strong>{ch.name}</strong>
             </a>
           </li>
