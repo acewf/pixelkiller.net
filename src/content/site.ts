@@ -147,7 +147,16 @@ export interface SiteContent {
   craft: SectionMeta & { title: string; intro: string; tryLabel: string; items: CraftItem[] };
   /** The 12 short month names used to format dates such as "Jul 2025 – May 2026". */
   months: string[];
-  contact: SectionMeta & { prompt: string; title: string; line: string; email: Link; linksLabel: string; links: Link[] };
+  contact: SectionMeta & {
+    prompt: string;
+    title: string;
+    line: string;
+    email: Link;
+    /** Announced (and shown in the readout as `chrome.readout.copied`) when a click copies the address. */
+    copied: string;
+    linksLabel: string;
+    links: Link[];
+  };
   footer: { line: string; backToTop: string };
   /** The chrome layer: the fixed bottom-right readout and the custom cursor's labels. Shown uppercase. */
   chrome: {
@@ -169,6 +178,8 @@ export interface SiteContent {
       datum: string;
       /** `BUILD 072`: how far the era under the centre is built, in Work. */
       build: string;
+      /** `COPIED`, when a click on the email copies the address. */
+      copied: string;
     };
     cursor: { kill: string; open: string; drag: string };
     /** The sound toggle beside the readout: `SND OFF` / `SND ON`. */
@@ -434,6 +445,7 @@ export const site: SiteContent = {
     title: "Let’s make it move.",
     email: { label: email, href: `mailto:${email}`, event: "contact-email" },
     line: "Email is the quickest way to reach me.",
+    copied: "Email address copied.",
     linksLabel: "Elsewhere",
     links: [
       { label: "LinkedIn", href: "https://www.linkedin.com/in/acewf", event: "outbound-linkedin" },
@@ -441,7 +453,7 @@ export const site: SiteContent = {
     ],
   },
   chrome: {
-    readout: { x: "X", y: "Y", cells: "cells", killed: "killed", cell: "Cell", loading: "Load", era: "Era", datum: "Datum", build: "Build" },
+    readout: { x: "X", y: "Y", cells: "cells", killed: "killed", cell: "Cell", loading: "Load", era: "Era", datum: "Datum", build: "Build", copied: "Copied" },
     cursor: { kill: "Kill", open: "Open", drag: "Drag" },
     sound: { label: "Snd", on: "on", off: "off" },
   },

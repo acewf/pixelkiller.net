@@ -2716,6 +2716,41 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   color: var(--pk-muted);
 }
 
+/* ---- contact: the closing headline's letters part around the pointer (MoveHeadline.tsx) */
+.pk-move__word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.pk-move__l {
+  display: inline-block;
+  will-change: translate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-move__l {
+    translate: none !important;
+    will-change: auto;
+  }
+}
+
+/* The readout's answer to an action (COPIED, from Contact's email): shown over everything else, and kept in view at
+   the foot of the page, where the readout otherwise fades for the footer. */
+.pk-readout[data-mode="notice"] {
+  animation: none;
+  opacity: 1;
+}
+
+.pk-readout[data-mode="notice"] .pk-readout__live {
+  display: block;
+  visibility: visible;
+  color: var(--pk-accent);
+}
+
+.pk-readout[data-mode="notice"] > :not(.pk-readout__live) {
+  visibility: hidden;
+}
+
 /* ---- the eras' type accents, each scaled by --w */
 
 /* 01 Undrd: a cyan accent word, a dimension line under the title, dashed row rules with corner ticks. */
