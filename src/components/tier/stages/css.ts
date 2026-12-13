@@ -1,3 +1,4 @@
+import { setEnhancer } from "@/components/nav/transition";
 /**
  * The css tier's module, loaded only by pages that run it. The literal below is
  * the chunk-isolation marker: it must appear in no other tier's downloads.
@@ -5,8 +6,8 @@
  */
 export function activate(): () => void {
   performance.mark("pk-tier-module:css");
-  document.documentElement.dataset.enhancer = "css";
+  setEnhancer("css");
   return () => {
-    delete document.documentElement.dataset.enhancer;
+    setEnhancer(null);
   };
 }

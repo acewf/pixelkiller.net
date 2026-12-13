@@ -1,12 +1,13 @@
 import { site } from "@/content/site";
 import { CENTRE } from "@/content/career";
+import { TransitionLink } from "../nav/TransitionLink";
 
 const AXES = [0, 1, 2] as const;
 
 /**
  * The cube as three small floor plans, one per era layer (newest on the left),
  * z running down the page so the face nearest the camera is the bottom row.
- * Each project's cell is a link to its Work row; the scene highlights the same
+ * Each project's cell is a link to its panel (/work/<slug>); the scene highlights the same
  * cell when one is hovered or focused (data-plan-cell, see CubeStage), and the
  * plan lights up when the cube's cell is hovered. It is the keyboard and
  * screen-reader way into the cube, and the only way into it in the css tier.
@@ -30,8 +31,9 @@ export function PlanView() {
                   if (project) {
                     return (
                       <li key={key}>
-                        <a
-                          href={`#project-${project.slug}`}
+                        <TransitionLink
+                          href={`/work/${project.slug}`}
+                          slug={project.slug}
                           data-plan-cell={index}
                           aria-label={project.title}
                           className="pk-plan__cell pk-plan__cell--project"

@@ -119,3 +119,22 @@ export function scramble(
 
 /** The grain layer steps at 12 fps through eight frames (`--pk-grain-cycle`). */
 export const grainCycle = 667;
+
+/**
+ * The kill transition, in milliseconds. The first kill of a session runs long, so the
+ * effect is seen once; later ones are quicker. Input returns at the end of the total.
+ */
+export const kill = {
+  first: 1500,
+  later: 1100,
+  /** Share of the total the curtain takes to close; the rest is the new page assembling. */
+  coverShare: 0.5,
+  /** Reduced motion with the html-in-canvas tier: a per-cell dither swap. Other tiers cut. */
+  dither: 400,
+  /** The curtain takes at least this long to fall away, however long the route swap ate of the total. */
+  openFloor: dur[3],
+  /** How long to wait for the new route's first paint before the curtain falls away anyway. */
+  settleCap: 1200,
+  /** The css tier's wipe leaves in this share of the time it took to arrive (exits take about 60%). */
+  wipeExit: 0.6,
+} as const;

@@ -4,6 +4,7 @@ import { TIERS, type Tier } from "@/lib/tier";
 import { tier } from "next/root-params";
 import { Analytics } from "@/components/Analytics";
 import { Chrome } from "@/components/chrome/Chrome";
+import { TransitionHost } from "@/components/nav/TransitionHost";
 import { TierEnhancer } from "@/components/tier/TierEnhancer";
 import { INTRO_BOOT } from "@/components/scene/introSession";
 import { baseOpenGraph } from "@/content/seo";
@@ -48,6 +49,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <script dangerouslySetInnerHTML={{ __html: INTRO_BOOT }} />
         {children}
         <Chrome />
+        <TransitionHost />
         <TierEnhancer tier={current as Tier} />
         <Analytics domain={new URL(site.url).hostname} />
       </body>

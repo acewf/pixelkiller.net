@@ -308,6 +308,9 @@ function dustField(): Float32Array {
   return out;
 }
 
+/** A dead cell shrinks to this share of a live one and turns to wire. */
+const DEAD_SCALE = 0.86;
+
 export function createCubeSceneRenderer(): SceneRenderer {
   let stage: Stage | null = null;
   const programs: WebGLProgram[] = [];
@@ -338,6 +341,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
   let dragging = false;
   let pointer = { x: 0, y: 0, active: false };
   let external: number | null = null;
+  const killed = new Set<number>();
   let hovered: number | null = null;
   let quality: QualityLevel = sessionQuality;
   let pinned = false;
@@ -529,6 +533,10 @@ export function createCubeSceneRenderer(): SceneRenderer {
           get intro() {
             return introPhase;
           },
+          /** The dead cells' indices. */
+          killed() {
+            return [...killed];
+          },
           /** The cube's bounding box on screen, as fractions of the viewport (0..1, y down). */
           bounds() {
             if (!camera) return null;
@@ -639,8 +647,9 @@ export function createCubeSceneRenderer(): SceneRenderer {
           const born = load ? (order < load.filled ? bezier(ease.out, Math.min(1, (frame.time - load.times[order]) / (dur[1] / 1000))) : 0) : 1;
           const flash = load && born < 1 ? 1 - born : 0;
           const outline = still ? (isHot ? 1 : 0) : Math.max(Math.min(1, Math.max(0, pop)), flash, c.accent ? iv.flash : 0);
-          const scale = (c.solid ? CELL_SCALE : 1) * born;
-          put(centre, scale, inkBase, c.solid ? 0 : 1, outline, c.solid && c.accent && iv.ignite > 0 ? 1 : 0);
+          const dead = killed.has(c.index);
+          const scale = (c.solid ? (dead ? CELL_SCALE * DEAD_SCALE : CELL_SCALE) : 1) * born;
+          put(centre, scale, inkBase, c.solid && !dead ? 0 : 1, outline, c.solid && !dead && c.accent && iv.ignite > 0 ? 1 : 0);
         }
         gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, instances);
@@ -836,6 +845,20 @@ export function createCubeSceneRenderer(): SceneRenderer {
     skipIntro() {
       if (!playIntro) return;
       loader.skip();
+      wake();
+    },
+
+    setKilled(indices) {
+      const next = new Set(indices);
+      if (next.size === killed.size && [...next].every((i) => killed.has(i))) return;
+      killed.clear();
+      for (const i of next) killed.add(i);
+      wake();
+    },
+
+    kill(index) {
+      if (killed.has(index)) return;
+      killed.add(index);
       wake();
     },
 

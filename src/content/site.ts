@@ -55,6 +55,8 @@ export interface SiteContent {
     /** "{n}" is replaced by the number of projects. */
     intro: string;
     labels: { why: string; how: string; stack: string; outcome: string };
+    /** The project panel at /work/<slug>. */
+    panel: { back: string };
   };
   roles: SectionMeta & {
     title: string;
@@ -138,6 +140,7 @@ export const site: SiteContent = {
     intro:
       "{n} projects from 2004 to now, one cell of the cube each. Each says what it was, why it mattered, how it was built and with what.",
     labels: { why: "Why", how: "How", stack: "Stack", outcome: "Outcome" },
+    panel: { back: "All work" },
   },
   roles: {
     id: "roles",

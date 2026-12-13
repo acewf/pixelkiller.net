@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { bezier, dur, ease, grainCycle, scrambleAt, stagger, staggerLine } from "./tokens";
+import { bezier, dur, ease, grainCycle, kill, scrambleAt, stagger, staggerLine } from "./tokens";
 
 const css = readFileSync(join(__dirname, "../app/globals.css"), "utf8");
 const token = (name: string) => new RegExp(`--pk-${name}:\\s*([^;]+);`).exec(css)?.[1].trim();
@@ -19,6 +19,19 @@ describe("CSS and TypeScript tokens agree", () => {
   });
   it("grain cycle", () => {
     expect(token("grain-cycle")).toBe(`${grainCycle}ms`);
+  });
+});
+
+describe("kill timings", () => {
+  it("the first kill is 1,500 ms and later ones 1,100 ms", () => {
+    expect(kill.first).toBe(1500);
+    expect(kill.later).toBe(1100);
+  });
+  it("splits into a closing and an opening half, and never blocks past the kill", () => {
+    expect(kill.coverShare).toBeGreaterThan(0);
+    expect(kill.coverShare).toBeLessThan(1);
+    expect(kill.openFloor).toBeLessThan(kill.later * (1 - kill.coverShare));
+    expect(kill.dither).toBeLessThan(kill.later);
   });
 });
 

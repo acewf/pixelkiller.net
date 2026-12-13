@@ -91,6 +91,16 @@ export interface SceneRenderer {
   press?(): void;
   /** Cube scene: orbit by dragging; `dx` and `dy` are the pointer's movement in CSS pixels. */
   drag?(phase: "start" | "move" | "end", dx?: number, dy?: number): void;
+  /**
+   * Cube scene: the cells that are dead. A dead cell is drawn as wire, like a hollow one; it keeps its
+   * place and still reports hover. Set on load from the session, and after a kill.
+   */
+  setKilled?(indices: readonly number[]): void;
+  /**
+   * Cube scene: a cell was just killed. Marks it dead; this is also where the environment's response
+   * (shock ring, light dip, camera push, debris burst) is driven from.
+   */
+  kill?(index: number): void;
   /** Cube scene: steps the quality ladder by hand. */
   setQuality?(level: QualityLevel): void;
   /** Cube scene: ends the intro at once (a key or a click). */

@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { DETECTED_EVENT } from "@/components/tier/enhance";
 import { dur } from "@/motion/tokens";
 import { chromeState } from "@/components/chrome/chromeState";
+import { transition } from "@/components/nav/transition";
 import type { CellEvent, IntroOptions, NdcRect, SceneRenderer } from "@/webgl/core/types";
 import { startCssHero } from "./cssHero";
 import { onSkip, rememberIntro } from "./introSession";
@@ -55,6 +56,13 @@ export function CubeStage() {
       let hot: number | null = null;
       let press: { x: number; y: number; dragging: boolean } | null = null;
       const lit = new Set<Element>();
+      // The scene draws dead cells as wire: follow the session's set (a kill, or the restore on load).
+      let shownKilled = chromeState.get().killed;
+      const stopKilled = chromeState.subscribe((snapshot) => {
+        if (snapshot.killed === shownKilled) return;
+        shownKilled = snapshot.killed;
+        live?.setKilled?.([...shownKilled]);
+      });
       let stopCssHero: (() => void) | null = null;
 
       // The intro: plays when the head script asked for it ("load"); a key or a click skips it.
@@ -107,6 +115,13 @@ export function CubeStage() {
             plan.setAttribute("data-hot", "");
             lit.add(plan);
           }
+        } else if (event.kind === "press") {
+          // A solid, living cell dies and its project panel assembles. A dead cell stays dead.
+          const { slug } = event.cell;
+          if (!slug || chromeState.get().killed.has(index)) return;
+          live?.kill?.(index);
+          const origin = pointer ? ([pointer.x, pointer.y] as const) : undefined;
+          transition({ href: `/work/${slug}`, origin, slug }); // the controller records the kill
         } else if (event.kind === "leave") {
           if (hot === index) {
             hot = null;
@@ -292,6 +307,7 @@ export function CubeStage() {
             stopCssHero ??= startCssHero();
           } else delete root.dataset.gl;
           if (renderer) {
+            renderer.setKilled?.([...chromeState.get().killed]);
             box = canvas.getBoundingClientRect();
             updateFraming();
             onScroll();
@@ -319,6 +335,7 @@ export function CubeStage() {
         resizeObserver.disconnect();
         heroObserver.disconnect();
         stopSkip();
+        stopKilled();
         stopCssHero?.();
         chromeState.setCell(null);
         chromeState.setDragging(false);

@@ -1,39 +1,12 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { allScripts, collectScripts, MARKER, path, project, served } from "./helpers";
+import { career } from "../src/content/career";
 import { headingIsVisible } from "./occlusion";
-
-type Tier = "hic" | "overlay" | "css";
-const MARKER = (tier: Tier) => `pk-tier-module:${tier}`;
-
-// What each project's browser is served on a plain visit (see playwright.config.ts).
-const SERVED: Record<string, Tier> = { "chrome-hic": "hic", "chrome-no-hic": "hic", firefox: "overlay", webkit: "overlay", css: "css" };
-const project = () => test.info().project.name;
-const served = () => SERVED[project()];
 
 // The analytics host is unreachable or irrelevant in tests: keep it off the wire and out of console assertions.
 test.beforeEach(async ({ page }) => {
   await page.route(/umami\.undrd\.app/, (route) => route.abort());
 });
-
-/** The css project asks for the css tier explicitly; every other project is served by its own headers. */
-function path(p = "/"): string {
-  if (project() !== "css") return p;
-  return `${p}${p.includes("?") ? "&" : "?"}tier=css`;
-}
-
-/** Bodies of every script the page loads, keyed by URL. */
-function collectScripts(page: Page) {
-  const bodies = new Map<string, Promise<string>>();
-  page.on("response", (res) => {
-    if (res.request().resourceType() === "script" || /\.js(\?|$)/.test(res.url())) {
-      bodies.set(res.url(), res.text().catch(() => ""));
-    }
-  });
-  return async () => [...bodies.entries()].map(async ([url, body]) => ({ url, body: await body }));
-}
-
-async function allScripts(read: () => Promise<Promise<{ url: string; body: string }>[]>) {
-  return Promise.all(await read());
-}
 
 test.describe("served tier and chunk isolation", () => {
   test("serves its tier and ships only that tier's JS", async ({ page }) => {
@@ -185,16 +158,18 @@ test.describe("pinned tiers", () => {
   });
 });
 
-test("main.innerText is identical in every tier", async ({ page }) => {
-  const text: Record<string, string> = {};
-  for (const tier of ["hic", "overlay", "css"] as const) {
-    await page.goto(`/?tier=${tier}`);
-    await expect(page.locator("html")).toHaveAttribute("data-tier", tier);
-    text[tier] = await page.locator("main").innerText();
+test("main.innerText is identical in every tier, on every route", async ({ page }) => {
+  for (const route of ["/", ...career.projects.map((p) => `/work/${p.slug}`)]) {
+    const text: Record<string, string> = {};
+    for (const tier of ["hic", "overlay", "css"] as const) {
+      await page.goto(`${route}?tier=${tier}`);
+      await expect(page.locator("html")).toHaveAttribute("data-tier", tier);
+      text[tier] = await page.locator("main").innerText();
+    }
+    expect(text.hic.length, route).toBeGreaterThan(200);
+    expect(text.overlay, route).toBe(text.hic);
+    expect(text.css, route).toBe(text.hic);
   }
-  expect(text.hic.length).toBeGreaterThan(200);
-  expect(text.overlay).toBe(text.hic);
-  expect(text.css).toBe(text.hic);
 });
 
 test.describe("reduced motion", () => {
