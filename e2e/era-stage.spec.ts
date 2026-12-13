@@ -274,6 +274,45 @@ test.describe("era stage", () => {
         }
       });
 
+      test("conserves matter in every frame of every hand-over: pieces at rest, cubes in the air, splits and merges (#35)", async ({ page }) => {
+        test.setTimeout(240_000);
+        await boot(page);
+        type M = { restA: number; flying: number; restB: number; splits: number; merges: number; h: number; a: number; b: number; cubes: number };
+        const matter = () => page.evaluate(() => (window as unknown as { __pkEra: { matter(): M | null } }).__pkEra.matter());
+        for (let j = 0; j < 10; j++) {
+          for (let i = 0; i <= 8; i++) {
+            await scrollTo(page, await handOver(page, j, Math.min(0.995, Math.max(0.005, i / 8))));
+            const s = (await hook(page))!;
+            const m = await matter();
+            if (s.h[j] <= 0 || s.h[j] >= 1) continue;
+            const where = `hand-over ${j}, frame ${i}, h ${s.h[j].toFixed(3)}`;
+            expect(m, where).not.toBeNull();
+            expect(m!.h, where).toBeCloseTo(s.h[j], 6);
+            // The loaded pair is this hand-over's, drawn over the whole pool, and nothing is made or lost.
+            expect(m!.cubes, where).toBe(size.pool);
+            expect(s.cubes, where).toBe(size.pool);
+            expect(m!.restA + m!.flying + m!.restB - m!.splits + m!.merges, where).toBe(m!.a);
+            if (i === 4) expect(m!.flying, where).toBe(size.pool);
+          }
+        }
+      });
+
+      test("Undrd's tool throws chips as it cuts, from the toy-free stage only at Q2, and none under feed hold (#35)", async ({ page }) => {
+        test.setTimeout(60_000);
+        await boot(page, "/?perf&quality=2");
+        const eras = await extents(page);
+        await scrollTo(page, eras[ERA.undrd].top + 0.3 * (eras[ERA.undrd].bot - eras[ERA.undrd].top));
+        const chips = () => page.evaluate(() => (window as unknown as { __pkEra: { chips: number } }).__pkEra.chips);
+        await expect.poll(chips, { timeout: 4000 }).toBeGreaterThan(0);
+        const s = (await hook(page))!;
+        expect(s.cubes).toBe(0);
+        expect(s.burst).toBe(0);
+        const tool = await stateOf<{ cut: number; tool: { pass: number } }>(page, "undrd");
+        expect(tool.tool.pass).toBe(Math.min(7, Math.floor(tool.cut * 8)));
+        await page.locator("#toy-undrd").click();
+        await expect.poll(chips, { timeout: 4000 }).toBe(0);
+      });
+
       test("h is the same at the same position, scrolled to from above and from below", async ({ page }) => {
         test.setTimeout(90_000);
         await boot(page);
