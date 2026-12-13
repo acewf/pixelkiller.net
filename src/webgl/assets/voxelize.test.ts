@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { inOneCell } from "../eras/matter";
 import type { EraPiece } from "../eras/types";
 import { parseGlb, type GlbPart } from "./glb";
-import { voxelize } from "./voxelize";
+import { SHAPE_CAP, voxelize } from "./voxelize";
 
 const load = (era: string) => parseGlb(readFileSync(join(process.cwd(), "public/models/eras", `${era}.glb`)));
 const ledger = load("ledger");
@@ -69,5 +69,26 @@ describe("voxelize, forms", () => {
     expect(round.length).toBeGreaterThan(54 / 3);
     const flat = voxelize(ledger, { count: 54, exact: true, parts: ["case"] }).filter((p) => ["box", "slab", "rod"].includes(p.shape));
     expect(flat.length).toBeGreaterThan(54 / 2);
+  });
+});
+
+describe("voxelize, coarse cuts (below 900 px)", () => {
+  const hex = (p: EraPiece) => p.color.map((c) => Math.round(c * 255).toString(16).padStart(2, "0")).join("");
+  const leo = load("leo-burnett");
+  const gamesys = load("gamesys");
+
+  it("gives a coarse piece the colour covering most of its surface, not a small detail's accent", () => {
+    // The turntable's rim carries sixteen small yellow and pink ticks; its pieces are the platter's and rim's greys.
+    const table = voxelize(leo, { count: 26, exact: true, parts: ["turntable"] });
+    expect(table.filter((p) => ["ffe600", "ff5c8a"].includes(hex(p)))).toEqual([]);
+  });
+
+  it("keeps a coarse piece as thin as the matter it holds, and never curves one larger than the cap", () => {
+    for (const [parts, names, count] of [[leo, ["turntable"], 26], [gamesys, ["bezel"], 32], [leo, ["car", "wheel fl", "wheel fr", "wheel rl", "wheel rr"], 28]] as const) {
+      const pieces = voxelize(parts, { count, exact: true, parts: names });
+      for (const p of pieces) if (["round", "blob", "disc", "wedge"].includes(p.shape)) expect(Math.max(...p.size), `${names[0]} ${p.shape}`).toBeLessThanOrEqual(SHAPE_CAP);
+      // The table and the bezel are low: no piece of them stands as a column.
+      if (names[0] !== "car") for (const p of pieces) expect(p.size[1], names[0]).toBeLessThanOrEqual(0.2);
+    }
   });
 });

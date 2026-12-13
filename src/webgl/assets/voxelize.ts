@@ -10,9 +10,12 @@
  * 3. With `exact`, the largest pieces split (along their longest side, on voxel lines where they can) until there are
  *    exactly `count`: the pool's sizes are fixed (216, or 54 below 900 px).
  *
- * Each piece is clipped to its part's bounds, so thin parts give thin pieces, and carries a form read from the surface
- * inside it: curved all round (a blob), curved round y (a disc), gently curved (a round box), sloping down to +x (a
- * wedge), else a slab, a rod or a box by its proportions. `inCells` (voxels.ts) makes sure every box lies in one cell.
+ * Each piece is clipped to the matter inside it (the surface it holds, and the solid inside), so thin parts give thin
+ * pieces at any grid, and takes the colour that covers most of the surface in it (by area, so a small detail drawn in
+ * many small triangles does not paint a whole coarse piece). It carries a form read from the surface inside it: curved
+ * all round (a blob), curved round y (a disc), gently curved (a round box), sloping down to +x (a wedge), else a slab, a
+ * rod or a box by its proportions; a piece larger than `SHAPE_CAP` is never curved (a coarse piece would land as a
+ * large disc or column). `inCells` (voxels.ts) makes sure every box lies in one cell.
  */
 import type { Rgb } from "@/theme/eras";
 import type { EraPiece, V3, Vox, VoxShape } from "../eras/types";
@@ -36,7 +39,14 @@ interface Sample {
   n: V3;
   part: number;
   colour: number;
+  /** The surface area it stands for. */
+  w: number;
 }
+
+/** A piece's longest side above which it keeps a box's form, never a curved one. */
+export const SHAPE_CAP = 0.6;
+/** The least a clipped piece measures on any side. */
+const LEAST = 0.03;
 
 interface Grid {
   k: number;
@@ -53,6 +63,12 @@ interface Grid {
   slope: Uint16Array;
   /** Per voxel, which parts have surface in it (or, inside, the nearest surface's). */
   mask: Uint16Array;
+  /** Per voxel with surface, the area of each part and colour in it (part * 4096 + colour). */
+  votes: Map<number, Map<number, number>>;
+  /** Per voxel with surface, the bounds of the surface in it (lo xyz, hi xyz). */
+  sb: Float32Array;
+  /** Per voxel, whether it is matter: surface, or filled inside. */
+  solid: Uint8Array;
 }
 
 interface Piece {
@@ -99,11 +115,12 @@ function sample(parts: readonly GlbPart[], step: number, colours: Rgb[]): Sample
         const n: V3 = [cr[0] / l, cr[1] / l, cr[2] / l];
         const len = Math.max(Math.hypot(...e1), Math.hypot(...e2), Math.hypot(C[0] - B[0], C[1] - B[1], C[2] - B[2]));
         const m = Math.max(1, Math.ceil(len / step));
+        const w = l / 2 / (((m + 1) * (m + 2)) / 2);
         for (let i = 0; i <= m; i++)
           for (let j = 0; j <= m - i; j++) {
             const u = i / m;
             const v = j / m;
-            out.push({ p: [A[0] + e1[0] * u + e2[0] * v, A[1] + e1[1] * u + e2[1] * v, A[2] + e1[2] * u + e2[2] * v], n, part: pi, colour: ci });
+            out.push({ p: [A[0] + e1[0] * u + e2[0] * v, A[1] + e1[1] * u + e2[1] * v, A[2] + e1[2] * u + e2[2] * v], n, part: pi, colour: ci, w });
           }
       }
     }
@@ -131,16 +148,26 @@ function rasterise(samples: readonly Sample[], k: number): Grid {
   const o: V3 = [Math.floor(lo[0] + 0.5) - 0.5 - d, lo[1] - d, Math.floor(lo[2] + 0.5) - 0.5 - d];
   const dim: [number, number, number] = [0, 1, 2].map((a) => Math.floor((hi[a] - o[a]) / d) + 2) as [number, number, number];
   const n = dim[0] * dim[1] * dim[2];
-  const g: Grid = { k, d, o, dim, part: new Int16Array(n), colour: new Int16Array(n), nsum: new Float32Array(n * 3), count: new Uint16Array(n), axis: new Float32Array(n), slope: new Uint16Array(n), mask: new Uint16Array(n) };
   const votes = new Map<number, Map<number, number>>();
+  const sb = new Float32Array(n * 6);
+  const g: Grid = { k, d, o, dim, part: new Int16Array(n), colour: new Int16Array(n), nsum: new Float32Array(n * 3), count: new Uint16Array(n), axis: new Float32Array(n), slope: new Uint16Array(n), mask: new Uint16Array(n), votes, sb, solid: new Uint8Array(n) };
   for (const s of samples) {
     const i = Math.min(dim[0] - 1, Math.floor((s.p[0] - o[0]) / d));
     const j = Math.min(dim[1] - 1, Math.floor((s.p[1] - o[1]) / d));
     const l = Math.min(dim[2] - 1, Math.floor((s.p[2] - o[2]) / d));
     const v = i + dim[0] * (j + dim[1] * l);
     const key = s.part * 4096 + s.colour;
-    const m = votes.get(v) ?? votes.set(v, new Map()).get(v)!;
-    m.set(key, (m.get(key) ?? 0) + 1);
+    let m = votes.get(v);
+    if (!m) {
+      m = new Map();
+      votes.set(v, m);
+      sb.set([s.p[0], s.p[1], s.p[2], s.p[0], s.p[1], s.p[2]], v * 6);
+    }
+    m.set(key, (m.get(key) ?? 0) + s.w);
+    for (let a = 0; a < 3; a++) {
+      sb[v * 6 + a] = Math.min(sb[v * 6 + a], s.p[a]);
+      sb[v * 6 + 3 + a] = Math.max(sb[v * 6 + 3 + a], s.p[a]);
+    }
     g.nsum[v * 3] += s.n[0];
     g.nsum[v * 3 + 1] += s.n[1];
     g.nsum[v * 3 + 2] += s.n[2];
@@ -201,7 +228,71 @@ function rasterise(samples: readonly Sample[], k: number): Grid {
     }
     front = next;
   }
+  for (let v = 0; v < n; v++) g.solid[v] = g.part[v] ? 1 : 0;
   return g;
+}
+
+/**
+ * A piece's matter: the box round the surface it holds and the solid inside it (no smaller than `LEAST` a side, and
+ * never outside the piece), and the colour covering most of that surface, by area.
+ */
+function matterOf(g: Grid, p: Piece, lo: V3, hi: V3, fallback: number, step: number, parts: readonly [V3, V3][]): { lo: V3; hi: V3; colour: number } {
+  const [X, Y] = g.dim;
+  const blo: V3 = [Infinity, Infinity, Infinity];
+  const bhi: V3 = [-Infinity, -Infinity, -Infinity];
+  const area = new Map<number, number>();
+  for (let l = p.lo[2]; l < p.hi[2]; l++)
+    for (let j = p.lo[1]; j < p.hi[1]; j++)
+      for (let i = p.lo[0]; i < p.hi[0]; i++) {
+        const v = i + X * (j + Y * l);
+        if (!g.solid[v]) continue;
+        const m = g.votes.get(v);
+        const ijk = [i, j, l];
+        // A voxel's surface reaches a sampling step past its samples (a triangle between two of them), never past the voxel.
+        for (let a = 0; a < 3; a++) {
+          const v0 = g.o[a] + ijk[a] * g.d;
+          blo[a] = Math.min(blo[a], m ? Math.max(v0, g.sb[v * 6 + a] - step) : v0);
+          bhi[a] = Math.max(bhi[a], m ? Math.min(v0 + g.d, g.sb[v * 6 + 3 + a] + step) : v0 + g.d);
+        }
+        if (m) for (const [key, w] of m) area.set(key % 4096, (area.get(key % 4096) ?? 0) + w);
+      }
+  let colour = fallback;
+  let most = -1;
+  for (const [c, w] of area)
+    if (w > most) {
+      most = w;
+      colour = c;
+    }
+  if (!Number.isFinite(blo[0])) return { lo, hi, colour };
+  // And never past the bounds of the parts whose surface it holds.
+  const plo: V3 = [Infinity, Infinity, Infinity];
+  const phi: V3 = [-Infinity, -Infinity, -Infinity];
+  parts.forEach(([l, h], pi) => {
+    if (!(p.mask & (1 << pi))) return;
+    for (let a = 0; a < 3; a++) {
+      plo[a] = Math.min(plo[a], l[a]);
+      phi[a] = Math.max(phi[a], h[a]);
+    }
+  });
+  for (let a = 0; a < 3; a++) {
+    if (plo[a] <= phi[a]) {
+      blo[a] = Math.max(blo[a], plo[a]);
+      bhi[a] = Math.min(bhi[a], phi[a]);
+    }
+  }
+  const outLo = [...lo] as V3;
+  const outHi = [...hi] as V3;
+  for (let a = 0; a < 3; a++) {
+    // A hair round the surface: a sample on a voxel's face may have been counted in the voxel beside it.
+    const l = Math.max(lo[a], blo[a] - 1e-4);
+    const h = Math.min(hi[a], bhi[a] + 1e-4);
+    if (h <= l) continue;
+    const least = Math.min(LEAST, hi[a] - lo[a]);
+    const mid = Math.min(Math.max((l + h) / 2, lo[a] + least / 2), hi[a] - least / 2);
+    outLo[a] = Math.min(l, mid - least / 2);
+    outHi[a] = Math.max(h, mid + least / 2);
+  }
+  return { lo: outLo, hi: outHi, colour };
 }
 
 /** Greedy boxes over the grid, by `key` (part and colour, or part, or nothing), never across a floor cell's line. */
@@ -289,7 +380,8 @@ function form(g: Grid, p: Piece, size: V3): VoxShape {
         ax += g.axis[v];
         sl += g.slope[v];
       }
-  if (c >= 6) {
+  const big = Math.max(...size) > SHAPE_CAP;
+  if (c >= 6 && !big) {
     const spread = 1 - Math.hypot(nx, ny, nz) / c;
     const aligned = ax / c;
     // A flat face sloping down toward +x over most of it: a wedge.
@@ -326,7 +418,8 @@ export function voxelize(parts: readonly GlbPart[], options: VoxelizeOptions): E
   if (!chosen.length) throw new Error("voxelize: no parts to cut");
   if (count < 1) throw new Error("voxelize: count must be at least 1");
   const colours: Rgb[] = [];
-  const samples = sample(chosen, 0.5 / maxRes, colours);
+  const step = 0.5 / maxRes;
+  const samples = sample(chosen, step, colours);
   const partBounds = chosen.map((_, i) => bounds(samples.filter((s) => s.part === i)));
   const keys: ((g: Grid) => (v: number) => number)[] = [(g) => (v) => g.part[v] * 4096 + g.colour[v], (g) => (v) => g.part[v], () => () => 0];
   // The finest grid whose boxes fit (a binary search over the resolution); at the coarsest, looser keys (part only,
@@ -351,31 +444,13 @@ export function voxelize(parts: readonly GlbPart[], options: VoxelizeOptions): E
   const { g, pieces } = best;
   const world = splitTo(pieces, exact ? count : 0, g);
   const out = world.map((w, i): EraPiece => {
-    // Clipped to the bounds of the parts whose surface it holds (so thin parts give thin pieces), but never by more
-    // than three quarters on a side.
-    const blo: V3 = [Infinity, Infinity, Infinity];
-    const bhi: V3 = [-Infinity, -Infinity, -Infinity];
-    partBounds.forEach(([l, h], pi) => {
-      if (!(w.mask & (1 << pi))) return;
-      for (let a = 0; a < 3; a++) {
-        blo[a] = Math.min(blo[a], l[a]);
-        bhi[a] = Math.max(bhi[a], h[a]);
-      }
-    });
-    const lo3 = [...w.lo] as V3;
-    const hi3 = [...w.hi] as V3;
-    for (let a = 0; a < 3; a++) {
-      const l = Math.max(w.lo[a], blo[a]);
-      const h = Math.min(w.hi[a], bhi[a]);
-      if (h - l >= 0.25 * (w.hi[a] - w.lo[a])) {
-        lo3[a] = l;
-        hi3[a] = h;
-      }
-    }
+    // Clipped to the matter it holds (so thin parts give thin pieces at any grid), in the colour covering most of it.
+    const cells = exact ? toGrid(w, g) : pieces[i];
+    const { lo: lo3, hi: hi3, colour } = matterOf(g, cells, w.lo, w.hi, w.colour, step, partBounds);
     const size = hi3.map((x, a) => x - lo3[a]) as V3;
     const part = chosen[w.part].name;
     const at = options.gate?.(part);
-    return { pos: lo3.map((x, a) => (x + hi3[a]) / 2) as V3, size, color: colours[w.colour], part, shape: form(g, exact ? toGrid(w, g) : pieces[i], size), ...(at ? { at } : {}) };
+    return { pos: lo3.map((x, a) => (x + hi3[a]) / 2) as V3, size, color: colours[colour], part, shape: form(g, cells, size), ...(at ? { at } : {}) };
   });
   // Every box in one floor cell (a no-op for these, which never cross a cell line, but the rule is voxels.ts's).
   const asVox = out.map((p): Vox => ({ p: p.pos, s: p.size, c: p.color, f: p.color, part: p.part, k: p.shape, at: p.at }));
