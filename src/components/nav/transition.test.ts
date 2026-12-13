@@ -45,8 +45,9 @@ async function setup() {
   const covers: ((ok: boolean) => void)[] = [];
   const uncovers: (() => void)[] = [];
   const driver = {
-    cover: vi.fn(() => new Promise<boolean>((r) => covers.push(r))),
-    uncover: vi.fn(() => new Promise<void>((r) => uncovers.push(r))),
+    overlaps: false,
+    cover: vi.fn((_options?: unknown) => new Promise<boolean>((r) => covers.push(r))),
+    uncover: vi.fn((_options?: unknown) => new Promise<void>((r) => uncovers.push(r))),
     close: vi.fn(),
     reset: vi.fn(),
   };
@@ -279,5 +280,81 @@ describe("transition controller", () => {
     await vi.advanceTimersByTimeAsync(kill.first * 3 + kill.hardCap + 10);
     expect(t.router.push.mock.calls.map((c) => c[0])).toEqual(["/work/pixelkiller-net"]);
     expect(t.assign).not.toHaveBeenCalled();
+  });
+
+  describe("a driver that overlaps the halves (hic)", () => {
+    type Cover = { duration: number; lead: number; onHidden?: () => void };
+    type Uncover = { duration: number; deadline?: number; notBefore?: number };
+    const cover = (t: Awaited<ReturnType<typeof setup>>, i = 0) => (t.driver.cover.mock.calls[i][0] as Cover);
+    const uncover = (t: Awaited<ReturnType<typeof setup>>, i = 0) => (t.driver.uncover.mock.calls[i][0] as Uncover);
+
+    it("shatters until 1,100 of 1,500 ms, and pushes the route as soon as the page is hidden, while the cover still plays", async () => {
+      const t = await setup();
+      t.driver.overlaps = true;
+      t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+      const first = cover(t);
+      expect(first.lead + first.duration).toBeCloseTo(kill.first * kill.shatterEnd, 6);
+      expect(t.router.push).not.toHaveBeenCalled(); // the page is not hidden yet
+      first.onHidden?.();
+      await t.flush();
+      expect(t.router.push).toHaveBeenCalledWith(`/work/${SLUG}`); // the cover promise is still pending
+      expect(t.inert()).toEqual([true, true, true]);
+    });
+
+    it("opens with an absolute deadline and the earliest start for the assemble, and keeps input until the stage has let go", async () => {
+      const t = await setup();
+      t.driver.overlaps = true;
+      const t0 = performance.now();
+      t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+      cover(t).onHidden?.();
+      await t.flush();
+      await t.render(`/work/${SLUG}`);
+      const open = uncover(t);
+      expect(open.deadline).toBeCloseTo(t0 + kill.first, -1);
+      expect(open.notBefore).toBeCloseTo(t0 + kill.first * kill.assembleAt, -1);
+      expect(open.duration).toBeCloseTo(open.deadline! - performance.now(), -1);
+      // At the deadline the stage's last frame has not left yet: input waits for it (a moment at most).
+      await vi.advanceTimersByTimeAsync(kill.first);
+      expect(t.ctl.transitionActive()).toBe(true);
+      t.uncovers[0]();
+      await t.flush();
+      expect(t.ctl.transitionActive()).toBe(false);
+      expect(t.inert()).toEqual([false, false, false]);
+    });
+
+    it("a stage that never lets go is overruled after a moment", async () => {
+      const t = await setup();
+      t.driver.overlaps = true;
+      t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+      cover(t).onHidden?.();
+      await t.flush();
+      await t.render(`/work/${SLUG}`);
+      await vi.advanceTimersByTimeAsync(kill.first + 150);
+      expect(t.ctl.transitionActive()).toBe(false);
+    });
+
+    it("Back after the push (the route is ours to abandon) opens on the route Back produced", async () => {
+      const t = await setup();
+      t.driver.overlaps = true;
+      t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+      cover(t).onHidden?.();
+      await t.flush();
+      t.go("/work/undrd-control");
+      t.ctl.routeChanged("/work/undrd-control");
+      await t.flush();
+      expect(t.driver.uncover).toHaveBeenCalledTimes(1);
+      t.uncovers[0]();
+      await vi.advanceTimersByTimeAsync(kill.first);
+      expect(t.ctl.transitionActive()).toBe(false);
+    });
+
+    it("a driver that does not overlap still covers first: the route waits for the curtain", async () => {
+      const t = await setup();
+      t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+      expect(cover(t).onHidden).toBeUndefined();
+      expect(cover(t).lead + cover(t).duration).toBe(kill.first * kill.coverShare);
+      await t.flush();
+      expect(t.router.push).not.toHaveBeenCalled();
+    });
   });
 });

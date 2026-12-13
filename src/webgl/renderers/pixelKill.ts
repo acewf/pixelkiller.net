@@ -33,6 +33,10 @@ export type KillMode = "kill" | "assemble" | "intro" | "dither";
  * the lab's per-voxel schedule, not durations: the real time comes from the caller (tokens: kill).
  */
 const SPAN: Record<Exclude<KillMode, "dither">, number> = { kill: 1.5, assemble: 1.75, intro: 3.35 };
+/** Shader seconds before the assemble's first voxel shows (the nearest cell's delay); the same number is in the vertex shader. */
+const ASSEMBLE_DELAY = 0.32;
+/** The share of the assemble's progress that is dead time: an assemble with nothing under it starts after it. */
+export const ASSEMBLE_LEAD_IN = ASSEMBLE_DELAY / SPAN.assemble;
 const MODE_INDEX: Record<Exclude<KillMode, "dither">, number> = { kill: 0, assemble: 1, intro: 2 };
 
 const CELL_MIN = 9;
@@ -84,7 +88,7 @@ void main(){
     acc = step(mix(0.88, 0.975, uFlat), aRnd.w) * smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.1, 0.42, t));
     edge = smoothstep(0.0, 0.12, t);
   } else if (uMode == 1) {                // assemble the incoming page
-    float d = 0.32 + dist * 0.55 + aRnd.y * 0.12;
+    float d = ${ASSEMBLE_DELAY.toFixed(2)} + dist * 0.55 + aRnd.y * 0.12;
     float t = clamp((T - d) / 0.75, 0.0, 1.0); float e = pkEaseSnap(t);
     vec3 start = uDir > 0.0 ? vec3((aRnd.xy * 2.0 - 1.0) * 240.0, -1500.0 - 900.0 * aRnd.z)
                             : vec3((aRnd.xy * 2.0 - 1.0) * 160.0, 300.0 + 420.0 * aRnd.z);       // back: falls in from the viewer
@@ -205,6 +209,8 @@ export interface PixelKillFrame {
   mip?: number;
   /** Clears to the ground colour, opaque, instead of transparent: the real page below is hidden. */
   opaque?: boolean;
+  /** Draws over the frame already in the buffer, colour and depth: the assemble over the shatter, in one frame. */
+  over?: boolean;
 }
 
 export interface PixelKill {
@@ -315,7 +321,7 @@ export async function createPixelKill(
     draw(frame) {
       gl.viewport(0, 0, Math.round(width * dpr), Math.round(height * dpr));
       const { ground, ink, accent } = colours;
-      clear(frame.opaque ? ground : undefined);
+      if (!frame.over) clear(frame.opaque ? ground : undefined);
       const textured = !!kit && !!frame.texture;
       if (frame.mode === "dither") {
         gl.disable(gl.DEPTH_TEST);

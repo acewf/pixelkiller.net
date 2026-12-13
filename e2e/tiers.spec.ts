@@ -53,9 +53,11 @@ test.describe("wrong guess, too high", () => {
 
   test("corrects to overlay with no layout shift, remembers it, and the next load is overlay", async ({ page, context }) => {
     await page.addInitScript(() => {
-      // The main box as first laid out, before any enhancer can have run.
+      // The main box as laid out once the fonts are in (reading it before they swap makes the comparison flaky), before any enhancer can have run.
       document.addEventListener("DOMContentLoaded", () => {
-        (window as unknown as { __box: string }).__box = JSON.stringify(document.querySelector("main")?.getBoundingClientRect());
+        void (document.fonts?.ready ?? Promise.resolve()).then(() => {
+          (window as unknown as { __box: string }).__box = JSON.stringify(document.querySelector("main")?.getBoundingClientRect());
+        });
       });
       (window as unknown as { __cls: number }).__cls = 0;
       new PerformanceObserver((list) => {
@@ -73,6 +75,8 @@ test.describe("wrong guess, too high", () => {
     const box = () => page.locator("main").evaluate((el) => JSON.stringify(el.getBoundingClientRect()));
     await expect(page.locator("html")).toHaveAttribute("data-enhancer", "overlay");
     await page.waitForLoadState("networkidle");
+    await page.evaluate(() => document.fonts.ready);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __box?: string }).__box)).toBeTruthy();
     const before = await page.evaluate(() => (window as unknown as { __box: string }).__box);
     expect(before).toBeTruthy();
     expect(await box()).toBe(before);

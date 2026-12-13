@@ -6,12 +6,16 @@
  *
  * - `cover` snapshots the page that is leaving into texture slot A and plays `kill`: the real page's
  *   pixels become voxels that radiate from the click point, over an opaque ground, so the page below
- *   is hidden from the first frame (the grid at rest is the page, pixel for pixel);
- * - the closed curtain is that ground, held as a still frame while the route swaps behind it;
- * - `uncover` waits for the incoming page to paint, snapshots it into slot B and plays `assemble`:
- *   the new page builds itself out of voxels, and the last frame is the page, so clearing the canvas
- *   shows the real DOM with no jump. `dir` -1 (Back) reverses both, as in the flat curtain;
- * - reduced motion: a 400 ms dither, the cells swapping to the ground and back with the page's pixels.
+ *   is hidden from the first frame (the grid at rest is the page, pixel for pixel). Right after that first
+ *   frame the driver reports `onHidden`, and the controller pushes the route while the shatter plays;
+ * - `uncover` waits for the incoming page to paint, snapshots it into slot B and draws `assemble(B)` over
+ *   `kill(A)` in the same frame, from about 500 ms (the spec's overlap), fitted to end just before input returns
+ *   (`deadline`). The last frame is the page, so clearing the canvas shows the real DOM with no jump (the
+ *   page's entrance animations are held at their first frame until then: globals.css). With no shatter under
+ *   it (a browser Back, or a slow route) the assemble plays over the closed curtain, the ground, held as a still
+ *   frame. `dir` -1 (Back) reverses both, as in the flat curtain;
+ * - reduced motion: a 400 ms dither, the cells swapping to the ground and back with the page's pixels, one
+ *   half after the other.
  *
  * How the page gets into a texture. The real DOM is never moved into the canvas: React and the router
  * own those nodes, and reparenting them breaks the next commit (and costs the page its scroll, its
@@ -21,7 +25,9 @@
  * removed in the same paint event. The clone is `inert` and `aria-hidden`, so the accessibility tree
  * and focus never see it, the real page stays live, selectable and focusable underneath, and between
  * transitions the canvas holds no children and draws nothing: zero frames when idle. (Canvases in the
- * subtree, the cube included, cannot be cloned; their pixels are copied into the clone's canvases.)
+ * subtree, the cube included, cannot be cloned; their pixels are copied into the clone's canvases. What is entirely
+ * off screen is an empty box of the same height, and frames and media are empty boxes: copying them was most of what a
+ * click waited for.)
  *
  * Why a snapshot, not a page that lives in the canvas. Holding the whole page in a drawable canvas full time
  * means every scroll frame goes main thread, paint, texture upload and mips (gotcha 10 in public/lab/HTML-IN-CANVAS.md:
@@ -42,7 +48,8 @@
  * becomes a cut. Imported only by stages/hic.ts. The literal below marks the chunk (e2e checks that
  * no other tier downloads it).
  */
-import { createPixelKill, type PixelKill } from "../renderers/pixelKill";
+import { ASSEMBLE_LEAD_IN, createPixelKill, type PixelKill } from "../renderers/pixelKill";
+import { MOBILE_WIDTH } from "../scene/camera";
 import { texturedKit } from "../renderers/pixelKillTextured";
 import { readScenePalette } from "./palette";
 import type { Rgb } from "./types";
@@ -60,25 +67,44 @@ const HTML_ATTRIBUTES: WebGLContextAttributes = {
   failIfMajorPerformanceCaveat: true,
 };
 
-/** The snapshot is text: it keeps up to this many device pixels per CSS pixel. */
+/** The snapshot is text: it keeps up to this many device pixels per CSS pixel (less on a phone, per the spec). */
 const MAX_DPR = 2;
+const MAX_DPR_MOBILE = 1.5;
 /** A snapshot whose paint has not reported by now is given up on: the transition becomes a cut. */
 const SNAPSHOT_TIMEOUT = 600;
-/** The incoming page's cube scene mounts when the browser is idle; the assemble waits this long for it, no longer. */
+/** The incoming page's cube scene mounts as soon as the transition targets home; the snapshot waits this long for it, no longer. */
 const CUBE_WAIT = 500;
 /** A run's paint loop that has drawn nothing for this long (ms) is taken over by animation frames. */
 const STALL = 60;
 /** The assemble never plays for less than this, whatever the snapshot ate of the time left. */
-export const ASSEMBLE_FLOOR = 240;
+export const ASSEMBLE_FLOOR = 160;
+/** The shatter never plays for less than this, whatever the snapshot ate of its time. */
+export const COVER_FLOOR = 240;
+/** The assemble ends this long (two frames) before the deadline, so its last frame is gone before input returns. */
+export const END_GAP = 34;
 
 /** The mip level whose texel averages one voxel cell (`cell` CSS pixels, `dpr` texture pixels per CSS pixel). */
 export function mipLevel(cell: number, dpr: number): number {
   return Math.max(0, Math.log2(Math.max(1, cell * dpr)));
 }
 
-/** How long the assemble plays: what is left of the time it was given, down to a floor. */
-export function assembleMs(given: number, elapsed: number, floor = ASSEMBLE_FLOOR): number {
-  return Math.max(given - elapsed, Math.min(floor, given));
+/** How long the shatter plays: what is left of the time it was given once the snapshot is taken, down to a floor. */
+export function coverMs(given: number, snapshotMs: number, floor = COVER_FLOOR): number {
+  return Math.max(given - snapshotMs, Math.min(floor, given));
+}
+
+/**
+ * Where the assemble plays: it starts when its snapshot is in (`now`) but not before `notBefore` (the shatter
+ * has not made room yet), and it ends `END_GAP` before the deadline (the moment input returns), down to a floor.
+ */
+export function assembleSpan(
+  now: number,
+  o: { notBefore?: number; deadline?: number; duration: number },
+  floor = ASSEMBLE_FLOOR,
+): { start: number; duration: number } {
+  const start = Math.max(now, o.notBefore ?? now);
+  const end = (o.deadline ?? now + o.duration) - END_GAP;
+  return { start, duration: Math.max(end - start, Math.min(floor, o.duration)) };
 }
 
 /** Share of cells showing the page in the dither: it leaves with the cover and returns with the uncover. */
@@ -87,25 +113,24 @@ export function ditherShare(half: "cover" | "uncover", progress: number): number
 }
 
 /**
- * Resolves once the page's cube canvas has a scene (or has given up on one), plus two frames for its first
- * draw: a home page that has only just been rendered mounts its scene when the browser is idle, and the
- * snapshot would otherwise assemble without the cube and have it appear afterwards. Resolves at once for
- * a page with no cube, or one whose scene is already up.
+ * Resolves once the page's cube canvas has drawn its first frame (`data-drawn`), or has given up on one (`off`,
+ * `lost`), or `CUBE_WAIT` has passed: a home page that has only just been rendered mounts its scene right away (a
+ * transition is under way), and the snapshot would otherwise assemble without the cube and have it appear afterwards.
+ * Resolves at once for a page with no cube, or one whose scene is already up.
  */
 function cubeReady(): Promise<void> {
   return new Promise((resolve) => {
     const stage = document.querySelector<HTMLElement>("canvas.pk-stage");
-    if (!stage || stage.dataset.stage !== "pending") return resolve();
-    const watch = new MutationObserver(() => {
-      if (stage.dataset.stage !== "pending") done();
-    });
-    const timer = window.setTimeout(done, CUBE_WAIT);
-    function done() {
+    const ready = () => !stage || stage.dataset.drawn !== undefined || stage.dataset.stage === "off" || stage.dataset.stage === "lost";
+    if (ready()) return resolve();
+    const done = () => {
       window.clearTimeout(timer);
       watch.disconnect();
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-    }
-    watch.observe(stage, { attributes: true, attributeFilter: ["data-stage"] });
+      resolve();
+    };
+    const watch = new MutationObserver(() => ready() && done());
+    const timer = window.setTimeout(done, CUBE_WAIT);
+    watch.observe(stage!, { attributes: true, attributeFilter: ["data-drawn", "data-stage"] });
   });
 }
 
@@ -132,20 +157,73 @@ interface Slot {
   height: number;
 }
 
+/** One half of a transition while it plays: the page that leaves (the shatter) or the one that arrives (the assemble). */
+interface Layer {
+  o: CurtainOptions;
+  slot: Slot;
+  /** `performance.now()` at progress 0 (the assemble may be held until the shatter has made room). */
+  start: number;
+  duration: number;
+  /** An assemble with no shatter under it starts where the first voxel shows, not in the dead time before it. */
+  bare: boolean;
+}
+
+/** A snapshot waiting for the paint that reports its clone. */
+interface Pending {
+  wrapper: HTMLElement;
+  kind: "leaving" | "arriving";
+  upload(): void;
+  settle(ok: boolean): void;
+}
+
+/** The canvas of a browser that has the API: the members the stage calls are there. */
+type HicCanvas = HTMLCanvasElement &
+  Required<Pick<HTMLCanvasElement, "requestPaint" | "updateElementGeometry" | "getElementImageDefaultSize">>;
+
 /** True where this browser really has the API the stage needs (the tier probe checked the same names). */
-const supported = (canvas: HTMLCanvasElement) =>
+const supported = (canvas: HTMLCanvasElement): canvas is HicCanvas =>
   "content" in canvas && "requestPaint" in canvas && "updateElementGeometry" in canvas && "getElementImageDefaultSize" in canvas;
+
+/** Media and embedded documents cannot be laid out inside a snapshot: the copy gets an empty box of their size. */
+const HAZARDS = "iframe, video, audio, embed, object";
+/** A radio group is the controls that share a `name` in a document: the copy's must not join the page's. */
+const NAMED = "form, input, select, textarea, button, fieldset, output";
+
+/** A box with the size and the margins of `el`, to stand in for what is not copied. */
+function boxLike(el: Element): HTMLElement {
+  const rect = el.getBoundingClientRect();
+  const style = getComputedStyle(el);
+  const box = document.createElement("div");
+  Object.assign(box.style, {
+    display: style.display.startsWith("inline") ? "inline-block" : "block",
+    width: style.display.startsWith("inline") || style.position === "absolute" ? `${rect.width}px` : "auto",
+    height: `${rect.height}px`,
+    marginTop: style.marginTop,
+    marginBottom: style.marginBottom,
+    flex: "none",
+  });
+  return box;
+}
+
+/** A block that is entirely above or below the viewport and takes part in the flow, so an empty box of its height can stand in for it. */
+function offscreen(el: Element, viewportHeight: number): boolean {
+  const rect = el.getBoundingClientRect();
+  if (rect.height <= 0 || (rect.bottom > 0 && rect.top < viewportHeight)) return false;
+  const { position } = getComputedStyle(el);
+  return position === "static" || position === "relative";
+}
 
 /** Creates the canvas and the driver. Resolves null when WebGL2, html-in-canvas or the shaders are unavailable. */
 export async function mountHtmlStage(): Promise<HtmlStage | null> {
-  const canvas = document.createElement("canvas");
-  if (!supported(canvas)) return null;
+  const probe = document.createElement("canvas");
+  if (!supported(probe)) return null;
+  const canvas = probe;
   canvas.className = `pk-curtain ${HTML_STAGE_MARKER}`;
   canvas.setAttribute("content", "drawable");
   canvas.setAttribute("aria-hidden", "true");
   canvas.dataset.state = "idle";
   const gl = canvas.getContext("webgl2", HTML_ATTRIBUTES);
-  if (!gl) return null;
+  if (!gl || !gl.texElementSubImage2D) return null;
   document.body.append(canvas);
 
   const root = document.documentElement;
@@ -154,18 +232,27 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
   let lost = false;
   let kill: PixelKill | null = null;
   let slots: { out: Slot; in: Slot } | null = null;
-  /** The run in flight settles here (true: completed; false: cut). */
-  let finish: ((completed: boolean) => void) | null = null;
-  /** A snapshot waiting for its paint: resolve(false) cancels it. */
-  let waiting: ((ok: boolean) => void) | null = null;
+  /** The page that is leaving, while it shatters; the page that is arriving, while it assembles. Both play in one frame. */
+  let leaving: Layer | null = null;
+  let arriving: Layer | null = null;
+  /** The promises `cover` and `uncover` returned: they settle when their half has played (true) or was cut (false). */
+  let settleCover: ((completed: boolean) => void) | null = null;
+  let settleUncover: ((completed: boolean) => void) | null = null;
+  /** A snapshot waiting for its paint: settle(false) cancels it. */
+  let pending: Pending | null = null;
   /** The last frame drawn, so a resize can redraw it while the curtain is parked closed. */
   let parked: (() => void) | null = null;
   let dpr = 1;
   /** Bumped by every reset and every context loss: a call that started before one and is still waiting must not play. */
   let epoch = 0;
-  /** The animation frame that watches a run's paint loop (see `play`); 0 when none runs. */
+  /** Bumped when a cover (or an uncover) is replaced or cancelled: a snapshot still in flight for the old one must not play. */
+  let coverId = 0;
+  let uncoverId = 0;
+  /** The animation frame that watches a run's paint loop; 0 when none runs. */
   let beat = 0;
   let leadTimer = 0;
+  /** `performance.now()` of the last frame drawn. */
+  let drawn = 0;
 
   const palette = readScenePalette(root);
   const toneOf = (accent: boolean): Rgb => (accent ? palette.accent : palette.ink);
@@ -175,7 +262,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
   /** Sizes the backing store to the viewport. Assigning a size clears the canvas, so an unchanged size is left alone. */
   const size = (): boolean => {
     const { width, height } = viewport();
-    dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    dpr = Math.min(window.devicePixelRatio || 1, width < MOBILE_WIDTH ? MAX_DPR_MOBILE : MAX_DPR);
     const w = Math.max(1, Math.round(width * dpr));
     const h = Math.max(1, Math.round(height * dpr));
     if (canvas.width === w && canvas.height === h) return false;
@@ -212,8 +299,41 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
 
   // ---------------------------------------------------------------- the snapshot
 
+  /** Makes the copy of an element that is not drawn: no ids or lookup hooks, no names, nothing inert, no stale pixels. */
+  const scrub = (copy: Element) => {
+    for (const el of [copy, ...copy.querySelectorAll("[id]")]) el.removeAttribute("id");
+    for (const el of [copy, ...copy.querySelectorAll(HOOK_SELECTOR)]) for (const name of HOOKS) el.removeAttribute(name);
+    for (const el of [copy, ...copy.querySelectorAll("[name]")]) if (el.matches(NAMED)) el.removeAttribute("name");
+    for (const el of copy.querySelectorAll("[inert]")) el.removeAttribute("inert");
+    copy.removeAttribute("inert");
+  };
+
+  /** A copy of `original` with its canvases' pixels, and a box where a frame or a media element was. */
+  const deepCopy = (original: HTMLElement): HTMLElement => {
+    if (original.matches(HAZARDS)) return boxLike(original);
+    const copy = original.cloneNode(true) as HTMLElement;
+    // Canvases (the cube) do not clone their pixels: copy them into the clone's canvases.
+    const from = [...(original.matches("canvas") ? [original] : []), ...original.querySelectorAll("canvas")] as HTMLCanvasElement[];
+    const to = [...(copy.matches("canvas") ? [copy] : []), ...copy.querySelectorAll("canvas")] as HTMLCanvasElement[];
+    from.forEach((source, i) => {
+      const target = to[i];
+      if (!target || !source.width || !source.height) return;
+      target.width = source.width;
+      target.height = source.height;
+      try {
+        target.getContext("2d")?.drawImage(source, 0, 0);
+      } catch {
+        /* an unreadable canvas stays blank */
+      }
+    });
+    const hazards = [...original.querySelectorAll(HAZARDS)];
+    [...copy.querySelectorAll(HAZARDS)].forEach((el, i) => el.replaceWith(boxLike(hazards[i])));
+    scrub(copy);
+    return copy;
+  };
+
   /** A copy of the page for the instant of a snapshot: one viewport of it, scrolled to where the visitor is. */
-  const buildClone = (): HTMLElement => {
+  const buildClone = (kind: Pending["kind"]): HTMLElement => {
     const { width, height } = viewport();
     const body = document.body;
     const wrapper = document.createElement("div");
@@ -228,34 +348,24 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
       pointerEvents: "none",
     });
     const inner = document.createElement("div");
-    // The copy shows the end state of the entrance animations and transitions it would otherwise restart (globals.css).
-    inner.className = `${body.className} pk-snap`;
+    // The copy would restart the page's entrance animations and transitions: the page that leaves shows their end
+    // state, the page that arrives holds them at their first frame, as the real page does under the canvas (globals.css).
+    inner.className = `${body.className} ${kind === "leaving" ? "pk-snap" : "pk-snap-in"}`;
     const computed = getComputedStyle(body);
     for (const prop of BODY_STYLE) inner.style.setProperty(prop, computed.getPropertyValue(prop));
     Object.assign(inner.style, { position: "relative", top: `${-window.scrollY}px`, width: `${width}px`, minHeight: `${body.scrollHeight}px` });
     for (const child of body.children) {
       if (child === canvas || child.matches(SKIP)) continue;
       const original = child as HTMLElement;
-      const copy = original.cloneNode(true) as HTMLElement;
-      // Canvases (the cube) do not clone their pixels: copy them into the clone's canvases.
-      const from = [...(original.matches("canvas") ? [original] : []), ...original.querySelectorAll("canvas")] as HTMLCanvasElement[];
-      const to = [...(copy.matches("canvas") ? [copy] : []), ...copy.querySelectorAll("canvas")] as HTMLCanvasElement[];
-      from.forEach((source, i) => {
-        const target = to[i];
-        if (!target || !source.width || !source.height) return;
-        target.width = source.width;
-        target.height = source.height;
-        try {
-          target.getContext("2d")?.drawImage(source, 0, 0);
-        } catch {
-          /* an unreadable canvas stays blank */
-        }
-      });
-      for (const el of [copy, ...copy.querySelectorAll("[id]")]) el.removeAttribute("id");
-      for (const el of [copy, ...copy.querySelectorAll(HOOK_SELECTOR)]) for (const name of HOOKS) el.removeAttribute(name);
-      for (const el of copy.querySelectorAll("[inert]")) el.removeAttribute("inert");
-      copy.removeAttribute("inert");
-      inner.append(copy);
+      // What is entirely off screen is never drawn: an empty box of its height stands in (the click would wait for the copy of
+      // the whole page otherwise, and the Work list, the roles and the rest are far below the first viewport).
+      if (offscreen(original, height)) inner.append(boxLike(original));
+      else if (original.matches("main")) {
+        const shell = original.cloneNode(false) as HTMLElement;
+        scrub(shell);
+        for (const section of original.children) shell.append(offscreen(section, height) ? boxLike(section) : deepCopy(section as HTMLElement));
+        inner.append(shell);
+      } else inner.append(deepCopy(original));
     }
     wrapper.append(inner);
     return wrapper;
@@ -265,23 +375,22 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
    * Lays the page out in a drawable child of the canvas, waits for the paint that reports it, uploads
    * it into `slot` and removes it. `onUploaded` runs inside that same paint event, so a frame drawn
    * there is on screen with the snapshot (no gap between the page and its voxels). Resolves false when
-   * the snapshot could not be taken (a lost context, a timeout, a newer run).
+   * the snapshot could not be taken (a lost context, a timeout, a newer snapshot).
    */
-  const snapshot = (slot: Slot, onUploaded: () => void): Promise<boolean> =>
+  const snapshot = (slot: Slot, kind: Pending["kind"], onUploaded: () => void): Promise<boolean> =>
     new Promise((resolve) => {
-      waiting?.(false);
+      pending?.settle(false);
       if (!kill || lost || disposed) return resolve(false);
       const t0 = performance.now();
-      const wrapper = buildClone();
-      const state = canvas.dataset.state;
-      if (state === "idle") canvas.dataset.state = "snapshot";
+      const wrapper = buildClone(kind);
+      performance.measure("pk-hic-clone", { start: t0, end: performance.now() }); // what building the copy costs, apart from the paint
+      if (canvas.dataset.state === "idle") canvas.dataset.state = "snapshot";
       canvas.append(wrapper);
-      if (size()) parked?.(); // the viewport changed since the last snapshot: the closed curtain is redrawn at the new size
+      if (size()) redraw(); // the viewport changed since the last snapshot: what is on screen is redrawn at the new size
       let timer = 0;
       const settle = (ok: boolean) => {
         window.clearTimeout(timer);
-        canvas.onpaint = null;
-        waiting = null;
+        if (pending?.settle === settle) pending = null;
         try {
           canvas.clearElementGeometry?.(wrapper);
         } catch {
@@ -291,15 +400,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
         if (canvas.dataset.state === "snapshot") canvas.dataset.state = "idle";
         resolve(ok);
       };
-      waiting = settle;
-      timer = window.setTimeout(() => settle(false), SNAPSHOT_TIMEOUT);
-      canvas.onpaint = (event: Event) => {
-        if (lost || disposed) return settle(false);
-        const changed = (event as unknown as { changedElements?: Iterable<Element> }).changedElements;
-        if (!changed || ![...changed].includes(wrapper)) {
-          canvas.requestPaint(); // the layout has not reached the paint yet: ask again
-          return;
-        }
+      const upload = () => {
         try {
           // Hit testing and the accessibility bounds of the drawable (it is inert; this keeps them honest).
           canvas.updateElementGeometry(wrapper, { canvasTransform: new DOMMatrix() });
@@ -310,7 +411,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
             slot.width = width;
             slot.height = height;
           }
-          gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, wrapper);
+          gl.texElementSubImage2D?.(gl.TEXTURE_2D, 0, 0, 0, wrapper);
           gl.generateMipmap(gl.TEXTURE_2D);
           if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) return settle(false);
           performance.measure("pk-hic-snapshot", { start: t0, end: performance.now() }); // the click-to-first-voxel cost, in the trace
@@ -320,127 +421,162 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
         }
         settle(true);
       };
+      pending = { wrapper, kind, upload, settle };
+      timer = window.setTimeout(() => settle(false), SNAPSHOT_TIMEOUT);
+      engage();
       canvas.requestPaint();
     });
 
-  // ---------------------------------------------------------------- playing a half
+  // ---------------------------------------------------------------- playing the halves
 
-  const stop = (completed: boolean) => {
-    window.clearTimeout(leadTimer);
-    leadTimer = 0;
-    waiting?.(false);
+  const progressOf = (layer: Layer, now: number) => Math.min(1, Math.max(0, (now - layer.start) / layer.duration));
+
+  /**
+   * One frame of what is playing. The shatter draws first, over an opaque ground; the assemble is drawn over it in the
+   * same frame, depth-tested against it, so the new page's voxels arrive between the old page's as they fly away.
+   * Reduced motion has one half at a time, a dither of the page's cells.
+   */
+  const render = (now: number) => {
+    if (!kill) return;
+    const out = leaving;
+    const into = arriving;
+    if (!out && !into) return;
+    const mip = mipLevel(kill.cell, dpr);
+    const frame = (layer: Layer) => ({ dir: layer.o.dir, origin: layer.o.origin, tone: toneOf(layer.o.accent), texture: layer.slot.texture, mip }) as const;
+    if ((into ?? out)!.o.dither) {
+      const layer = (into ?? out)!;
+      const progress = progressOf(layer, now);
+      kill.draw({ ...frame(layer), mode: "dither", progress, mix: ditherShare(into ? "uncover" : "cover", progress), opaque: true });
+      return;
+    }
+    if (out) kill.draw({ ...frame(out), mode: "kill", progress: progressOf(out, now), opaque: true });
+    else kill.fill();
+    if (into) {
+      const progress = progressOf(into, now);
+      kill.draw({ ...frame(into), mode: "assemble", progress: into.bare ? ASSEMBLE_LEAD_IN + progress * (1 - ASSEMBLE_LEAD_IN) : progress, opaque: true, over: !!out });
+    }
+  };
+
+  /** What is on screen, drawn again (the viewport changed). */
+  function redraw() {
+    if (leaving || arriving) render(performance.now());
+    else parked?.();
+  }
+
+  const resolveCover = (completed: boolean) => {
+    const done = settleCover;
+    settleCover = null;
+    done?.(completed);
+  };
+  const resolveUncover = (completed: boolean) => {
+    const done = settleUncover;
+    settleUncover = null;
+    done?.(completed);
+  };
+  const active = () => !!(leaving || arriving || pending);
+
+  /** Nothing is playing: no paint handler, no request, no animation frame. The canvas keeps the last frame drawn. */
+  const quiet = () => {
     canvas.onpaint = null;
     cancelAnimationFrame(beat);
     beat = 0;
-    const done = finish;
-    finish = null;
-    done?.(completed);
+  };
+
+  /** Stops everything and settles both halves as cut. A new transition (or a reset) starts from here. */
+  const abortAll = () => {
+    coverId++;
+    uncoverId++;
+    window.clearTimeout(leadTimer);
+    leadTimer = 0;
+    pending?.settle(false);
+    leaving = null;
+    arriving = null;
+    quiet();
+    resolveCover(false);
+    resolveUncover(false);
   };
 
   const idle = () => {
     parked = null;
     window.clearTimeout(leadTimer);
     leadTimer = 0;
-    canvas.onpaint = null;
-    cancelAnimationFrame(beat);
-    beat = 0;
+    quiet();
     canvas.dataset.state = "idle";
     delete canvas.dataset.mode;
     delete canvas.dataset.dir;
     if (!lost) kill?.clear();
   };
 
-  /** The frame of one half at `progress` (0 at the page, 1 at the ground). `cover`: the page leaves. `uncover`: it arrives. */
-  const draw = (half: "cover" | "uncover", o: CurtainOptions, slot: Slot, progress: number) => {
-    if (!kill) return;
-    const covering = half === "cover";
-    const frame = { dir: o.dir, origin: o.origin, tone: toneOf(o.accent), texture: slot.texture, mip: mipLevel(kill.cell, dpr), opaque: true } as const;
-    if (o.dither) kill.draw({ ...frame, mode: "dither", progress, mix: ditherShare(half, progress) });
-    else kill.draw({ ...frame, mode: covering ? "kill" : "assemble", progress });
+  /** A half could not be played: the page is already there, so the transition becomes a cut. */
+  const cut = () => {
+    abortAll();
+    idle();
+  };
+
+  /** The shatter is over; with nothing arriving yet, the curtain rests closed (the ground, as a still frame). */
+  const settleLeaving = () => {
+    leaving = null;
+    if (!arriving) {
+      kill?.fill();
+      parked = () => kill?.fill();
+      canvas.dataset.state = "closed";
+      if (!pending) quiet();
+    }
+    resolveCover(true);
+  };
+
+  const advance = (now: number) => {
+    if (leaving && progressOf(leaving, now) >= 1) settleLeaving();
+    if (arriving && progressOf(arriving, now) >= 1) {
+      // The last frame is the page: clearing the canvas shows the real DOM with no jump.
+      leaving = null;
+      arriving = null;
+      resolveCover(true);
+      idle();
+      resolveUncover(true);
+    }
+  };
+
+  const tick = () => {
+    drawn = performance.now();
+    render(drawn);
+    advance(drawn);
+  };
+
+  const onPaint = (event: Event) => {
+    if (lost || disposed || !kill) return cut();
+    const waiting = pending;
+    if (waiting) {
+      const changed = (event as unknown as { changedElements?: Iterable<Element> }).changedElements;
+      if (changed && [...changed].includes(waiting.wrapper)) waiting.upload(); // its own frame is drawn inside the upload
+      else if (leaving || arriving) tick();
+    } else tick();
+    if (active()) canvas.requestPaint();
   };
 
   /**
-   * Snapshots the page into `slot` and plays the half over `ms`. The first frame is drawn inside the
-   * paint event that uploaded the snapshot. `closed` is where the curtain rests: the ground.
+   * The paint loop is the clock, so a loop that stops (a page the browser has throttled, a paint that never comes) would
+   * hold the curtain. An animation frame watches it and draws the frame itself once a few have gone missing.
    */
-  const play = (half: "cover" | "uncover", o: CurtainOptions, slot: Slot, ms: (elapsed: number) => number): Promise<boolean> =>
-    new Promise((resolve) => {
-      stop(false); // a new run replaces the one in flight
-      if (!kill || lost || disposed) return resolve(false);
-      const began = performance.now();
-      let startedAt = 0;
-      let first = 0;
-      let duration = o.duration;
-      const run = (completed: boolean) => {
-        if (completed && half === "cover") {
-          kill?.fill();
-          parked = () => kill?.fill();
-          canvas.dataset.state = "closed";
-        } else {
-          idle();
-        }
-        resolve(completed);
-      };
-      finish = run;
-      const frame = (now: number) => {
-        const progress = Math.min(1, (now - startedAt) / duration);
-        draw(half, o, slot, progress);
-        return progress;
-      };
-      const begin = () => void snapshot(slot, () => {
-        // Inside the uploading paint: the snapshot and its first frame land together.
-        canvas.dataset.state = "running";
-        canvas.dataset.mode = o.dither ? "dither" : "shatter";
-        canvas.dataset.dir = String(o.dir);
-        startedAt = performance.now();
-        duration = Math.max(1, ms(startedAt - began));
-        first = frame(startedAt);
-      }).then((ok) => {
-        if (finish !== run) return; // replaced meanwhile: the newer run owns the canvas
-        if (!ok) {
-          stop(false);
-          return;
-        }
-        // The snapshot's paint is done; keep painting until the half is over: each `paint` draws a frame
-        // and asks for the next.
-        let drawn = performance.now();
-        const next = () => {
-          if (finish !== run) return;
-          if (lost || disposed || !kill) return stop(false);
-          drawn = performance.now();
-          const progress = frame(drawn);
-          if (progress >= 1) stop(true);
-          else canvas.requestPaint();
-        };
-        canvas.onpaint = next;
-        // The paint loop is the clock, so a loop that stops (a page the browser has throttled, a paint that never
-        // comes) would hold the curtain. An animation frame watches it and draws the frame itself once a few have gone missing.
-        const watch = () => {
-          beat = 0;
-          if (finish !== run) return;
-          if (performance.now() - drawn > STALL) next();
-          if (finish === run) beat = requestAnimationFrame(watch);
-        };
-        if (first >= 1) stop(true);
-        else {
-          canvas.requestPaint();
-          beat = requestAnimationFrame(watch);
-        }
-      });
-      // The cube scene's response to a kill plays on the live page first: the snapshot (and so the shattering
-      // cube) is taken `lead` ms in, with the flash gone, the ring running and the light falling.
-      const lead = half === "cover" ? Math.max(0, o.lead ?? 0) : 0;
-      if (lead > 0) leadTimer = window.setTimeout(begin, lead);
-      else begin();
-    });
+  const watch = () => {
+    beat = 0;
+    if (!active()) return;
+    if ((leaving || arriving) && performance.now() - drawn > STALL) tick();
+    if (active()) beat = requestAnimationFrame(watch);
+  };
 
-  // ---------------------------------------------------------------- context, resize, bfcache
+  const engage = () => {
+    canvas.onpaint = onPaint;
+    if (!beat) beat = requestAnimationFrame(watch);
+  };
+
+  // ---------------------------------------------------------------- context, resize
 
   const onLost = (event: Event) => {
     event.preventDefault(); // lets the browser restore the context
     lost = true;
     epoch++;
-    stop(false); // every pending cover/uncover resolves: the page is never left behind a curtain
+    abortAll(); // every pending cover/uncover resolves: the page is never left behind a curtain
     idle();
   };
   const onRestored = () => {
@@ -452,40 +588,89 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
   const onResize = () => {
     if (!kill || lost) return;
     size();
-    parked?.();
-  };
-  /** A page restored from the back-forward cache comes back with nothing in flight and its textures stale. */
-  const onPageShow = (event: PageTransitionEvent) => {
-    if (!event.persisted) return;
-    stop(false);
-    idle();
-    if (!lost) size();
+    redraw();
   };
   canvas.addEventListener("webglcontextlost", onLost);
   canvas.addEventListener("webglcontextrestored", onRestored);
   window.addEventListener("resize", onResize);
-  window.addEventListener("pageshow", onPageShow);
 
   const driver: CurtainDriver = {
+    // The page is hidden from the first frame, and the new one is drawn over the shatter: the controller pushes the route
+    // as soon as `onHidden` fires, and times the halves to overlap.
+    overlaps: true,
     async cover(o) {
       const asked = epoch;
       await ready;
-      if (epoch !== asked) return false;
-      return play("cover", o, ensureSlots().out, () => o.duration);
+      if (epoch !== asked || !kill || lost || disposed) return false;
+      abortAll(); // a new transition replaces the one in flight
+      const id = coverId;
+      const done = new Promise<boolean>((resolve) => (settleCover = resolve));
+      const begin = () => {
+        leadTimer = 0;
+        if (id !== coverId || !kill) return; // cancelled while it waited for the paint
+        const t0 = performance.now();
+        void snapshot(ensureSlots().out, "leaving", () => {
+          // Inside the uploading paint: the snapshot and its first frame land together.
+          const now = performance.now();
+          leaving = { o, slot: ensureSlots().out, start: now, duration: coverMs(o.duration, now - t0), bare: false };
+          canvas.dataset.state = "running";
+          canvas.dataset.mode = o.dither ? "dither" : "shatter";
+          canvas.dataset.dir = String(o.dir);
+          drawn = now;
+          render(now);
+          try {
+            o.onHidden?.(); // the page is under an opaque frame: the route may swap now
+          } catch {
+            /* the controller's callback never stops a frame */
+          }
+        }).then((ok) => {
+          if (id === coverId && !ok) cut();
+        });
+      };
+      // The cube scene's response to a kill plays on the live page first: the snapshot (and so the shattering
+      // cube) is taken `lead` ms in, with the flash gone, the ring running and the light falling.
+      const lead = Math.max(0, o.lead ?? 0);
+      if (lead > 0) leadTimer = window.setTimeout(begin, lead);
+      else {
+        // Copying the page takes tens of milliseconds: not inside the click's own task, or the click would wait for it to paint.
+        // One frame later, after that paint, the page is as it was (it is live under the curtain until the first frame).
+        requestAnimationFrame(() => (leadTimer = window.setTimeout(begin)));
+      }
+      return done;
     },
     async uncover(o) {
       const asked = epoch;
       await ready;
-      const began = performance.now();
       await cubeReady();
-      if (epoch !== asked) return; // reset (or a lost context) while it waited: nothing to play
-      const waited = performance.now() - began;
-      const completed = await play("uncover", o, ensureSlots().in, (elapsed) => assembleMs(o.duration, elapsed + waited));
-      if (!completed) idle();
+      if (epoch !== asked || !kill || lost || disposed) return; // reset (or a lost context) while it waited: nothing to play
+      if (arriving || settleUncover || pending?.kind === "arriving") {
+        // An assemble that is still in flight is replaced (a cover in flight is not: the shatter is what it plays over).
+        uncoverId++;
+        if (pending?.kind === "arriving") pending.settle(false);
+        arriving = null;
+        resolveUncover(false);
+      }
+      const id = ++uncoverId;
+      const done = new Promise<boolean>((resolve) => (settleUncover = resolve));
+      void snapshot(ensureSlots().in, "arriving", () => {
+        const now = performance.now();
+        const span = assembleSpan(now, o);
+        arriving = { o, slot: ensureSlots().in, start: span.start, duration: span.duration, bare: !leaving };
+        canvas.dataset.state = "running";
+        if (!leaving) {
+          canvas.dataset.mode = o.dither ? "dither" : "shatter";
+          canvas.dataset.dir = String(o.dir);
+        }
+        drawn = now;
+        render(now);
+      }).then((ok) => {
+        if (id === uncoverId && !ok) cut();
+      });
+      await done;
     },
     close(o) {
       if (!kill || lost || disposed) return;
-      stop(false);
+      abortAll();
       kill.fill();
       parked = () => kill?.fill();
       canvas.dataset.state = "closed";
@@ -494,7 +679,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
     },
     reset() {
       epoch++;
-      stop(false);
+      abortAll();
       idle();
     },
   };
@@ -510,12 +695,11 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
     driver,
     dispose() {
       disposed = true;
-      stop(false);
+      abortAll();
       abort.abort(lost ? "context-lost" : "disposed");
       canvas.removeEventListener("webglcontextlost", onLost);
       canvas.removeEventListener("webglcontextrestored", onRestored);
       window.removeEventListener("resize", onResize);
-      window.removeEventListener("pageshow", onPageShow);
       kill?.dispose();
       kill = null;
       if (!gl.isContextLost()) {

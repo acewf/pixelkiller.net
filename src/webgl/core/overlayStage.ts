@@ -28,6 +28,18 @@ export interface CurtainOptions {
    * kill is seen. The driver resolves `lead + duration` after it is called.
    */
   lead?: number;
+  /**
+   * Cover only, and only from a driver with `overlaps`: called once the page is hidden behind an opaque first frame,
+   * so the controller may swap the route while the cover is still playing.
+   */
+  onHidden?: () => void;
+  /**
+   * Uncover only: the absolute time (`performance.now()`) input returns. The driver fits the assemble inside it.
+   * `duration` is what is left of it when the call is made.
+   */
+  deadline?: number;
+  /** Uncover only: the earliest time the assemble may start (the cover is still making room for it). */
+  notBefore?: number;
   /** The cell is the accent cell: the curtain takes the accent colour instead of the ink. */
   accent: boolean;
   /** Reduced motion: swap cells in hash order instead of flying voxels. */
@@ -36,6 +48,11 @@ export interface CurtainOptions {
 
 /** What the transition controller drives. */
 export interface CurtainDriver {
+  /**
+   * True for a driver that draws the new page over the old one while the old one is still leaving (the hic stage): the
+   * controller then pushes the route when `cover` reports `onHidden`, and `uncover` is called while `cover` still plays.
+   */
+  readonly overlaps?: boolean;
   /** Closes the curtain. Resolves true once it covers the page, false if it had to be cut. */
   cover(options: CurtainOptions): Promise<boolean>;
   /** Opens it. Resolves when the page is clear (at once after a cut). */

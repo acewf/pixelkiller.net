@@ -12,6 +12,10 @@
  * - a page whose next request would be served another tier (the enhancer corrected the server's
  *   guess): a document navigation, because a client navigation would swap the root layout.
  *
+ * A driver that says it `overlaps` (the hic stage) hides the page behind an opaque first frame and reports it
+ * (`onHidden`): the route is pushed then, while the shatter still plays, and the new page is drawn over it. A driver
+ * that does not covers first and swaps after, as before.
+ *
  * Interactive content is `inert` only while pixels are in flight. A transition ends at
  * `startedAt + total` (tokens: kill.first for the first transition of a session, kill.later after):
  * a timer, not the last frame, releases input and moves focus.
@@ -38,6 +42,14 @@ const COUNT_KEY = "pk-transitions";
 const SCROLL_KEY = "pk-home-scroll";
 /** Nothing is left behind a curtain or an inert page for longer than this many times the kill's total. */
 const WATCHDOG_FACTOR = 3;
+/**
+ * With a driver that draws the page itself (hic) the scene's return from a kill (its light, its camera) happens under the
+ * canvas, where only the snapshot of the cube is seen: the return runs in this many ms once the home scene mounts, so the
+ * snapshot shows the cube settled and nothing jumps when the canvas lets go. (The assemble is what the visitor sees.)
+ */
+const SETTLED_BACK = 60;
+/** Past its deadline an overlapping driver gets this long (ms) to take its last frame off the page before input returns. */
+const RELEASE_GRACE = 100;
 
 /** What a navigation asks for. */
 export interface TransitionRequest {
@@ -150,7 +162,10 @@ function modeFor(): Mode {
   return tier === "hic" ? "dither" : "cut";
 }
 
-/** The two halves of a transition, in milliseconds: the curtain closing, and the new page opening. */
+/**
+ * The two halves of a transition, in milliseconds: the curtain closing, and the new page opening. These are the
+ * sequential halves; a driver that overlaps them shortens the cover to its shatter (`kill.shatterEnd`) and opens inside the total.
+ */
 function timing(mode: Mode): { coverMs: number; openMs: number } {
   if (mode === "wipe") return { coverMs: dur[4], openMs: dur[4] * killTokens.wipeExit };
   if (mode === "dither") return { coverMs: killTokens.dither / 2, openMs: killTokens.dither / 2 };
@@ -313,6 +328,24 @@ function driverFor(mode: Mode): CurtainDriver | null {
   return wipe;
 }
 
+/**
+ * The end of the opening: input and focus come back. A driver that overlaps the halves has fitted its assemble inside
+ * the deadline, but its last frame can land a frame or two after the timer; input waits for the canvas to let go (a moment
+ * at most), so the page is never live under pixels still flying.
+ */
+function releaseAfter(d: CurtainDriver | null, uncovering: Promise<unknown>, live: () => boolean, release: () => void): void {
+  if (!live()) return;
+  if (!d?.overlaps) return release();
+  let released = false;
+  const once = () => {
+    if (released || !live()) return;
+    released = true;
+    release();
+  };
+  void uncovering.then(once, once);
+  window.setTimeout(once, RELEASE_GRACE);
+}
+
 /** Ends the run in flight, whoever owns it: clears the phase, frees what it held, and makes its async block stale. */
 function finish(): void {
   gen++;
@@ -377,8 +410,12 @@ export function transition(input: TransitionRequest, { native = false } = {}): O
   const mine = ++gen;
   const live = () => gen === mine;
   active = true;
-  const { coverMs: half, openMs } = timing(mode);
-  const total = half + openMs;
+  const d = driverFor(mode);
+  const { coverMs: sequential, openMs } = timing(mode);
+  const total = sequential + openMs;
+  /** The new page is drawn over the shatter: the route is pushed during it, and the assemble starts at `assembleAt`. */
+  const overlap = mode === "curtain" && !!d?.overlaps;
+  const half = overlap ? total * killTokens.shatterEnd : sequential;
   // A new kill from the home page: the page stays live for the first 180 ms of the 1,500, so the flash, the
   // ring and the light dip read before it shatters. The lead comes out of the cover, so the swap, the
   // opening and the end of the transition are where they were.
@@ -386,7 +423,7 @@ export function transition(input: TransitionRequest, { native = false } = {}): O
   const coverMs = half - lead;
   announce(mode, mode === "curtain" ? total : 0, lead);
   // Home arrives after a panel (Back): the scene's light and camera return on this clock.
-  if (mode === "curtain" && target === "/" && location.pathname !== "/") startBack(total);
+  if (mode === "curtain" && target === "/" && location.pathname !== "/") startBack(overlap ? SETTLED_BACK : total);
   const accent = (request.slug ?? lastSlug) === accentSlug && accentSlug !== null;
   const options: CurtainOptions = {
     origin: originOf(request),
@@ -413,8 +450,12 @@ export function transition(input: TransitionRequest, { native = false } = {}): O
 
   void (async () => {
     try {
-      const d = driverFor(mode);
-      await d?.cover(options); // false (a lost context) means a cut: carry on with the swap
+      let hide = () => {};
+      const hidden = new Promise<void>((resolve) => (hide = resolve));
+      // false (a lost context) means a cut: carry on with the swap
+      const covered = Promise.resolve(d?.cover(overlap ? { ...options, onHidden: hide } : options)).catch(() => false);
+      // An overlapping driver reports the page hidden right after its first frame; the others, when the curtain is closed.
+      await (overlap ? Promise.race([hidden, covered]) : covered);
       if (!live()) return;
 
       let landed = target;
@@ -451,12 +492,23 @@ export function transition(input: TransitionRequest, { native = false } = {}): O
       // The total is the promise: what the swap took comes out of the opening, down to a floor.
       const now = performance.now();
       const duration = Math.max(startedAt + total - now, killTokens.openFloor);
+      const uncovering = Promise.resolve(
+        d?.uncover({
+          ...options,
+          dir: landed === "/" && startPath !== "/" ? -1 : options.dir,
+          duration,
+          deadline: now + duration,
+          // Over a shatter that is still playing, the assemble waits for its turn (spec: from 500 ms of 1,500).
+          notBefore: overlap ? startedAt + total * killTokens.assembleAt : undefined,
+        }),
+      );
       endTimer = window.setTimeout(() => {
-        if (!live()) return;
-        finish();
-        focusLanding(landed);
+        releaseAfter(d, uncovering, live, () => {
+          finish();
+          focusLanding(landed);
+        });
       }, duration);
-      await d?.uncover({ ...options, dir: landed === "/" && startPath !== "/" ? -1 : options.dir, duration });
+      await uncovering;
     } catch {
       if (live()) {
         cancel();
@@ -508,7 +560,10 @@ function revealAfterPop(from: string, to: string): void {
     dither: mode === "dither",
   };
   // The home page is back (browser Back): its environment returns as the page assembles.
-  if (mode === "curtain" && from !== "/" && to === "/") startBack(openMs * 2, performance.now() - 0.2 * openMs * 2);
+  if (mode === "curtain" && from !== "/" && to === "/") {
+    if (d.overlaps) startBack(SETTLED_BACK);
+    else startBack(openMs * 2, performance.now() - 0.2 * openMs * 2);
+  }
   const mine = ++gen;
   const live = () => gen === mine;
   active = true;
@@ -524,12 +579,14 @@ function revealAfterPop(from: string, to: string): void {
       if (!live()) return;
       scrollForLanding(to);
       flight("open");
+      const uncovering = Promise.resolve(d.uncover({ ...options, deadline: performance.now() + openMs }));
       endTimer = window.setTimeout(() => {
-        if (!live()) return;
-        finish();
-        focusLanding(to);
+        releaseAfter(d, uncovering, live, () => {
+          finish();
+          focusLanding(to);
+        });
       }, openMs);
-      await d.uncover(options);
+      await uncovering;
     } catch {
       if (live()) cancel();
     }

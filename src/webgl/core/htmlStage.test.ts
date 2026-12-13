@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { voxelShaders } from "../renderers/pixelKill";
 import { texturedKit } from "../renderers/pixelKillTextured";
-import { ASSEMBLE_FLOOR, assembleMs, ditherShare, mipLevel } from "./htmlStage";
+import { ASSEMBLE_FLOOR, assembleSpan, COVER_FLOOR, coverMs, END_GAP, ditherShare, mipLevel } from "./htmlStage";
 
 describe("mipLevel", () => {
   it("reads the level whose texel is one voxel cell", () => {
@@ -14,17 +14,42 @@ describe("mipLevel", () => {
   });
 });
 
-describe("assembleMs", () => {
-  it("is what is left of the time given", () => {
-    expect(assembleMs(550, 100)).toBe(450);
+describe("coverMs", () => {
+  it("is what is left of the shatter's time once the snapshot is taken", () => {
+    expect(coverMs(920, 120)).toBe(800);
   });
   it("holds a floor when the snapshot ate the time", () => {
-    expect(assembleMs(550, 500)).toBe(ASSEMBLE_FLOOR);
-    expect(assembleMs(550, 900)).toBe(ASSEMBLE_FLOOR);
+    expect(coverMs(920, 900)).toBe(COVER_FLOOR);
   });
-  it("never plays longer than it was given", () => {
-    expect(assembleMs(100, 90)).toBe(100); // the floor is capped by the time given
-    expect(assembleMs(100, 0)).toBe(100);
+  it("never plays longer than it was given (the dither's 200 ms half is shorter than the floor)", () => {
+    expect(coverMs(200, 30)).toBe(200);
+    expect(coverMs(200, 0)).toBe(200);
+  });
+});
+
+describe("assembleSpan", () => {
+  it("starts when the snapshot is in and ends a little before input returns", () => {
+    const span = assembleSpan(600, { deadline: 1500, duration: 900 });
+    expect(span.start).toBe(600);
+    expect(span.start + span.duration).toBe(1500 - END_GAP);
+  });
+  it("waits for the shatter to make room when the snapshot comes early", () => {
+    const span = assembleSpan(300, { notBefore: 500, deadline: 1500, duration: 1200 });
+    expect(span.start).toBe(500);
+    expect(span.start + span.duration).toBe(1500 - END_GAP);
+  });
+  it("does not wait when the snapshot comes late", () => {
+    expect(assembleSpan(700, { notBefore: 500, deadline: 1500, duration: 800 }).start).toBe(700);
+  });
+  it("holds a floor when the snapshot ate the time", () => {
+    expect(assembleSpan(1400, { deadline: 1500, duration: 400 }).duration).toBe(ASSEMBLE_FLOOR);
+  });
+  it("the floor is never longer than the time it was given", () => {
+    expect(assembleSpan(1400, { deadline: 1500, duration: 100 }).duration).toBe(100);
+  });
+  it("without a deadline plays the duration it was given", () => {
+    const span = assembleSpan(100, { duration: 600 });
+    expect(span.start + span.duration).toBe(700 - END_GAP);
   });
 });
 

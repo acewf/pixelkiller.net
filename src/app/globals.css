@@ -1320,9 +1320,12 @@ html[data-cursor="on"] .pk-cursor {
   display: none;
 }
 
-/* The copy of the page the html-in-canvas stage lays out inside its canvas for a snapshot: a clone starts every
-   animation again, so it jumps to their end state instead (time-based ones; scroll-driven ones follow the clone's
-   own position, which is the visitor's). */
+/* The copies of the page the html-in-canvas stage lays out inside its canvas for a snapshot. A clone starts every
+   animation again, so each copy is put where the real page is:
+   - `pk-snap`, the page that leaves: the end state of the time-based animations and transitions (scroll-driven ones
+     follow the clone's own position, which is the visitor's);
+   - `pk-snap-in`, the page that arrives: the entrance animations held at their first frame, as the real page is held
+     while the canvas covers it (below). */
 .pk-snap,
 .pk-snap * {
   animation-duration: 0s !important;
@@ -1330,6 +1333,23 @@ html[data-cursor="on"] .pk-cursor {
   animation-iteration-count: 1 !important;
   animation-fill-mode: both !important;
   transition: none !important;
+}
+
+.pk-snap-in,
+.pk-snap-in * {
+  transition: none !important;
+}
+
+/* The html-in-canvas tier holds the entrance animations (the headline's rise, the fades) while its canvas is on
+   screen and lets them play when the canvas lets go. The canvas shows the arriving page at their first frame, so
+   the last frame it draws is the page the moment the animations start: no jump, and the headline rises in view
+   (spec 11: "at 1,150 the panel heading lines rise"). Keyed on the canvas, so a snapshot that failed does not hold
+   the page's text back. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-enhancer="hic"][data-transition]:has(canvas.pk-curtain:is([data-state="running"], [data-state="closed"])) :is(.line-mask > span, .fade-in),
+  .pk-snap-in :is(.line-mask > span, .fade-in) {
+    animation-play-state: paused;
+  }
 }
 
 /* A link that is scrolled to (a click, a focus) clears the fixed header. */

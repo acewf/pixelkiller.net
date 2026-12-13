@@ -38,6 +38,12 @@ function whenIdle(task: () => void, timeout = 1200): () => void {
   return () => window.clearTimeout(id);
 }
 
+/** Runs `task` as soon as the current one is done. */
+function soon(task: () => void): () => void {
+  const id = window.setTimeout(task);
+  return () => window.clearTimeout(id);
+}
+
 /**
  * Mounts the renderer the active theme asks for, coloured from the theme's
  * custom properties. Remounts when <html data-theme> changes and when a lost
@@ -77,7 +83,9 @@ export function mountScene(
   };
   const scheduleMount = () => {
     cancelIdle?.();
-    cancelIdle = whenIdle(mount);
+    // A page that is being navigated to (a transition is under way, and the curtain waits for this scene) mounts at once:
+    // idle time would come after the assemble has started.
+    cancelIdle = root.dataset.transition ? soon(mount) : whenIdle(mount);
   };
   const unmount = () => {
     cancelIdle?.();

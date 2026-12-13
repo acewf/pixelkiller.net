@@ -155,7 +155,9 @@ test.describe("navigation plays the transition", () => {
     } else {
       // hic and overlay both draw voxels on the curtain canvas (hic carries the page's pixels: e2e/hic.spec.ts).
       expect(samples.some((s) => s.surface === "running")).toBe(true);
-      expect(samples.some((s) => s.surface === "closed")).toBe(true);
+      // The overlay tier closes the curtain, swaps the route, then opens it. The hic stage draws the new page over the
+      // shatter, so on a route that arrives in time the curtain is never parked closed (that is the dark gap #18 removed).
+      expect(samples.some((s) => s.surface === "closed")).toBe(kind !== "hic");
       expect(flightMs(samples)).toBeGreaterThan(FIRST_MIN);
       expect(inertMs(samples)).toBeLessThan(FIRST_MAX);
       await expect(page.locator("canvas.pk-curtain")).toHaveAttribute("data-state", "idle");
@@ -546,7 +548,7 @@ test.describe("reduced motion", () => {
     const flew = samples.some((s) => s.phase === "cover" || s.phase === "swap" || s.phase === "open");
     if (kind === "hic") {
       expect(flew).toBe(true);
-      expect(flightMs(samples)).toBeLessThan(1000);
+      expect(flightMs(samples)).toBeLessThan(1200); // 400 ms of dither, the route, and the floor on the opening; not the 1.5 s of a kill
     } else {
       expect(flew).toBe(false);
     }
@@ -599,7 +601,11 @@ test.describe("failure paths", () => {
     await page.waitForLoadState("networkidle"); // an open request would keep the page out of the cache
     await page.goto(path("/does-not-exist"));
     await page.evaluate(() => history.back());
-    await expect(page.locator("#hero-title")).toBeVisible();
+    // The page comes back where it was left: the hic stage pushes the route while the old page is still shattering, so by now
+    // that may be the panel, not home.
+    const home = page.locator("#hero-title");
+    const panel = page.locator("h1[data-panel-heading]");
+    await expect(home.or(panel)).toBeVisible();
     if (chrome) {
       // Chrome restores from the back-forward cache (Playwright disables it by default; see the config).
       await expect.poll(() => page.evaluate(() => (window as unknown as { __pageshow: boolean[] }).__pageshow)).toContain(true);
@@ -607,9 +613,15 @@ test.describe("failure paths", () => {
     await idle(page);
     if (kind !== "css") await expect(page.locator("canvas.pk-curtain")).toHaveAttribute("data-state", "idle");
     // And it works again.
-    await plan(page).click();
-    await expect(page).toHaveURL(new RegExp(`/work/${SLUG}`));
-    await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+    if (await home.isVisible()) {
+      await plan(page).click();
+      await expect(page).toHaveURL(new RegExp(`/work/${SLUG}`));
+      await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+    } else {
+      await page.locator("main a[data-transition-link][href='/']").click();
+      await expect(home).toBeVisible();
+      await idle(page);
+    }
   });
 });
 

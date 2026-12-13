@@ -129,6 +129,13 @@ export const kill = {
   later: 1100,
   /** Share of the total the curtain takes to close; the rest is the new page assembling. */
   coverShare: 0.5,
+  /**
+   * With a driver that overlaps the halves (the html-in-canvas tier): the shatter runs until this share of the total
+   * (1,100 of 1,500 ms, spec 11 choreography 3), starting at the lead, and the new page assembles from `assembleAt`
+   * (500 ms) to the total, over it.
+   */
+  shatterEnd: 11 / 15,
+  assembleAt: 1 / 3,
   /** Reduced motion with the html-in-canvas tier: a per-cell dither swap. Other tiers cut. */
   dither: 400,
   /** The curtain takes at least this long to fall away, however long the route swap ate of the total. */

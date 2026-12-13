@@ -881,6 +881,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
         timer?.end();
         const gpuDone = timer?.drain() ?? { latest: null, all: [] };
         sampler?.end(gpuDone.all);
+        // A frame is in the canvas and the environment is not mid-return: the html-in-canvas stage may copy it (a kept buffer holds it).
+        if (canvas.dataset.drawn === undefined && !relight && !environmentDipped()) canvas.dataset.drawn = "";
 
         // Quality ladder: judged on what the frame cost, not on how often the browser asked for one.
         // The intro is not judged: its first frames pay for shader start-up.

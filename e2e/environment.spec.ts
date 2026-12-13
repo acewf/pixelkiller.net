@@ -70,7 +70,7 @@ async function open(page: Page) {
 
 test.describe("kill and Back drive the cube environment", () => {
   test("a kill flashes the cell, runs the ring, dips the light and pushes the camera, and Back returns them", async ({ page }) => {
-    await open(page);
+    const kind = await open(page);
     const hot = await pressACell(page);
     await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
 
@@ -85,8 +85,15 @@ test.describe("kill and Back drive the cube environment", () => {
     if (first.t! < 85) expect(kill.some((s) => s.flash > 0.2)).toBe(true);
     expect(kill.filter((s) => s.t! >= 90).every((s) => s.flash === 0)).toBe(true);
     // The light falls to a quarter and the camera pushes in before the cover closes (the scene is unmounted at the swap).
-    expect(Math.min(...kill.map((s) => s.light))).toBeLessThan(0.35);
-    expect(Math.max(...kill.map((s) => s.push))).toBeGreaterThan(0.95);
+    // The hic stage swaps as soon as its opaque first frame is up (the dip, from 120 to 680 ms, would be under it), so there the
+    // scene is gone a few frames in: the light has begun to fall and the camera to push, and the page is already hidden.
+    if (kind === "hic") {
+      expect(Math.min(...kill.map((s) => s.light))).toBeLessThan(1);
+      expect(Math.max(...kill.map((s) => s.push))).toBeGreaterThan(0);
+    } else {
+      expect(Math.min(...kill.map((s) => s.light))).toBeLessThan(0.35);
+      expect(Math.max(...kill.map((s) => s.push))).toBeGreaterThan(0.95);
+    }
     // The ring only ever grows while it is running.
     const radii = kill.filter((s) => s.ring > 0).map((s) => s.radius);
     expect(radii).toEqual([...radii].sort((a, b) => a - b));
@@ -103,7 +110,8 @@ test.describe("kill and Back drive the cube environment", () => {
     await page.waitForTimeout(100);
     const back = (await samples(page)).slice(before).filter((s) => s.mounted);
     expect(back.some((s) => s.light < 0.6 && s.dipped)).toBe(true); // it came back dipped, not at once
-    expect(back.some((s) => s.light > 0.3 && s.light < 0.95)).toBe(true); // and relit over time
+    // and relit over time (in the hic tier the relight is 60 ms, under the canvas: only the snapshot of the settled cube is seen)
+    if (kind !== "hic") expect(back.some((s) => s.light > 0.3 && s.light < 0.95)).toBe(true);
     const now = await page.evaluate(() => (window as unknown as { __pkScene: { fx(): Fx } }).__pkScene.fx());
     expect(now.dipped).toBe(false);
     expect(now.push).toBe(0);

@@ -38,12 +38,15 @@ export function settle(served: Tier, stages: Partial<Record<Tier, Stage>>): () =
   document.documentElement.dataset.nextTier = remember ? detected : served;
   const lower = RANK[detected] < RANK[served];
 
-  // Tells the cube scene what this browser can run, before it creates a context.
-  document.documentElement.dataset.detected = detected;
-  window.dispatchEvent(new Event(DETECTED_EVENT));
-
   // Same or higher: this page's own tier. Lower: the tier the browser can really run.
   const run = lower ? detected : served;
+
+  // Tells the cube scene what this browser can run, and which tier will actually run, before it creates a context
+  // (its context keeps the drawing buffer only for the hic stage, which copies the cube into its snapshots).
+  document.documentElement.dataset.detected = detected;
+  document.documentElement.dataset.runTier = run;
+  window.dispatchEvent(new Event(DETECTED_EVENT));
+
   stages[run]?.()
     .then((m) => {
       if (!cancelled) stop = m.activate();

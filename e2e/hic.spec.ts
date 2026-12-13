@@ -32,8 +32,15 @@ function watchErrors(page: Page): string[] {
 async function boot(page: Page, url = "/", enhancer = "hic") {
   await page.addInitScript(() => {
     sessionStorage.setItem("pk-intro", "1");
-    const log = { states: [] as string[], modes: [] as string[], dirs: [] as string[], children: [] as { drawable: boolean; hidden: boolean; inert: boolean; ids: number; hooks: number }[], paints: 0, requests: 0 };
+    const log = { states: [] as string[], modes: [] as string[], dirs: [] as string[], children: [] as Child[], pushes: [] as [number, string | undefined][], paints: 0, requests: 0 };
     (window as unknown as { __hic: typeof log }).__hic = log;
+    // The route is pushed through history.pushState: when, and what the curtain was doing.
+    const push = history.pushState.bind(history);
+    history.pushState = (...args: Parameters<History["pushState"]>) => {
+      log.pushes.push([performance.now(), document.querySelector<HTMLCanvasElement>("canvas.pk-curtain")?.dataset.state]);
+      return push(...args);
+    };
+    addEventListener("pointerdown", () => ((window as unknown as { __down: number }).__down = performance.now()), { capture: true });
     const request = HTMLCanvasElement.prototype.requestPaint;
     if (request) {
       HTMLCanvasElement.prototype.requestPaint = function () {
@@ -55,7 +62,20 @@ async function boot(page: Page, url = "/", enhancer = "hic") {
           }
           for (const n of r.addedNodes) {
             const el = n as HTMLElement;
-            log.children.push({ drawable: el.hasAttribute("drawable"), hidden: el.getAttribute("aria-hidden") === "true", inert: el.inert, ids: el.querySelectorAll("[id]").length, hooks: el.querySelectorAll("[data-panel-heading],[data-plan-cell],[data-transition-link]").length });
+            const sections = [...(el.querySelector("main")?.children ?? [])];
+            const real = [...(document.querySelector("main")?.children ?? [])];
+            log.children.push({
+              drawable: el.hasAttribute("drawable"),
+              hidden: el.getAttribute("aria-hidden") === "true",
+              inert: el.inert,
+              ids: el.querySelectorAll("[id]").length,
+              hooks: el.querySelectorAll("[data-panel-heading],[data-plan-cell],[data-transition-link]").length,
+              embedded: el.querySelectorAll("iframe, video, audio, embed, object").length,
+              named: el.querySelectorAll("[name]:is(form, input, select, textarea, button, fieldset, output)").length,
+              kind: (el.firstElementChild?.className ?? "").includes("pk-snap-in") ? "in" : "out",
+              sections: sections.map((c) => [c.childElementCount, Math.round(c.getBoundingClientRect().height)]),
+              real: real.map((c) => Math.round(c.getBoundingClientRect().height)),
+            });
           }
         }
       }).observe(canvas, { attributes: true, childList: true });
@@ -66,7 +86,9 @@ async function boot(page: Page, url = "/", enhancer = "hic") {
   await page.waitForFunction((kind) => document.documentElement.dataset.enhancer === kind && !!document.querySelector("canvas.pk-curtain"), enhancer);
 }
 
-type Hic = { states: string[]; modes: string[]; dirs: string[]; children: { drawable: boolean; hidden: boolean; inert: boolean; ids: number; hooks: number }[]; paints: number; requests: number };
+/** What the recorder notes about each copy of the page the stage lays out inside its canvas. */
+type Child = { drawable: boolean; hidden: boolean; inert: boolean; ids: number; hooks: number; embedded: number; named: number; kind: "in" | "out"; sections: number[][]; real: number[] };
+type Hic = { states: string[]; modes: string[]; dirs: string[]; children: Child[]; pushes: [number, string | undefined][]; paints: number; requests: number };
 const hic = (page: Page) => page.evaluate(() => (window as unknown as { __hic: Hic }).__hic);
 const idle = async (page: Page) => {
   await expect(page.locator("html")).not.toHaveAttribute("data-transition", /.+/);
@@ -91,8 +113,9 @@ async function frozenClick(page: Page, lead = 180) {
   await page.clock.pauseAt(new Date(Date.now() + 60_000));
   await plan(page).click();
   // A new kill keeps the page live for its first 180 ms (#23: the flash and the ring read before it shatters);
-  // the snapshot is taken after that, so run the clock through it. The cover itself is 570 ms of the first 750.
-  if (lead > 0) await page.clock.runFor(lead);
+  // the snapshot is taken after that, so run the clock through it. Without a lead the snapshot waits one frame, so the
+  // click paints first (the copy of the page would hold the click's own paint otherwise).
+  await page.clock.runFor(lead > 0 ? lead : 40);
   await expect.poll(() => page.locator("canvas.pk-curtain").getAttribute("data-state")).toBe("running");
 }
 /** Only the stage's canvas stays visible: what is left on screen is what the voxels carry, not the page underneath. */
@@ -112,7 +135,7 @@ test.describe("the textured kill", () => {
     await boot(page);
     await page.waitForTimeout(1500);
     await frozenClick(page);
-    await runFor(page, 250); // 44% of the 570 ms cover that follows the 180 ms lead
+    await runFor(page, 250); // 27% of the 920 ms shatter that follows the 180 ms lead
     const restore = await canvasOnly(page);
     const mid = await lum(await page.screenshot());
     await restore();
@@ -128,6 +151,8 @@ test.describe("the textured kill", () => {
   });
 
   test("the first frame is the page: no jump when the canvas takes over, and none when it lets go", async ({ page }) => {
+    // The route is pushed as soon as the page is hidden; here it never arrives, so the page under the canvas is the one it hides.
+    await page.route((url) => url.searchParams.has("_rsc"), () => {});
     await boot(page);
     await page.waitForTimeout(1500);
     await page.mouse.move(1104, 709); // the pointer where the click will land: the page's parallax already follows it
@@ -172,13 +197,166 @@ test.describe("the textured kill", () => {
     const log = await hic(page);
     expect(log.children.length).toBeGreaterThanOrEqual(2); // the outgoing and the incoming page
     // And it carries no ids or lookup hooks, so nothing finds the copy instead of the page.
-    for (const child of log.children) expect(child).toEqual({ drawable: true, hidden: true, inert: true, ids: 0, hooks: 0 });
+    for (const child of log.children) expect(child).toMatchObject({ drawable: true, hidden: true, inert: true, ids: 0, hooks: 0 });
     expect(await page.locator("canvas.pk-curtain").evaluate((c) => c.children.length)).toBe(0);
     // The page's own nodes are where React put them: main sits directly under <body>, outside any canvas.
     expect(await page.evaluate(() => document.querySelector("main")?.parentElement === document.body)).toBe(true);
     expect(await page.evaluate(() => !!document.querySelector("canvas[content] main"))).toBe(false);
     expect(await page.evaluate(() => performance.getEntriesByName("pk-hic-snapshot").length)).toBeGreaterThanOrEqual(2);
     expect(errors).toEqual([]);
+  });
+});
+
+test.describe("the overlap (#18)", () => {
+  test("the route is pushed during the shatter, and the new page assembles over it: the curtain is never parked closed", async ({ page }) => {
+    const errors = watchErrors(page);
+    await boot(page);
+    await page.waitForTimeout(1000);
+    await plan(page).click();
+    await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    const log = await hic(page);
+    // `closed` is the curtain waiting with nothing arriving: the dark gap. A route on time never shows it.
+    expect(log.states).not.toContain("closed");
+    expect(log.pushes).toHaveLength(1);
+    const [at, state] = log.pushes[0];
+    expect(state).toBe("running"); // pushed while the first frame stands, not after the cover
+    const down = await page.evaluate(() => (window as unknown as { __down: number }).__down);
+    expect(at - down).toBeLessThan(900); // the shatter lasts until 1,100 ms
+    expect(errors).toEqual([]);
+  });
+
+  test("the copy is light: sections far below the fold are empty boxes of their height, and media and named controls are not copied", async ({ page }) => {
+    await boot(page);
+    await page.waitForTimeout(1000);
+    await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.setAttribute("data-pk-probe", "");
+      probe.style.cssText = "position:fixed;top:8px;left:8px;width:200px;z-index:1;display:flex;gap:4px";
+      probe.innerHTML = '<iframe title="x" width="60" height="40"></iframe><video width="60" height="40"></video><input type="radio" name="g" checked><input type="radio" name="g"><select name="s"></select>';
+      document.body.append(probe);
+    });
+    await plan(page).click();
+    await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    const [leaving] = (await hic(page)).children;
+    expect(leaving.kind).toBe("out");
+    expect(leaving.embedded).toBe(0);
+    expect(leaving.named).toBe(0);
+    // At the top of the home page, the first viewport holds the hero: everything past it is a bare box of the same height.
+    expect(leaving.sections.length).toBeGreaterThan(3);
+    expect(leaving.sections.length).toBe(leaving.real.length);
+    const boxes = leaving.sections.filter(([kids]) => kids === 0);
+    expect(boxes.length).toBeGreaterThanOrEqual(3);
+    leaving.sections.forEach(([, height], i) => expect(Math.abs(height - leaving.real[i])).toBeLessThanOrEqual(1));
+    expect(leaving.sections[0][0]).toBeGreaterThan(0); // the hero is on screen: copied
+  });
+
+  test("the cube's drawing buffer is kept only where the hic stage runs", async ({ page }) => {
+    const kept = () => page.locator("canvas.pk-stage").evaluate((c: HTMLCanvasElement) => c.getContext("webgl2")?.getContextAttributes()?.preserveDrawingBuffer);
+    await boot(page);
+    await expect(page.locator("canvas.pk-stage")).not.toHaveAttribute("data-stage", "pending");
+    expect(await kept()).toBe(true);
+    // The same browser, served the overlay tier by a pin: nothing snapshots the cube, so nothing pays for the kept buffer.
+    await boot(page, "/?tier=overlay", "overlay");
+    await expect(page.locator("canvas.pk-stage")).not.toHaveAttribute("data-stage", "pending");
+    expect(await kept()).toBe(false);
+  });
+
+  test("later kills end by 1.4 s from the click, and the first by 1.9 s", async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __down: number; __up: number };
+      addEventListener("pointerdown", () => ((w.__down = performance.now()), (w.__up = 0)), { capture: true });
+      const watch = () => {
+        new MutationObserver(() => {
+          const main = document.querySelector("main");
+          if (!document.documentElement.dataset.transition && main && !main.inert) w.__up ||= performance.now();
+        }).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ["inert", "data-transition"] });
+      };
+      document.addEventListener("DOMContentLoaded", watch);
+    });
+    await boot(page);
+    await page.waitForTimeout(1500);
+    const took = async (click: () => Promise<void>) => {
+      await click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __up: number }).__up), { timeout: 8000 }).toBeGreaterThan(0);
+      await idle(page);
+      const t = await page.evaluate(() => (window as unknown as { __up: number; __down: number }).__up - (window as unknown as { __down: number }).__down);
+      await page.waitForTimeout(600);
+      return t;
+    };
+    const first = await took(() => plan(page).click());
+    const home = await took(() => page.locator("main a[data-transition-link][href='/']").click());
+    const again = await took(() => plan(page).click());
+    expect(first).toBeLessThan(1900); // 1,500 ms by the token, and the click's own task
+    expect(home).toBeLessThan(1400); // 1,100 ms: the snapshot's cost comes out of the shatter, not on top of it
+    expect(again).toBeLessThan(1400);
+  });
+
+  test("home arrives as the canvas lets go: the last assembled frame is the page, headline and all", async ({ page }) => {
+    await boot(page);
+    await page.waitForTimeout(1200);
+    await plan(page).click();
+    await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    await page.waitForTimeout(600);
+    // Entrance animations stay at their first frame, so the page is compared at the moment they start, not 100 ms into them.
+    await page.addStyleTag({ content: ".line-mask > span, .fade-in { animation-play-state: paused !important; }" });
+    await page.clock.install();
+    await page.clock.pauseAt(new Date(Date.now() + 60_000));
+    await page.locator("main a[data-transition-link][href='/']").click();
+    // A later kill: 1,100 ms, its assemble ending at 1,066. Step the page's clock to 1,040, giving the real route time to arrive.
+    // A frame at a time: the cube's first draw waits for an observer callback in real time, and the stage's wait for it
+    // (500 ms on the page's clock) must not run out inside a few steps.
+    let cubeDrawn = false;
+    for (let t = 0; t < 1040; t += 16) {
+      await page.clock.runFor(16);
+      await page.waitForTimeout(30);
+      // Under load the cube's scene mounts slower than the page's clock runs (the stage waits 500 ms of it for the first frame):
+      // slow the clock down until that frame is in.
+      if (!cubeDrawn && (await page.evaluate(() => location.pathname)) === "/") {
+        cubeDrawn = await page.evaluate(() => document.querySelector<HTMLElement>("canvas.pk-stage")?.dataset.drawn !== undefined);
+        if (!cubeDrawn) await page.waitForTimeout(100);
+      }
+    }
+    await expect(page.locator("canvas.pk-curtain")).toHaveAttribute("data-state", "running");
+    expect(await page.evaluate(() => location.pathname)).toBe("/");
+    await page.waitForTimeout(300); // the paint event draws the frozen frame
+    const shown = await lum(await page.screenshot());
+    // The page under the canvas at the same instant: what the visitor sees the moment it lets go.
+    const hide = await page.addStyleTag({ content: "canvas.pk-curtain { visibility: hidden !important; }" });
+    await page.waitForTimeout(300);
+    const under = await lum(await page.screenshot());
+    expect(shown.width).toBe(under.width);
+    const diff = (a: { lum: Float32Array; width: number }, b: { lum: Float32Array }, box = { x0: 0, y0: 0, x1: a.width, y1: a.lum.length / a.width }) => {
+      let changed = 0;
+      let sum = 0;
+      let n = 0;
+      for (let y = box.y0; y < box.y1; y++) {
+        for (let x = box.x0; x < box.x1; x++) {
+          const d = Math.abs(a.lum[y * a.width + x] - b.lum[y * a.width + x]);
+          sum += d;
+          if (d > 48) changed++;
+          n++;
+        }
+      }
+      return { mean: sum / n, changed: changed / n };
+    };
+    // The headline is white type on near black: a snapshot that showed it risen while the page begins to rise differs on 5-8% of the screen.
+    const whole = diff(shown, under);
+    expect(whole.mean).toBeLessThan(3);
+    expect(whole.changed).toBeLessThan(0.02);
+
+    // And once the canvas has gone idle and the clock has run on, the headline is where the last frame had it
+    // (the cube, the light and the readout have moved on by then: they are the scene's own motion).
+    await hide.evaluate((el) => (el as Element).remove());
+    await page.clock.runFor(300);
+    await idle(page);
+    await page.waitForTimeout(300);
+    const after = await lum(await page.screenshot());
+    const headline = diff(shown, after, { x0: 0, y0: 230, x1: 760, y1: 530 });
+    expect(headline.mean).toBeLessThan(3);
+    expect(headline.changed).toBeLessThan(0.02);
   });
 });
 
