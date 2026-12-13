@@ -4,22 +4,41 @@ import { hSpan, type Extent } from "../src/webgl/eras/build";
 import { allScripts, collectScripts, ERA_MODULE, ERA_STAGE, path, project } from "./helpers";
 
 /**
- * The era stage (#30): the canvas under Work, its director and the voxel hand-over. Under `?perf` the director
- * exposes `window.__pkEra` (builds, `h`, cubes drawn last frame, frames drawn). The WebGL checks run in the
- * chrome-hic project; the css project checks that none of this is ever downloaded.
+ * The era stage (#30, #31): the canvas under Work, its director, the voxel hand-over, and the era modules (Undrd,
+ * Ledger, Gamesys, Nutri-Ventures). Under `?perf` the director exposes `window.__pkEra` (builds, `h`, cubes drawn last
+ * frame, the Gamesys win's cubes, frames drawn, each module's own state). The WebGL checks run in the chrome-hic
+ * project; the css project checks that none of this is ever downloaded.
  */
 
 interface EraHook {
   builds: number[];
   h: number[];
   cubes: number;
+  burst: number;
   frames: number;
   era: number;
   loaded: string[];
 }
+/** An era module's own state, as its `debug()` reports it. */
+const stateOf = <T,>(page: Page, id: string) =>
+  page.evaluate((era) => (window as unknown as { __pkEra: { state(id: string): unknown } }).__pkEra.state(era), id) as Promise<T>;
+interface Reels {
+  line: number[];
+  spin: number;
+  pay: number;
+  wins: number;
+  burst: number;
+}
 const hook = (page: Page) => page.evaluate(() => (window as unknown as { __pkEra?: EraHook }).__pkEra && { ...(window as unknown as { __pkEra: EraHook }).__pkEra, builds: [...(window as unknown as { __pkEra: EraHook }).__pkEra.builds], h: [...(window as unknown as { __pkEra: EraHook }).__pkEra.h] });
 const POOL = { wide: 297, narrow: 90 };
+/** The Gamesys win: gold cubes, 40 from 900 px up, 18 below. */
+const BURST = { wide: 40, narrow: 18 };
 const UNDRD_ROW = "undrd-control";
+const NUTRI_ROW = "nutri-ventures";
+/** Eras by their place in Work (0-based), as the hand-overs count them. */
+const ERA = { undrd: 0, ledger: 1, gamesys: 3, nutri: 4 } as const;
+/** The eras that bend their build (their modules' `lead` and `tail`): the hand-overs are measured with them. */
+const BENDS: Record<string, Partial<Extent>> = { gamesys: { tail: 0.8 }, "nutri-ventures": { lead: 0.9 } };
 
 test.beforeEach(async ({ page }) => {
   await page.route(/umami\.undrd\.app/, (route) => route.abort());
@@ -52,13 +71,15 @@ async function scrollTo(page: Page, y: number) {
 }
 
 /** The eras' extents in the document, as the director measures them. */
-const extents = (page: Page): Promise<Extent[]> =>
-  page.evaluate(() =>
-    [...document.querySelectorAll("#work section[data-era]")].map((s) => {
-      const r = s.getBoundingClientRect();
-      return { top: r.top + scrollY, bot: r.bottom + scrollY };
-    }),
-  );
+const extents = async (page: Page): Promise<Extent[]> =>
+  (
+    await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>("#work section[data-era]")].map((s) => {
+        const r = s.getBoundingClientRect();
+        return { id: s.dataset.era!, top: r.top + scrollY, bot: r.bottom + scrollY };
+      }),
+    )
+  ).map(({ id, ...e }) => ({ ...e, ...BENDS[id] }));
 
 /** The scroll position at the middle of hand-over j (0: floor to Undrd, 1: Undrd to Ledger, ... 9: Novabase to floor). */
 async function handOver(page: Page, j: number, at = 0.5) {
@@ -89,12 +110,19 @@ test.describe("css tier", () => {
     expect(scripts.length).toBeGreaterThan(0);
     for (const { url, body } of scripts) {
       expect(body, `era stage in ${url}`).not.toContain(ERA_STAGE);
-      expect(body, `era module in ${url}`).not.toContain(ERA_MODULE("undrd"));
+      for (const id of ["undrd", "ledger", "gamesys", "nutri-ventures"]) expect(body, `era module ${id} in ${url}`).not.toContain(ERA_MODULE(id));
     }
     await expect(page.locator("canvas.pk-era-stage")).toBeHidden();
-    // The css tier's own floor: the grid plane and Undrd's plate.
+    // The css tier's own floor: the grid plane and each built era's plate.
     await expect(page.locator(".pk-grid-plane")).toHaveCount(1);
-    await expect(page.locator("#era-undrd .pk-plate svg")).toHaveCount(1);
+    for (const id of ["undrd", "ledger", "gamesys", "nutri-ventures"]) {
+      await expect(page.locator(`#era-${id} .pk-plate svg`), id).toHaveCount(1);
+      // A plate is inline SVG of at most 6 kB.
+      expect((await page.locator(`#era-${id} .pk-plate`).innerHTML()).length, id).toBeLessThanOrEqual(6000);
+    }
+    // The light era keeps its own ground, and its corridors their gradients: there is no stage to draw them.
+    expect(await page.locator("#era-nutri-ventures").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(255, 243, 214)");
+    expect(await page.locator(".pk-corridor[data-ramp]").first().evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/^linear-gradient/);
     // Short corridors.
     const corridor = await page.locator(".pk-corridor").first().evaluate((el) => el.getBoundingClientRect().height / innerHeight);
     expect(corridor).toBeCloseTo(0.24, 2);
@@ -189,18 +217,24 @@ test.describe("era stage", () => {
     test.describe(size.name, () => {
       test.use({ viewport: size.viewport });
 
-      test("cubes only in a hand-over: none at the Undrd peak and on the bare floor, the whole pool mid hand-over", async ({ page }) => {
+      test("cubes only in a hand-over: none at each era's peak and on the bare floor, the whole pool mid hand-over", async ({ page }) => {
+        test.setTimeout(90_000);
         await boot(page);
         const eras = await extents(page);
         const vh = size.viewport.height;
-        await scrollTo(page, (eras[0].top + eras[0].bot) / 2 - vh / 2);
-        let s = (await hook(page))!;
-        expect(s.builds[0]).toBe(1);
-        expect(s.cubes).toBe(0);
+        let s: EraHook;
+        for (const i of Object.values(ERA)) {
+          await scrollTo(page, (eras[i].top + eras[i].bot) / 2 - vh / 2);
+          s = (await hook(page))!;
+          expect(s.builds[i], `era ${i}`).toBe(1);
+          expect(s.cubes, `era ${i}`).toBe(0);
+          expect(s.burst, `era ${i}`).toBe(0);
+        }
         await scrollTo(page, eras[0].top - 1.5 * vh);
         expect((await hook(page))!.cubes).toBe(0);
-        // Floor to Undrd, Undrd to Ledger (the fallback), Ledger to Square Enix (both fallbacks), Novabase to the floor.
-        for (const j of [0, 1, 2, 9]) {
+        // Floor to Undrd, Undrd to Ledger, Ledger to Square Enix (the fallback), Square Enix to Gamesys, Gamesys to
+        // Nutri-Ventures (in the dawn), Nutri-Ventures to Mobbit (in the dusk), Novabase to the floor.
+        for (const j of [0, 1, 2, 3, 4, 5, 9]) {
           await scrollTo(page, await handOver(page, j));
           s = (await hook(page))!;
           expect(s.h[j], `hand-over ${j}`).toBeGreaterThan(0.3);
@@ -215,7 +249,7 @@ test.describe("era stage", () => {
         await boot(page);
         const eras = await extents(page);
         const vh = size.viewport.height;
-        for (const j of [0, 1]) {
+        for (const j of [0, 1, 4, 5]) {
           const at = await handOver(page, j, 0.4);
           await scrollTo(page, at - 1.2 * vh);
           await scrollTo(page, at);
@@ -229,12 +263,14 @@ test.describe("era stage", () => {
         expect(eras).toHaveLength(9);
       });
 
-      test("reduced motion: still frames, identical a second apart, at the Undrd peak and mid hand-over; no cubes", async ({ page }) => {
+      test("reduced motion: still frames, identical a second apart, at each era's peak and mid hand-over; no cubes", async ({ page }) => {
+        test.setTimeout(90_000);
         await page.emulateMedia({ reducedMotion: "reduce" });
         await boot(page);
         const eras = await extents(page);
         const vh = size.viewport.height;
-        for (const y of [(eras[0].top + eras[0].bot) / 2 - vh / 2, await handOver(page, 1)]) {
+        const peaks = Object.values(ERA).map((i) => (eras[i].top + eras[i].bot) / 2 - vh / 2);
+        for (const y of [...peaks, await handOver(page, 1), await handOver(page, 2), await handOver(page, 4), await handOver(page, 5)]) {
           await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), Math.round(y));
           await page.waitForTimeout(900);
           const canvas = page.locator("canvas.pk-era-stage");
@@ -246,10 +282,170 @@ test.describe("era stage", () => {
           const s = (await hook(page))!;
           expect(s.frames).toBe(frames);
           expect(s.cubes).toBe(0);
+          expect(s.burst).toBe(0);
         }
+        // The toys show their result at once, with no cubes: Spin wins with no burst.
+        await page.locator("#era-gamesys").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+        await expect.poll(async () => (await hook(page))!.loaded).toContain("gamesys");
+        await page.locator("#toy-gamesys").click();
+        await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).wins).toBe(1);
+        expect((await stateOf<Reels>(page, "gamesys")).line).toEqual([0, 0, 0]);
+        expect((await hook(page))!.burst).toBe(0);
+      });
+
+      test("Gamesys: the reels always settle on three orange pixels, from scroll and from Spin", async ({ page }) => {
+        await boot(page);
+        const eras = await extents(page);
+        const vh = size.viewport.height;
+        const g = eras[ERA.gamesys];
+        // Built by scroll, from above and from below.
+        for (const from of [g.top - 2 * vh, g.bot + vh]) {
+          await scrollTo(page, from);
+          await scrollTo(page, g.top + 0.2 * vh);
+          await expect.poll(async () => (await stateOf<Reels>(page, "gamesys"))?.pay, { timeout: 8000 }).toBe(1);
+          expect((await stateOf<Reels>(page, "gamesys")).line).toEqual([0, 0, 0]);
+        }
+        // A scroll inside the era nudges the reels; they come back to the line.
+        for (let i = 0; i < 6; i++) {
+          await page.mouse.wheel(0, i % 2 ? -260 : 260);
+          await page.waitForTimeout(40);
+        }
+        await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).pay, { timeout: 8000 }).toBe(1);
+        expect((await stateOf<Reels>(page, "gamesys")).line).toEqual([0, 0, 0]);
+        // Spin: the reels run, then settle on the line with the toy's win.
+        await page.locator("#toy-gamesys").click();
+        await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).spin).toBeGreaterThanOrEqual(0);
+        await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).wins, { timeout: 4000 }).toBe(1);
+        await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).pay, { timeout: 8000 }).toBe(1);
+        expect((await stateOf<Reels>(page, "gamesys")).line).toEqual([0, 0, 0]);
+      });
+
+      test("Gamesys: the win pays out in gold cubes from the toy only, all of them, gone in about two seconds", async ({ page }) => {
+        await boot(page);
+        const eras = await extents(page);
+        const vh = size.viewport.height;
+        const g = eras[ERA.gamesys];
+        // Through the era and its hand-overs by scroll: no burst.
+        for (let y = g.top - 1.5 * vh; y < g.bot + 0.5 * vh; y += 0.5 * vh) {
+          await scrollTo(page, y);
+          expect((await hook(page))!.burst).toBe(0);
+        }
+        await scrollTo(page, g.top + 0.2 * vh);
+        await page.locator("#toy-gamesys").focus();
+        await page.keyboard.press("Enter");
+        // Sample the burst on the page's own clock: its count, and how long it runs.
+        const seen = await page.evaluate(
+          () =>
+            new Promise<{ max: number; start: number; end: number }>((resolve) => {
+              const era = (window as unknown as { __pkEra: { burst: number } }).__pkEra;
+              let max = 0;
+              let start = -1;
+              const t0 = performance.now();
+              const tick = () => {
+                const now = performance.now();
+                const n = era.burst;
+                if (n > 0 && start < 0) start = now;
+                max = Math.max(max, n);
+                if ((start >= 0 && n === 0) || now - t0 > 8000) resolve({ max, start: start - t0, end: now - t0 });
+                else requestAnimationFrame(tick);
+              };
+              tick();
+            }),
+        );
+        expect(seen.max).toBe(size.pool === POOL.wide ? BURST.wide : BURST.narrow);
+        expect(seen.start).toBeGreaterThan(0);
+        expect(seen.end - seen.start, `ran ${Math.round(seen.end - seen.start)} ms`).toBeLessThanOrEqual(2600);
+        expect(seen.end - seen.start).toBeGreaterThanOrEqual(1200);
       });
     });
   }
+
+  test("Gamesys: no win burst at Q1", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await boot(page, "/?perf&quality=1");
+    const g = (await extents(page))[ERA.gamesys];
+    await scrollTo(page, g.top + 0.2 * 900);
+    await page.locator("#toy-gamesys").click();
+    await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).wins, { timeout: 4000 }).toBe(1);
+    for (let i = 0; i < 10; i++) {
+      expect((await hook(page))!.burst).toBe(0);
+      await page.waitForTimeout(100);
+    }
+    expect((await stateOf<Reels>(page, "gamesys")).line).toEqual([0, 0, 0]);
+  });
+
+  test("the toys' stage visuals answer Enter, Space, click and tap", async ({ browser }) => {
+    test.setTimeout(120_000);
+    for (const touch of [false, true]) {
+      const context = await browser.newContext(touch ? { hasTouch: true, viewport: { width: 390, height: 844 } } : { viewport: { width: 1440, height: 900 } });
+      const page = await context.newPage();
+      await page.route(/umami\.undrd\.app/, (route) => route.abort());
+      await page.addInitScript(() => sessionStorage.setItem("pk-intro", "1"));
+      await boot(page, "/?perf#era-ledger");
+      const press = async (id: string, how: "Enter" | "Space" | "click" | "tap") => {
+        const b = page.locator(`#toy-${id}`);
+        await b.scrollIntoViewIfNeeded();
+        await expect(b).toBeEnabled();
+        if (how === "click") await b.click();
+        else if (how === "tap") await b.tap();
+        else {
+          await b.focus();
+          await page.keyboard.press(how === "Space" ? " " : "Enter");
+        }
+      };
+      const ways = touch ? (["tap"] as const) : (["Enter", "Space", "click"] as const);
+      // Ledger: the ring fills on the device, then a tick and a block on the chain.
+      await expect.poll(async () => (await hook(page))!.loaded).toContain("ledger");
+      let blocks = 0;
+      for (const how of ways) {
+        await press("ledger", how);
+        await expect.poll(async () => (await stateOf<{ blocks: number }>(page, "ledger")).blocks, { message: `ledger ${how}`, timeout: 4000 }).toBe(++blocks);
+        expect((await stateOf<{ ok: number }>(page, "ledger")).ok).toBeGreaterThan(0);
+        await page.waitForTimeout(150);
+      }
+      // Gamesys: the reels spin and settle with a win.
+      await page.locator("#era-gamesys").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+      await expect.poll(async () => (await hook(page))!.loaded).toContain("gamesys");
+      let wins = 0;
+      for (const how of ways) {
+        await press("gamesys", how);
+        await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).wins, { message: `gamesys ${how}`, timeout: 4000 }).toBe(++wins);
+      }
+      // Nutri-Ventures: they jump.
+      await page.locator("#era-nutri-ventures").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+      await expect.poll(async () => (await hook(page))!.loaded).toContain("nutri-ventures");
+      await page.waitForTimeout(1500);
+      for (const how of ways) {
+        await press("nutri-ventures", how);
+        await expect.poll(async () => Math.max(...(await stateOf<{ hops: number[] }>(page, "nutri-ventures")).hops), { message: `nutri ${how}`, timeout: 4000 }).toBeGreaterThan(0);
+        await expect.poll(async () => Math.max(...(await stateOf<{ hops: number[] }>(page, "nutri-ventures")).hops), { timeout: 4000 }).toBe(0);
+      }
+      await context.close();
+    }
+  });
+
+  test("a light era drops its CSS ground once the stage has drawn it, and takes it back when the stage stops", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await boot(page);
+    const els = ["#era-nutri-ventures", '.pk-corridor[data-ramp="dawn"][data-ramp-era="nutri-ventures"]', '.pk-corridor[data-ramp="dusk"][data-ramp-era="nutri-ventures"]'];
+    const drawn = () => Promise.all(els.map((sel) => page.locator(sel).evaluate((el) => el.hasAttribute("data-drawn"))));
+    expect(await drawn()).toEqual([false, false, false]);
+    const n = (await extents(page))[ERA.nutri];
+    await scrollTo(page, n.top + 100);
+    expect(await drawn()).toEqual([true, true, true]);
+    expect(await page.locator(els[0]).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+    expect(await page.locator(els[1]).evaluate((el) => getComputedStyle(el).backgroundImage)).toBe("none");
+    // The stage draws the light ground itself: with the page hidden, what is under the section is the era's ground.
+    const hide = await page.addStyleTag({ content: "main *:not(.pk-era-stage), .pk-chrome, .pk-header, .pk-grain, [data-pk-perf] { visibility: hidden !important; }" });
+    const { data } = await sharp(await page.screenshot({ clip: { x: 300, y: 300, width: 200, height: 200 } })).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    await hide.evaluate((el) => (el as Element).remove());
+    const mean = [0, 1, 2].map((k) => data.filter((_, i) => i % 3 === k).reduce((a, v) => a + v, 0) / (data.length / 3));
+    expect(mean[0], `${mean}`).toBeGreaterThan(220);
+    expect(mean[1], `${mean}`).toBeGreaterThan(200);
+    // Off Work, the stage stops drawing: the CSS grounds come back.
+    await page.locator("#roles").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+    await expect.poll(drawn).toEqual([false, false, false]);
+  });
 
   test("the hero join: the cube's canvas hides once the hero is gone, and its floor adds nothing over Work", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -280,28 +476,35 @@ test.describe("era stage", () => {
     await freeze.evaluate((el) => (el as Element).remove());
   });
 
-  for (const tier of ["hic", "overlay"] as const) {
-    test(`a kill from an Undrd row and Back (${tier}): scroll restored, the era drawn before the page shows`, async ({ page }) => {
+  for (const [tier, row] of [["hic", UNDRD_ROW], ["overlay", UNDRD_ROW], ["overlay", NUTRI_ROW]] as const) {
+    test(`a kill from the ${row} row and Back (${tier}): scroll restored, the era drawn before the page shows`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.addInitScript(() => {
-        const w = window as unknown as { __shown: { drawn: boolean; stage?: string }[] };
+        const w = window as unknown as { __shown: { drawn: boolean; stage?: string; light: string }[] };
         w.__shown = [];
         document.addEventListener("DOMContentLoaded", () => {
           new MutationObserver(() => {
             if (document.documentElement.dataset.transition || location.pathname !== "/") return;
             const c = document.querySelector<HTMLElement>("canvas.pk-era-stage");
-            w.__shown.push({ drawn: c?.dataset.drawn !== undefined, stage: c?.dataset.stage });
+            // A light era shows either its own CSS ground or the stage's, never the dark canvas behind a bare section.
+            const light = document.querySelector<HTMLElement>("#era-nutri-ventures");
+            const ground = light ? getComputedStyle(light).backgroundColor : "";
+            w.__shown.push({ drawn: c?.dataset.drawn !== undefined, stage: c?.dataset.stage, light: light?.hasAttribute("data-drawn") ? "stage" : ground });
           }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-transition"] });
         });
       });
-      await boot(page, tier === "hic" ? `/?perf#project-${UNDRD_ROW}` : `/?perf&tier=overlay#project-${UNDRD_ROW}`);
+      await boot(page, tier === "hic" ? `/?perf#project-${row}` : `/?perf&tier=overlay#project-${row}`);
       await expect(page.locator("html")).toHaveAttribute("data-enhancer", tier);
       await page.waitForTimeout(800);
       // The hic stage copies the era canvas into its snapshot: its buffer is kept there, and only there.
       const kept = await page.locator("canvas.pk-era-stage").evaluate((c: HTMLCanvasElement) => c.getContext("webgl2")?.getContextAttributes()?.preserveDrawingBuffer);
       expect(kept).toBe(tier === "hic");
       const before = await page.evaluate(() => scrollY);
-      await page.locator(`#project-${UNDRD_ROW} h4 a`).click();
+      const era = row === NUTRI_ROW ? "#era-nutri-ventures" : "#era-undrd";
+      const w = () => page.locator(era).evaluate((el) => (el as HTMLElement).style.getPropertyValue("--w"));
+      await expect.poll(w).not.toBe("");
+      const settledW = await w();
+      await page.locator(`#project-${row} h4 a`).click();
       await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
       await expect(page.locator("html")).not.toHaveAttribute("data-transition", /.+/);
       await page.waitForTimeout(400);
@@ -311,24 +514,35 @@ test.describe("era stage", () => {
       await expect(page.locator("html")).not.toHaveAttribute("data-transition", /.+/, { timeout: 8000 });
       await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
       expect(Math.abs((await page.evaluate(() => scrollY)) - before)).toBeLessThanOrEqual(2);
-      const shown = await page.evaluate(() => (window as unknown as { __shown: { drawn: boolean }[] }).__shown);
+      const shown = await page.evaluate(() => (window as unknown as { __shown: { drawn: boolean; light: string }[] }).__shown);
       expect(shown.length, "the page was shown").toBeGreaterThan(0);
       expect(shown[shown.length - 1].drawn, "the era canvas had drawn when the page showed").toBe(true);
-      // Undrd is settled at its peak (its build drives --w on the section).
-      await expect.poll(() => page.locator("#era-undrd").evaluate((el) => (el as HTMLElement).style.getPropertyValue("--w"))).toBe("1.000");
+      if (row === NUTRI_ROW) expect(["stage", "rgb(255, 243, 214)"], "the light era's ground when the page showed").toContain(shown[shown.length - 1].light);
+      // The era is settled where it was (its build, a function of the scroll, drives --w on the section): nothing replays.
+      await expect.poll(w).toBe(settledW);
     });
   }
 
-  for (const size of SIZES) {
-    test(`rendered-pixel contrast through the hero join, Undrd and its two hand-overs at ${size.name}`, async ({ page }) => {
-      test.setTimeout(240_000);
+  /** Stretches of Work the sampler walks: where it starts and ends, in the document, from the eras' extents. */
+  const STRETCHES = [
+    { name: "the hero join, Undrd and its two hand-overs", from: (work: number, _: Extent[], vh: number) => work - 0.6 * vh, to: (_: number, e: Extent[]) => e[ERA.ledger].top },
+    {
+      name: "Ledger, Gamesys and Nutri-Ventures, with the dawn and the dusk",
+      from: (_: number, e: Extent[]) => e[ERA.ledger].top,
+      // To the end of the hand-over into Mobbit: Mobbit itself (still the fallback) is #32's.
+      to: (_: number, e: Extent[], vh: number) => hSpan(e[ERA.nutri], e[ERA.nutri + 1], vh)[1] - vh / 2,
+    },
+  ];
+  for (const size of SIZES) for (const stretch of STRETCHES) {
+    test(`rendered-pixel contrast through ${stretch.name} at ${size.name}`, async ({ page }) => {
+      test.setTimeout(600_000);
       await page.setViewportSize(size.viewport);
       await boot(page);
       const vh = size.viewport.height;
       const work = await page.locator("#work").evaluate((el) => el.getBoundingClientRect().top + scrollY);
       const eras = await extents(page);
-      const from = work - 0.6 * vh;
-      const to = eras[1].top;
+      const from = stretch.from(work, eras, vh);
+      const to = stretch.to(work, eras, vh);
       // Colours are read off the page and then hidden for the capture: nothing may be mid-transition between the two.
       await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
       const worst: { ratio: number; at: number; text: string }[] = [];
