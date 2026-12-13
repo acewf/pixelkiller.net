@@ -83,6 +83,8 @@ export interface EraModel {
    * floor's nearest grid crossing (bulbs standing on the cell lines). Others are gated cell by cell, as the floor is.
    */
   gates?: Readonly<Record<string, readonly [number, number] | "crossing">>;
+  /** Parts that glow (bulbs, torches, pads): unlit, in the model's own colour, 0..1 of it, scaled by `meshPulse()`. */
+  glow?: Readonly<Record<string, number>>;
 }
 
 /**
@@ -197,6 +199,8 @@ export interface EraModule {
    * part comes and goes on the era's own clock (Leo Burnett's products in the morph); null: the era's presence.
    */
   meshGate?(): Float32Array | null;
+  /** The glowing parts' strength this frame (a chase, a win's flash), 1 by default; see `EraModel.glow`. */
+  meshPulse?(): number;
   /**
    * Which of its objects is on the table, where it has more than one (Leo Burnett's trainer or car): the hand-over
    * loads its cubes again when this changes. Changes only while no hand-over touching the era is in flight.

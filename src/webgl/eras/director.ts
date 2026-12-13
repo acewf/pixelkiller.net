@@ -414,7 +414,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             if (disposed || !pass || gl.isContextLost()) return;
             ms.parts[lod] = parts;
             const drawn = spec.draw.map((n) => parts.find((q) => q.name === n)).filter((q): q is GlbPart => !!q);
-            ms.sets[lod] = pass.load([m.toEraMesh(drawn).mesh], drawn.map((q) => spec.gates?.[q.name]));
+            ms.sets[lod] = pass.load([m.toEraMesh(drawn).mesh], drawn.map((q) => spec.gates?.[q.name]), drawn.map((q) => spec.glow?.[q.name]));
             idle(() => {
               if (disposed) return;
               modelCut(slot, lastNarrow ?? false);
@@ -455,7 +455,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         gl.uniform1f(at.uLight, shared.light);
         // The models are closed and wound outward: their back faces need no shading (a gated mesh tests depth late).
         gl.enable(gl.CULL_FACE);
-        set.draw(0, mod.meshPose?.() ?? null, mod.meshGate?.() ?? null);
+        set.draw(0, mod.meshPose?.() ?? null, mod.meshGate?.() ?? null, mod.meshPulse?.());
         gl.disable(gl.CULL_FACE);
         gl.depthFunc(gl.ALWAYS);
       };
