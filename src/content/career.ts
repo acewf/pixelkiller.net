@@ -434,7 +434,7 @@ export const career: Career = {
       why: "Back then a site was a stage, and the preloader, the intro and the transition were the craft. The cube’s transitions come from here.",
       how: [
         "Flash front ends in ActionScript.",
-        "The one I’m proudest of: a 3D pyramid of cubes, one cube per artist, each turning to show that artist’s images on its back, with a music player built in.",
+        "The one I’m proudest of, for Musicbox Lisboa, a night club: a 3D pyramid of cubes, one cube per artist, each turning to show that artist’s images on its back, with a music player built in.",
         "Content from .NET web services, PHP and MySQL, and XML.",
       ],
       stack: ["Flash", "ActionScript", "PHP", "MySQL", "XML", ".NET"],
