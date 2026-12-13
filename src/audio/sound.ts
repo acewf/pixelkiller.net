@@ -4,15 +4,24 @@
  *
  * The AudioContext is created lazily on the first user gesture after start (autoplay policy), suspended
  * while the tab is hidden, and torn down with `stop()`. Events that arrive before the context exists are
- * dropped. Reduced motion does not matter here: sound is its own opt-in.
+ * dropped. Reduced motion does not matter here: sound is its own opt-in (only the Pkage cubes' turn ticks follow it,
+ * since under reduced motion the cubes do not turn).
+ *
+ * The Pkage player: while its toy plays and its era is on screen, the synth plays the groove (`GROOVE`), scheduled a
+ * little ahead on the audio clock from the press, so it keeps time; after a press each cube ticks as it turns.
  */
 import { chromeState, type ChromeSnapshot } from "../components/chrome/chromeState";
 import { CELL_COUNT } from "../content/career";
+import { TOY_EVENT, type ToyDetail } from "../components/eras/toys/logic";
 import { KILL_EVENT } from "../motion/kill";
-import { createSynth, type ContextLike, type Synth } from "./synth";
+import { beat } from "../motion/tokens";
+import { createSynth, GROOVE, type ContextLike, type Synth } from "./synth";
 
 /** At most one hover blip in this many milliseconds. */
 export const HOVER_GAP = 90;
+/** The groove is scheduled this often (ms), this far ahead (s): a sixteenth, and two. */
+const PUMP_MS = beat / 4;
+const AHEAD = 2 * GROOVE.step;
 
 type Ctx = ContextLike & { state: string; resume(): Promise<void>; suspend(): Promise<void>; close(): Promise<void> };
 
@@ -45,6 +54,11 @@ export function startSound(options: SoundOptions = {}): () => void {
   let last: ChromeSnapshot = chromeState.get();
   let lastHover = -Infinity;
   let stopped = false;
+  /** The groove: its first step on the audio clock (-1: at the next pump), the next step, whether the turns tick. */
+  let groove: { start: number; step: number; turns: boolean; toy: HTMLElement } | null = null;
+  let pump = 0;
+  let near = false;
+  let seen: IntersectionObserver | null = null;
 
   const ensure = () => {
     if (stopped) return;
@@ -79,6 +93,55 @@ export function startSound(options: SoundOptions = {}): () => void {
     }
   };
   const onKill = () => live()?.kill();
+
+  const toy = () => document.getElementById("toy-pkage");
+  const stopGroove = () => {
+    groove = null;
+    window.clearInterval(pump);
+    pump = 0;
+    seen?.disconnect();
+    seen = null;
+  };
+  const step = () => {
+    // A navigation away unmounts the toy with no Pause.
+    if (!groove || !groove.toy.isConnected) return stopGroove();
+    const out = live();
+    if (!out || !ctx) return;
+    const clock = ctx.currentTime;
+    if (groove.start < 0) groove.start = clock;
+    // Fallen behind (a late context, a throttled timer): skip to now rather than play a pile of steps at once.
+    const late = Math.floor((clock - groove.start) / GROOVE.step);
+    if (late > groove.step) groove.step = late;
+    for (let at = groove.start + groove.step * GROOVE.step; at < clock + AHEAD; at += GROOVE.step) {
+      if (near) {
+        out.groove(groove.step, at);
+        if (groove.turns && groove.step < GROOVE.turns) out.turn(groove.step, at);
+      }
+      groove.step++;
+    }
+  };
+  const startGroove = (pressed: boolean) => {
+    stopGroove();
+    const button = toy();
+    if (!button) return;
+    const era = document.getElementById("era-pkage");
+    const r = era?.getBoundingClientRect();
+    near = !!r && r.bottom > 0 && r.top < window.innerHeight;
+    if (era && typeof IntersectionObserver === "function") {
+      seen = new IntersectionObserver((entries) => entries.forEach((e) => (near = e.isIntersecting)));
+      seen.observe(era);
+    }
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    groove = { start: ctx && live() ? ctx.currentTime : -1, step: 0, turns: pressed && !still, toy: button };
+    pump = window.setInterval(step, PUMP_MS);
+    step();
+  };
+  const onToy = (event: Event) => {
+    const { era, action } = (event as CustomEvent<ToyDetail>).detail;
+    if (era !== "pkage") return;
+    if (action === "play") startGroove(true);
+    else stopGroove();
+  };
   const onVisibility = () => {
     if (!ctx) return;
     if (document.hidden) void ctx.suspend().catch(() => {});
@@ -88,16 +151,21 @@ export function startSound(options: SoundOptions = {}): () => void {
   const gestures = ["pointerdown", "keydown", "touchend"] as const;
   for (const name of gestures) window.addEventListener(name, ensure, { capture: true, passive: true });
   window.addEventListener(KILL_EVENT, onKill);
+  window.addEventListener(TOY_EVENT, onToy);
   document.addEventListener("visibilitychange", onVisibility);
   const off = chromeState.subscribe(onState);
   // The press that turned sound on is itself the gesture, and it came before this module had loaded.
   if (options.pressed) ensure();
+  // Sound turned on while the player plays: the groove joins it (with no turn ticks: the cubes have turned).
+  if (toy()?.dataset.state === "playing") startGroove(false);
 
   return () => {
     stopped = true;
+    stopGroove();
     off();
     for (const name of gestures) window.removeEventListener(name, ensure, { capture: true });
     window.removeEventListener(KILL_EVENT, onKill);
+    window.removeEventListener(TOY_EVENT, onToy);
     document.removeEventListener("visibilitychange", onVisibility);
     const done = ctx;
     ctx = null;
