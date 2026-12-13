@@ -128,6 +128,8 @@ export interface SiteContent {
     eraLink: string;
     /** The same for a short role folded into an era. */
     foldedLink: string;
+    /** The vertical timeline beside the list (a nav of links to the eras). */
+    timelineLabel: string;
   };
   practices: SectionMeta & {
     title: string;
@@ -279,6 +281,7 @@ export const site: SiteContent = {
     present: "Now",
     eraLink: "Era {n}",
     foldedLink: "In era {n}",
+    timelineLabel: "Roles on a timeline",
   },
   practices: {
     id: "practices",
