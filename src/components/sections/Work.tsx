@@ -12,7 +12,9 @@ import { GamesysPlate } from "../eras/plates/GamesysPlate";
 import { LedgerPlate } from "../eras/plates/LedgerPlate";
 import { LeoBurnettPlate } from "../eras/plates/LeoBurnettPlate";
 import { MobbitPlate } from "../eras/plates/MobbitPlate";
+import { NovabasePlate } from "../eras/plates/NovabasePlate";
 import { NutriPlate } from "../eras/plates/NutriPlate";
+import { PkagePlate } from "../eras/plates/PkagePlate";
 import { PlanPlate } from "../eras/plates/PlanPlate";
 import { SquareEnixPlate } from "../eras/plates/SquareEnixPlate";
 import { UndrdPlate } from "../eras/plates/UndrdPlate";
@@ -27,6 +29,8 @@ const PLATES: Partial<Record<ChapterId, () => ReactNode>> = {
   "nutri-ventures": () => <NutriPlate />,
   mobbit: () => <MobbitPlate />,
   "leo-burnett": () => <LeoBurnettPlate />,
+  pkage: () => <PkagePlate />,
+  novabase: () => <NovabasePlate />,
 };
 
 /**
