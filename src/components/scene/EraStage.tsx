@@ -51,9 +51,9 @@ export function EraStage() {
         markDrawn();
         return;
       }
-      void Promise.all([import("./mountScene"), import("@/webgl/eras/director")]).then(([{ mountScene }, director]) => {
+      void Promise.all([import("./mountScene"), import("@/webgl/eras/director")]).then(([{ mountScene, createStage }, director]) => {
         if (cancelled) return;
-        const env = { work, sections, props: layer, onDrawn: markDrawn };
+        const env = { work, sections, props: layer, onDrawn: markDrawn, createStage };
         const controller = mountScene(canvas, () => () => director.createEraRenderer(env), {
           attributes: director.eraAttributes(),
           options: { perf: params.has("perf"), quality },

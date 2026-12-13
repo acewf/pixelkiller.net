@@ -7,7 +7,8 @@
  * the one arriving (B), its four colours, a seed and its two times (30 floats). The buffer is rebuilt only when a
  * different hand-over starts; a cube's place is then a function of `h` alone, so the flight scrubs and reverses.
  * The cubes are drawn on the shared unit cube and lighting chunk (glsl/voxel), in the floor's camera, tested
- * against the depth the floor wrote.
+ * against the depth the floor wrote. A second instance buffer carries an era's own cubes (the Gamesys win), placed
+ * by its script frame by frame.
  */
 import { BASE, hexToRgb, type Hex, type Rgb } from "@/theme/eras";
 import { linkProgram, uniformLocations } from "../core/program";
@@ -16,6 +17,7 @@ import { createRng, type Rng } from "../scene/random";
 import { cubeTimes } from "./build";
 import { CAMERA_GLSL } from "./camera";
 import { SAFETY_GLSL } from "./floor";
+import { RAMP_GLSL } from "./ramps";
 import type { V3, Vox } from "./types";
 
 /** Floats per cube: A and B rest (place, size), colours at rest and in flight at both ends, seed, two times. */
@@ -145,6 +147,14 @@ export const poolSeeds = (count: number) => Float32Array.from({ length: count * 
 
 const ATTRIBUTES = [3, 3, 3, 3, 3, 3, 3, 3, 4, 2] as const;
 
+/**
+ * A cube's place. An era's own cubes (the Gamesys win, `uBurst`) are placed, sized and coloured by its script, and
+ * tumble. A hand-over's cube is drawn only between its two times (at rest at either end the floor pass draws it); the
+ * cloud turns as it crosses and keeps clear of the text column; a cube parked at size zero at one end keeps its other
+ * end's size in the air and grows or shrinks only at that end, and a marking at both ends (the bare floor's squares)
+ * flies at the pool's air size; slabs and tiles become cubes in the air; and they make whole turns, so they are square
+ * again on landing. (No comments in the GLSL: they would ship in the chunk.)
+ */
 const VERTEX = /* glsl */ `#version 300 es
 precision highp float;
 layout(location=0) in vec3 aPos;
@@ -162,36 +172,36 @@ layout(location=11) in vec4 iSeed;
 layout(location=12) in vec2 iT;
 ${CAMERA_GLSL}
 ${VOXEL}
-uniform float uH, uTime, uLift, uBias, uAir;
+uniform float uH, uTime, uLift, uBias, uAir, uBurst;
 out vec3 vN, vW, vCol; out vec2 vLocal; out float vFlash;
 const float PI = 3.14159265, TAU = 6.28318531;
 void main(){
-  // At rest at either end, the floor pass draws it.
-  if (!(uH > iT.x && uH < iT.y)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 axis = normalize(iSeed.yzw - 0.5 + vec3(0.0, 1e-3, 0.0));
-  float t = clamp((uH - iT.x - iSeed.x * 0.06) / max(iT.y - iT.x - 0.06, 0.02), 0.0, 1.0);
-  float et = t * t * (3.0 - 2.0 * t), arc = sin(PI * t), air = pow(arc, 0.85);
-  // The cloud turns as it crosses, and keeps clear of the text column.
-  float a0 = iSeed.z * TAU + (t - 0.5) * 2.2;
-  vec3 dir = vec3(cos(a0), 0.0, sin(a0));
-  float spread = (0.4 + 1.9 * iSeed.w) * uLift * (1.0 - 0.6 * uBias * max(dot(dir, -uR), 0.0));
-  vec3 p = mix(iPA, iPB, et) + (dir * spread + vec3(0.0, (1.0 + 2.3 * iSeed.y) * uLift, 0.0)) * air;
-  p.y += 0.1 * arc * sin(uTime * (0.7 + iSeed.x) + iSeed.z * 30.0);
-  // A cube parked at size zero at one end keeps its other end's size in the air and grows or shrinks only at that
-  // end; a marking at both ends (the bare floor's squares) flies at the pool's air size.
-  vec3 sa = iSA, sb = iSB;
-  float za = step(dot(sa, sa), 1e-8), zb = step(dot(sb, sb), 1e-8);
-  float both = za * zb * uAir;
-  sa = mix(sa, vec3(max(max(max(sb.x, sb.y), sb.z), both)), za);
-  sb = mix(sb, vec3(max(max(max(iSA.x, iSA.y), iSA.z), both)), zb);
-  vec3 scl = mix(sa, sb, et);
-  // Slabs and tiles become cubes in the air.
-  scl = mix(scl, vec3(max(max(scl.x, scl.y), scl.z)), 0.85 * arc) * (1.0 - 0.16 * arc);
-  scl *= mix(1.0, smoothstep(0.0, 0.2, t), za) * mix(1.0, 1.0 - smoothstep(0.78, 1.0, t), zb);
-  // Whole turns: square again on landing.
-  float ang = (1.0 + floor(iSeed.x * 2.99)) * TAU * et + arc * 0.5 * sin(uTime * (0.5 + iSeed.w) + iSeed.y * 20.0);
-  vCol = mix(mix(iCA, iFA, smoothstep(0.0, 0.14, t)), mix(iFB, iCB, smoothstep(0.86, 1.0, t)), smoothstep(0.38, 0.62, t));
-  vFlash = max(1.0 - smoothstep(0.0, 0.1, t), smoothstep(0.9, 1.0, t)) * step(1e-4, t) * step(t, 0.9999);
+  vec3 p, scl; float ang;
+  if (uBurst > 0.5) {
+    p = iPA; scl = iSA; vCol = iCA; vFlash = 0.0;
+    ang = uTime * (2.0 + 5.0 * iSeed.w) + iSeed.x * 6.0;
+  } else {
+    if (!(uH > iT.x && uH < iT.y)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    float t = clamp((uH - iT.x - iSeed.x * 0.06) / max(iT.y - iT.x - 0.06, 0.02), 0.0, 1.0);
+    float et = t * t * (3.0 - 2.0 * t), arc = sin(PI * t), air = pow(arc, 0.85);
+    float a0 = iSeed.z * TAU + (t - 0.5) * 2.2;
+    vec3 dir = vec3(cos(a0), 0.0, sin(a0));
+    float spread = (0.4 + 1.9 * iSeed.w) * uLift * (1.0 - 0.6 * uBias * max(dot(dir, -uR), 0.0));
+    p = mix(iPA, iPB, et) + (dir * spread + vec3(0.0, (1.0 + 2.3 * iSeed.y) * uLift, 0.0)) * air;
+    p.y += 0.1 * arc * sin(uTime * (0.7 + iSeed.x) + iSeed.z * 30.0);
+    vec3 sa = iSA, sb = iSB;
+    float za = step(dot(sa, sa), 1e-8), zb = step(dot(sb, sb), 1e-8);
+    float both = za * zb * uAir;
+    sa = mix(sa, vec3(max(max(max(sb.x, sb.y), sb.z), both)), za);
+    sb = mix(sb, vec3(max(max(max(iSA.x, iSA.y), iSA.z), both)), zb);
+    scl = mix(sa, sb, et);
+    scl = mix(scl, vec3(max(max(scl.x, scl.y), scl.z)), 0.85 * arc) * (1.0 - 0.16 * arc);
+    scl *= mix(1.0, smoothstep(0.0, 0.2, t), za) * mix(1.0, 1.0 - smoothstep(0.78, 1.0, t), zb);
+    ang = (1.0 + floor(iSeed.x * 2.99)) * TAU * et + arc * 0.5 * sin(uTime * (0.5 + iSeed.w) + iSeed.y * 20.0);
+    vCol = mix(mix(iCA, iFA, smoothstep(0.0, 0.14, t)), mix(iFB, iCB, smoothstep(0.86, 1.0, t)), smoothstep(0.38, 0.62, t));
+    vFlash = max(1.0 - smoothstep(0.0, 0.1, t), smoothstep(0.9, 1.0, t)) * step(1e-4, t) * step(t, 0.9999);
+  }
   vec3 w = p + pkRot(aPos * scl, axis, ang);
   vN = pkRot(aNor, axis, ang);
   vW = w;
@@ -199,6 +209,11 @@ void main(){
   gl_Position = pkClip(w);
 }`;
 
+/**
+ * A cube's colour: three tones by face, as on the cube and on the bosses, so a cube at rest matches the object it came
+ * from; a lit edge; a flash as it lets go and lands; and behind text it goes back to the ground's colour (a dark era's
+ * tint, or the ramp's), as every era layer does.
+ */
 const FRAGMENT = /* glsl */ `#version 300 es
 precision highp float;
 in vec3 vN, vW, vCol; in vec2 vLocal; in float vFlash;
@@ -206,22 +221,23 @@ out vec4 o;
 ${CAMERA_GLSL}
 ${VOXEL}
 ${SAFETY_GLSL}
-uniform vec3 uFlash, uGround;
+${RAMP_GLSL}
+uniform vec3 uFlash, uTint;
 void main(){
-  // Three tones by face, as on the cube and on the bosses, so a cube at rest matches the object it came from.
   vec3 n = normalize(vN);
   vec3 col = vCol * (pkFaceTone(n) + 0.06);
   col += vCol * pow(1.0 - max(dot(n, normalize(uCam - vW)), 0.0), 3.0) * 0.3;
   col = pkLitEdge(col, vCol, vLocal, 0.32);
   col = pkVoxelFlash(col, vFlash, uFlash);
-  // Behind text a cube goes back to the ground's colour, as every era layer does.
   vec2 fc = gl_FragCoord.xy;
-  o = vec4(mix(col, uGround, max(0.82 * pkTextSide(fc), 0.93 * pkUnderText(fc))), 1.0);
+  float lite;
+  vec3 ground = pkGroundAt(fc, 0.0, lite) + uTint * (1.0 - lite);
+  o = vec4(mix(col, ground, max(0.82 * pkTextSide(fc), 0.93 * pkUnderText(fc))), 1.0);
 }`;
 
 const UNIFORMS = [
-  "uCam", "uR", "uU", "uF", "uShift", "uRes", "uH", "uTime", "uLift", "uBias", "uAir",
-  "uFlash", "uGround", "uSafe", "uText", "uPx",
+  "uCam", "uR", "uU", "uF", "uShift", "uRes", "uH", "uTime", "uLift", "uBias", "uAir", "uBurst",
+  "uFlash", "uTint", "uSafe", "uText", "uPx", "uBand", "uRamp",
 ] as const;
 export type VoxelUniform = (typeof UNIFORMS)[number];
 
@@ -232,6 +248,8 @@ export interface VoxelPass {
   load(data: Float32Array): void;
   /** Draws `count` cubes; the program is bound and its uniforms set by the caller. */
   draw(count: number): void;
+  /** Uploads and draws an era's own cubes (the burst) from their own buffer, with `uBurst` set by the caller. */
+  drawBurst(data: Float32Array, count: number): void;
   dispose(): void;
 }
 
@@ -240,45 +258,60 @@ export async function createVoxelPass(gl: WebGL2RenderingContext, signal?: Abort
   const program = await linkProgram(gl, VERTEX, FRAGMENT, "era voxels", signal);
   if (!program || gl.isContextLost()) return null;
   const at = uniformLocations(gl, program, UNIFORMS);
-  const vao = gl.createVertexArray();
   const mesh = gl.createBuffer();
-  const instances = gl.createBuffer();
-  gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, mesh);
   gl.bufferData(gl.ARRAY_BUFFER, unitCube(), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, UNIT_CUBE_STRIDE, 0);
-  gl.enableVertexAttribArray(1);
-  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, UNIT_CUBE_STRIDE, 12);
-  gl.enableVertexAttribArray(2);
-  gl.vertexAttribPointer(2, 2, gl.FLOAT, false, UNIT_CUBE_STRIDE, 24);
-  gl.bindBuffer(gl.ARRAY_BUFFER, instances);
-  let offset = 0;
-  ATTRIBUTES.forEach((size, i) => {
-    gl.enableVertexAttribArray(3 + i);
-    gl.vertexAttribPointer(3 + i, size, gl.FLOAT, false, STRIDE * 4, offset * 4);
-    gl.vertexAttribDivisor(3 + i, 1);
-    offset += size;
-  });
-  gl.bindVertexArray(null);
+  /** A vertex array over the shared cube and an instance buffer of its own. */
+  const instanced = () => {
+    const vao = gl.createVertexArray();
+    const buffer = gl.createBuffer();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, UNIT_CUBE_STRIDE, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, UNIT_CUBE_STRIDE, 12);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, UNIT_CUBE_STRIDE, 24);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    let offset = 0;
+    ATTRIBUTES.forEach((size, i) => {
+      gl.enableVertexAttribArray(3 + i);
+      gl.vertexAttribPointer(3 + i, size, gl.FLOAT, false, STRIDE * 4, offset * 4);
+      gl.vertexAttribDivisor(3 + i, 1);
+      offset += size;
+    });
+    gl.bindVertexArray(null);
+    return { vao, buffer };
+  };
+  const pair = instanced();
+  const burst = instanced();
+  const draw = (set: { vao: WebGLVertexArrayObject }, count: number) => {
+    gl.bindVertexArray(set.vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, UNIT_CUBE_VERTICES, count);
+    gl.bindVertexArray(null);
+  };
   return {
     program,
     at,
     load(data) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+      gl.bindBuffer(gl.ARRAY_BUFFER, pair.buffer);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
     },
-    draw(count) {
-      gl.bindVertexArray(vao);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, UNIT_CUBE_VERTICES, count);
-      gl.bindVertexArray(null);
+    draw: (count) => draw(pair, count),
+    drawBurst(data, count) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, burst.buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, count * STRIDE), gl.DYNAMIC_DRAW);
+      draw(burst, count);
     },
     dispose() {
       if (gl.isContextLost()) return;
       gl.deleteProgram(program);
-      gl.deleteVertexArray(vao);
+      for (const set of [pair, burst]) {
+        gl.deleteVertexArray(set.vao);
+        gl.deleteBuffer(set.buffer);
+      }
       gl.deleteBuffer(mesh);
-      gl.deleteBuffer(instances);
     },
   };
 }

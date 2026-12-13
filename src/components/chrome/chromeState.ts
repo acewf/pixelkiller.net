@@ -71,10 +71,27 @@ export interface ReadoutParts {
 
 type ReadoutState = Pick<ChromeSnapshot, "pointer" | "killed" | "loading"> & { era?: ChromeEra | null; builds?: readonly number[] | null };
 
+/** Below this build an era is not on stage (the era stage's own threshold). */
+const ON_STAGE = 0.002;
+
+/**
+ * The era the stage is drawing, where it runs: the most built one, so a hand-over names the era arriving as soon as
+ * it is the larger of the two (the floor-to-Undrd hand-over reads UNDRD, not the bare floor), and the bare floor only
+ * where no era is on stage at all.
+ */
+function builtEra(builds: readonly number[], datum: string): ChromeEra {
+  let best = -1;
+  builds.forEach((w, i) => {
+    if (w > ON_STAGE && (best < 0 || w > builds[best])) best = i;
+  });
+  const ch = career.chapters[best];
+  return ch ? { n: best + 1, name: ch.name, build: builds[best] } : { n: 0, name: datum, build: 0 };
+}
+
 /** The readout's idle text, in parts so the narrow layout can keep just the kill count, or in Work just the era. */
 export function readoutParts(copy: SiteContent["chrome"]["readout"], s: ReadoutState): ReadoutParts {
   if (s.loading !== null) return { main: `${copy.loading} ${pad(s.loading, 2)} / ${CELL_COUNT}`, cells: "", killed: "", era: "", eraName: "", build: "" };
-  const era = s.era ?? null;
+  const era = s.era && s.builds ? builtEra(s.builds, copy.datum) : (s.era ?? null);
   const build = era ? (era.n > 0 ? (s.builds?.[era.n - 1] ?? era.build) : 0) : 0;
   return {
     main: `${copy.x} ${pad(s.pointer.x, 4)} ${copy.y} ${pad(s.pointer.y, 4)}`,

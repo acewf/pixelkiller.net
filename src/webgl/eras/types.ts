@@ -32,20 +32,30 @@ export interface EraVoxels {
 
 /**
  * The era's GLSL, spliced into the floor shader (floor.ts). Each statement block reads the floor's locals:
- * `p` (floor point x, z), `q` (grid coordinates), `r2`, `box` (max(|x|, |z|)), `lineX`, `lineZ`, `thin`, `px`,
- * `rf` (the ray, aimed at the floor), `vd` (its distance), `deco` and `hush` (text safety), `flr` (on the floor, not
- * the sky), `dark`, and `seep`, `alive`, `rest` (this era's stages: seep light, alive, and how much of its object is at
- * rest), with `uVin` and `uVout` for `pkPresent`. They add to `col`; `object` may set `zHit` (view depth) for the cubes.
+ * `fc` (the fragment), `p` (floor point x, z), `q` (grid coordinates), `r2`, `r`, `box` (max(|x|, |z|)), `lineX`,
+ * `lineZ`, `thin`, `px`, `rf` (the ray, aimed at the floor), `vd` (its distance), `above` (the sky), `sv` (the plan's
+ * anchor on screen), `textSide`, `under`, `deco` and `hush` (text safety), `flr` (on the floor, not the sky), the
+ * ground (`ground`, `ink`, `lite` from 0 on the dark ground to 1 on a light era's, `dark = 1 - lite`), and `seep`,
+ * `alive`, `rest` (this era's stages: seep light, alive, and how much of its object is at rest), with `uVin` and `uVout`
+ * for `pkPresent`. The full program's `object` and `alive` also read the plan's `ci`, `f`, `isAcc` and `occ`. They
+ * change `col`: light adds to it, and line work and shapes are painted with `pkPaint(colour, amount)`, which covers
+ * what is under it in the seep-only program too. `object` may set `zHit` (view depth) for the cubes.
  */
 export interface EraGlsl {
   /** Uniforms and functions, at the top level. */
   head: string;
-  /** Light and line work. Also compiled alone into the era's seep-only program, where `col` starts at black. */
+  /** Light and line work. Also compiled alone into the era's seep-only program, where `col` starts at nothing. */
   seep: string;
   /** The object at rest, gated cell by cell by `pkPresent(p, uVin, uVout)`. */
   object: string;
   /** The running object: what moves once built. */
   alive: string;
+  /** The grid's coordinates for a floor point `p` (a GLSL vec2 expression), where the era bends the ruled lines. */
+  grid?: string;
+  /** How much of the base plan the object takes over at `p` (a GLSL float), where it draws the squares itself. */
+  take?: string;
+  /** How much of the orange cell's glow stays (a GLSL float), where the object lights the cell its own way. */
+  accGlow?: string;
 }
 
 /** What an era's `update` and `place` see each frame. */
@@ -68,6 +78,8 @@ export interface EraFrame {
   quality: 0 | 1 | 2;
   /** The pointer on the floor (x, z) and its strength, 0 without one. */
   pointer: readonly [number, number, number];
+  /** The pointer on screen (CSS px), x -1 without one. */
+  cursor: readonly [number, number];
   /** Below 900 px. */
   narrow: boolean;
 }
@@ -101,6 +113,13 @@ export interface EraModule {
   props?(layer: HTMLElement): EraProps;
   /** A press of its toy (`pk:era-toy`): the stage's half of the result. */
   toy?(action: string): void;
+  /**
+   * Cubes it throws of its own (the Gamesys win, the page's one reward burst): `count` cubes in `data`, each laid out
+   * as the pool's (place at 0, size at 3, colour at 12, seed at 24), stepped in `update`. Drawn on their own buffer.
+   */
+  burst?(): { data: Float32Array; count: number };
+  /** Its state for the test hook (`window.__pkEra.state(id)`, with `?perf`). */
+  debug?(): unknown;
 }
 
 /** An era module's file: a factory, so each mount starts from a fresh state. */

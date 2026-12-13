@@ -1,6 +1,12 @@
 import { resolveTheme, type ThemeDefinition } from "@/theme/themes";
 import { readScenePalette } from "@/webgl/core/palette";
 import { isCanvasContextLost, releaseContext } from "@/webgl/core/stage";
+
+/**
+ * The stage loop, for the era stage's director: this chunk already carries it, and the director takes it from here
+ * rather than shipping a second copy in its own chunk.
+ */
+export { createStage } from "@/webgl/core/stage";
 import type { RendererFactory, RendererOptions, SceneRenderer } from "@/webgl/core/types";
 
 /** A lost context the browser has not restored by then is treated as gone for good. */

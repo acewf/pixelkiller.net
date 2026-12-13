@@ -31,6 +31,18 @@ describe("readout text", () => {
     expect(readoutParts(copy.readout, { ...s, era: null, builds }).build).toBe("");
   });
 
+  it("names the era the stage is building, not the section under the centre, in a hand-over", () => {
+    const s = { pointer: { x: 0, y: 0 }, killed: new Set<number>(), loading: null };
+    const datum = { n: 0, name: copy.readout.datum, build: 0 };
+    // The floor to Undrd: Undrd's section is still below the centre, but its build is under way.
+    expect(readoutLine(copy.readout, { ...s, era: datum, builds: [0.4, 0, 0, 0, 0, 0, 0, 0, 0] })).toBe("X 0000 Y 0000 · Era 01 / 09 · Undrd · Build 040");
+    // Before any era is on stage, the bare floor.
+    expect(readoutParts(copy.readout, { ...s, era: datum, builds: [0, 0, 0, 0, 0, 0, 0, 0, 0] }).eraName).toBe(copy.readout.datum);
+    // Undrd to Ledger: the more built of the two, however little either is (a long corridor beside a light era).
+    expect(readoutParts(copy.readout, { ...s, era: { n: 1, name: "Undrd", build: 1 }, builds: [0.24, 0.27, 0, 0, 0, 0, 0, 0, 0] }).era).toBe("Era 02 / 09");
+    expect(readoutParts(copy.readout, { ...s, era: { n: 5, name: "Nutri-Ventures", build: 1 }, builds: [0, 0, 0, 0, 0.04, 0.08, 0, 0, 0] }).era).toBe("Era 06 / 09");
+  });
+
   it("is unchanged outside Work", () => {
     const s = { pointer: { x: 1, y: 2 }, killed: new Set<number>(), loading: null, era: null };
     expect(readoutLine(copy.readout, s)).toBe("X 0001 Y 0002 · 27 cells · 00 killed");

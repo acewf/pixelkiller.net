@@ -1530,11 +1530,16 @@ html[data-tier="css"] {
   padding-bottom: clamp(56px, 7vw, 104px);
 }
 
-/* A light era stands on its own ground (until the era stage draws it there). */
+/* A light era stands on its own ground until the era stage has drawn it there (data-drawn), and gets it back
+   as soon as the stage stops drawing it, so a slow or failed stage never leaves its text on the dark ground. */
 .pk-era[data-light] {
   --pk-hairline: color-mix(in srgb, var(--pk-line) 14%, transparent);
   background: var(--pk-ground);
   color: var(--pk-ink);
+}
+
+.pk-era[data-light][data-drawn] {
+  background: none;
 }
 
 .pk-era__col {
@@ -1853,6 +1858,12 @@ html[data-tier="css"] {
 
 .pk-corridor[data-ramp] {
   height: var(--pk-corridor-light);
+  background: var(--pk-ramp);
+}
+
+/* The era stage draws the same ramp, bound to the corridor, once it runs there. */
+.pk-corridor[data-ramp][data-drawn] {
+  background: none;
 }
 
 /* ---- the era stage (#30): a fixed, opaque canvas under the page, drawn all through Work, and the props layer

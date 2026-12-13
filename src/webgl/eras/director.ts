@@ -8,7 +8,11 @@
  * 1. the full program of the object that is current (the leaving era's until `h = 0.5`, the arriving one's after: no
  *    cell of either is at rest between 0.28 and 0.72, so the switch cannot be seen);
  * 2. the seep-only program of any other era whose build is above zero, added over it;
- * 3. the cubes, only while a hand-over is in flight.
+ * 3. the cubes, only while a hand-over is in flight (and an era's own, the Gamesys win, while they fly).
+ *
+ * Near a light era every program draws the ground its dawn and dusk ramps reach, bound to the corridors; once a frame
+ * of it is drawn, the era's section and corridors drop their CSS ground (`data-drawn`), and take it back the moment
+ * the stage stops drawing them.
  *
  * This module and its imports are the era stage's chunk, fetched only where the stage runs (never in the css tier).
  */
@@ -16,16 +20,17 @@ import { career, type ChapterId } from "@/content/career";
 import { chromeState } from "@/components/chrome/chromeState";
 import { backClock, KILL_EVENT, type KillDetail } from "@/motion/kill";
 import { eraCrossfade } from "@/motion/tokens";
-import { BASE, hexToRgb, type Rgb } from "@/theme/eras";
+import { RAMP_INSET, type Rgb } from "@/theme/eras";
 import { createLadder } from "../core/ladder";
 import { createGpuTimer } from "../core/perf";
 import { linkProgram, uniformLocations } from "../core/program";
-import { createStage, type Stage, type StageFrame } from "../core/stage";
+import type { createStage, Stage, StageFrame } from "../core/stage";
 import type { QualityLevel, SceneRenderer } from "../core/types";
 import { backAt, killAt } from "../scene/killFx";
 import { clamp01, hAt, hSpan, ss, stages, wAt, type Extent } from "./build";
 import { BASE_POSE, blendPoses, floorAt, makeCamera, NARROW, POINTER_PITCH, POINTER_YAW, viewFor, type Camera, type Pose, type View } from "./camera";
 import { FLOOR_UNIFORMS, FLOOR_VERTEX, floorFragment, type FloorUniform } from "./floor";
+import { LIGHT_ERAS, NO_BAND } from "./ramps";
 import { ERA_MODULES, eraColours, eraTint } from "./registry";
 import type { EraColours, EraFrame, EraGlsl, EraModule, EraProps, EraVoxels, Vox } from "./types";
 import { createVoxelPass, datumVoxels, fillPair, poolSeeds, poolSize, STRIDE } from "./voxels";
@@ -73,6 +78,11 @@ export interface EraEnv {
   props: HTMLElement;
   /** The canvas holds a frame for where the page is (or there is nothing of Work to draw). */
   onDrawn(): void;
+  /**
+   * The stage loop, passed in from mountScene's chunk, which the page has already loaded for the cube and for this
+   * canvas: imported here as well, the bundler would ship a second copy in this chunk.
+   */
+  createStage: typeof createStage;
 }
 
 interface Program {
@@ -106,26 +116,6 @@ interface Picture {
   fade: number;
 }
 
-declare global {
-  interface Window {
-    /** The era stage's test hook, present only with `?perf`. */
-    __pkEra?: {
-      builds: number[];
-      h: number[];
-      /** Cubes drawn in the last frame. */
-      cubes: number;
-      frames: number;
-      /** The era under the viewport's centre, 1..9, or 0 on the bare floor (and outside Work). */
-      era: number;
-      quality: QualityLevel;
-      /** Era modules linked and drawing. */
-      loaded: ChapterId[];
-      /** GPU ms per frame by timer query, n frames at the current position (-1 without the extension). */
-      gpu(n?: number): Promise<number>;
-    };
-  }
-}
-
 /** Links one floor program: `full`, or the era's seep alone. Null on failure. */
 async function floorProgram(gl: WebGL2RenderingContext, glsl: EraGlsl | null, full: boolean, extra: readonly string[], label: string, signal: AbortSignal): Promise<Program | null> {
   const p = await linkProgram(gl, FLOOR_VERTEX, floorFragment(glsl, full), `${label} ${full ? "floor" : "seep"}`, signal);
@@ -134,7 +124,16 @@ async function floorProgram(gl: WebGL2RenderingContext, glsl: EraGlsl | null, fu
 }
 
 const lerp3 = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const GROUND = hexToRgb(BASE.ground);
+
+/** A light era's stretch of the document: its section and the corridors that ramp to it and away. */
+interface Light {
+  index: number;
+  els: HTMLElement[];
+  /** The dawn's start and end and the dusk's start and end (document px), inset as the corridors' gradients are. */
+  band: [number, number, number, number];
+  top: number;
+  bot: number;
+}
 
 /** The era stage as a renderer that mountScene can mount, remount on a theme change and restore after a context loss. */
 export function createEraRenderer(env: EraEnv): SceneRenderer {
@@ -148,7 +147,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       performance.mark(MARKER);
       const pinned = options.quality !== undefined;
       let quality: QualityLevel = options.quality ?? sessionQuality;
-      const created = createStage(canvas, { attributes: eraAttributes(), maxDpr: DPR_AT[quality] });
+      const created = env.createStage(canvas, { attributes: eraAttributes(), maxDpr: DPR_AT[quality] });
       if (!created) return false;
       stage = created;
       const gl = created.gl;
@@ -197,9 +196,21 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       let vh = window.innerHeight;
       let safeX = 0;
       let runs: [number, number][] = [];
+      const lights: Light[] = LIGHT_ERAS.map((id, index) => {
+        const corridor = (dir: string) => env.work.querySelector<HTMLElement>(`.pk-corridor[data-ramp="${dir}"][data-ramp-era="${id}"]`);
+        const els = [env.sections[slots.findIndex((s) => s.id === id)], corridor("dawn"), corridor("dusk")].filter((el): el is HTMLElement => !!el);
+        return { index, els, band: [0, 0, 0, 0], top: 0, bot: 0 };
+      });
       const measure = () => {
         const sy = window.scrollY;
         vh = window.innerHeight;
+        for (const l of lights) {
+          const [section, dawn, dusk] = l.els.map((el) => el.getBoundingClientRect());
+          const inset = (r: DOMRect | undefined, at: number) => (r ? r.top + sy + r.height * (at ? 1 - RAMP_INSET : RAMP_INSET) : NaN);
+          l.band = [inset(dawn, 0), inset(dawn, 1), inset(dusk, 0), inset(dusk, 1)];
+          l.top = (dawn ?? section).top + sy;
+          l.bot = (dusk ?? section).bottom + sy;
+        }
         for (const s of slots) {
           const r = s.el.getBoundingClientRect();
           s.ext.top = r.top + sy;
@@ -239,6 +250,14 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const on = workVisible && drawnOnce;
         canvas.style.visibility = on ? "visible" : "hidden";
         env.props.style.visibility = on ? "visible" : "hidden";
+      };
+      // A light era's section and corridors keep their CSS ground until a frame of it is drawn, and take it back as
+      // soon as the stage stops drawing it (Work off screen, another light era nearer, the stage gone).
+      let drawnLight = -1;
+      const markLight = (index: number) => {
+        if (index === drawnLight) return;
+        for (const l of lights) for (const el of l.els) el.toggleAttribute("data-drawn", l.index === index);
+        drawnLight = index;
       };
       const onScroll = () => wake();
       const onMove = (event: PointerEvent) => {
@@ -285,6 +304,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const was = workVisible;
         for (const e of entries) workVisible = e.isIntersecting;
         if (workVisible && !was) snap = true;
+        if (!workVisible) markLight(-1);
         show();
         if (!workVisible) env.onDrawn();
         wake();
@@ -362,6 +382,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       let lastNarrow: boolean | null = null;
       let frames = 0;
       let cubes = 0;
+      let burstCubes = 0;
+      /** The light era whose ramps the last frame drew, -1 for none. */
+      let lit = -1;
       let drawnOnce = false;
       const RM = { from: -1, to: -1, f: 1 };
       const builds = () => slots.map((s) => s.w);
@@ -394,6 +417,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         gl.uniform1f(at.uLight, shared.light);
         gl.uniform1f(at.uDust, DUST_AT[quality]);
         gl.uniform1f(at.uFade, pic.fade);
+        gl.uniform4f(at.uBand, ...shared.band);
+        gl.uniform1f(at.uRamp, shared.ramp);
         if (s?.full && s.module) s.module.upload(gl, prog.at);
         gl.bindVertexArray(emptyVao);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -402,6 +427,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       interface Shared {
         time: number;
         text: [number, number, number, number];
+        /** The light era's ramp bands on screen (device px from the top), and which light era. */
+        band: readonly [number, number, number, number];
+        ramp: number;
         ptr: [number, number, number];
         cloud: [number, number, number, number];
         hand: number;
@@ -458,16 +486,16 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         if (!still && Math.abs(pointer.tpx - pointer.px) + Math.abs(pointer.tpy - pointer.py) + Math.abs(pointer.ton - pointer.on) > 0.002) more = true;
 
         // A kill dips the light, Back brings it back.
-        let light = 1;
+        let dim = 1;
         if (!still && kill) {
           const t = nowMs - kill.start;
-          light = killAt(t, kill.total).light;
+          dim = killAt(t, kill.total).light;
           // The page is under the cover from here: nothing drawn now would be seen.
           if (t >= kill.lead) paused = true;
           more = true;
         } else if (!still && relight) {
           const b = backAt(nowMs - relight.start, relight.total);
-          light = b.light;
+          dim = b.light;
           if (b.done) relight = null;
           else more = true;
         }
@@ -484,7 +512,21 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             }
           }
         }
-        const base = { time: f.time, dt: still ? 0 : dt, real, still, quality, pointer: [0, 0, 0] as const, narrow };
+        // The light era nearest the viewport, if one is within two screens: its ramps, bound to its corridors.
+        let light: Light | null = null;
+        let lightDist = 2 * vh;
+        for (const l of lights) {
+          const d = Math.max(l.top - (sy + vh), sy - l.bot, 0);
+          if (d <= lightDist && !Number.isNaN(l.band[0] + l.band[3])) {
+            light = l;
+            lightDist = d;
+          }
+        }
+        const band: readonly [number, number, number, number] = light ? (light.band.map((y) => (y - sy) * dpr) as [number, number, number, number]) : NO_BAND;
+        const ramp = light?.index ?? 0;
+        lit = light?.index ?? -1;
+        const cursor = [pointer.x, pointer.y] as const;
+        const base = { time: f.time, dt: still ? 0 : dt, real, still, quality, pointer: [0, 0, 0] as const, cursor, narrow };
 
         gl.viewport(0, 0, width, height);
         gl.enable(gl.DEPTH_TEST);
@@ -494,6 +536,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
 
         let shownProps: { slot: Slot; cam: Camera; alpha: number; frame: EraFrame }[] = [];
         cubes = 0;
+        burstCubes = 0;
         let wNow: number[];
 
         if (!still) {
@@ -530,7 +573,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           const glowOf = (o: number) => (slotOf(o)?.colours ?? datumColours).glow;
           const glow = pair >= 0 ? lerp3(glowOf(pair), glowOf(pair + 1), h) : datumColours.glow;
           const air = flying ? Math.sin(Math.PI * h) ** 0.7 : 0;
-          const shared: Shared = { time, text, ptr, cloud: [glow[0], glow[1], glow[2], air], hand: flying ? h : 0, light };
+          const shared: Shared = { time, text, band, ramp, ptr, cloud: [glow[0], glow[1], glow[2], air], hand: flying ? h : 0, light: dim };
           const frameBase = { ...base, pointer: ptr };
 
           // Each era's own state, for every era on stage.
@@ -552,7 +595,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           setFloor(curSlot?.full ?? genericFull, pic, cam, view, f, shared);
           // 2. Any other era's seep, added over it.
           gl.enable(gl.BLEND);
-          gl.blendFunc(gl.ONE, gl.ONE);
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
           gl.depthMask(false);
           for (const s of slots) {
             if (s === curSlot || s.w <= 0.002) continue;
@@ -560,15 +603,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           }
           gl.disable(gl.BLEND);
           gl.depthMask(true);
-          // 3. The cubes, while a hand-over is in flight.
-          if (flying) {
-            const n = poolSize(narrow);
-            const key = `${pair}:${objectId(pair)}:${objectId(pair + 1)}:${narrow}`;
-            if (key !== loadedPair) {
-              fillPair(leaving(pair, narrow), objectVoxels(pair + 1, narrow).inn, seeds, pairData);
-              voxels.load(pairData.subarray(0, n * STRIDE));
-              loadedPair = key;
-            }
+          // 3. The cubes, while a hand-over is in flight, and an era's own while they fly.
+          const voxelsOn = (burst: boolean) => {
             const at = voxels.at;
             gl.useProgram(voxels.program);
             gl.depthFunc(gl.LESS);
@@ -583,15 +619,36 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             gl.uniform1f(at.uLift, narrow ? 0.8 : 1);
             gl.uniform1f(at.uBias, narrow ? 0 : 1);
             gl.uniform1f(at.uAir, narrow ? 0.36 : 0.24);
+            gl.uniform1f(at.uBurst, burst ? 1 : 0);
             gl.uniform3f(at.uFlash, ...lerp3(glow, [1, 1, 1], 0.35));
             const curSeep = curSlot ? ss(0, 0.5, curSlot.w) : 0;
-            gl.uniform3f(at.uGround, ...lerp3(GROUND, [GROUND[0] + (curSlot?.tint[0] ?? 0), GROUND[1] + (curSlot?.tint[1] ?? 0), GROUND[2] + (curSlot?.tint[2] ?? 0)], curSeep));
+            gl.uniform3f(at.uTint, ...lerp3([0, 0, 0], curSlot?.tint ?? [0, 0, 0], curSeep));
             gl.uniform3f(at.uSafe, safeX * dpr, 70 * dpr, narrow ? 0 : 0.72);
             gl.uniform4f(at.uText, ...text);
             gl.uniform1f(at.uPx, dpr);
+            gl.uniform4f(at.uBand, ...band);
+            gl.uniform1f(at.uRamp, ramp);
+          };
+          if (flying) {
+            const n = poolSize(narrow);
+            const key = `${pair}:${objectId(pair)}:${objectId(pair + 1)}:${narrow}`;
+            if (key !== loadedPair) {
+              fillPair(leaving(pair, narrow), objectVoxels(pair + 1, narrow).inn, seeds, pairData);
+              voxels.load(pairData.subarray(0, n * STRIDE));
+              loadedPair = key;
+            }
+            voxelsOn(false);
             voxels.draw(n);
             cubes = n;
             if (quality > 0) more = true;
+          }
+          for (const s of slots) {
+            const thrown = s.w > 0.002 ? s.module?.burst?.() : undefined;
+            if (!thrown?.count) continue;
+            voxelsOn(true);
+            voxels.drawBurst(thrown.data, thrown.count);
+            burstCubes += thrown.count;
+            more = true;
           }
         } else {
           // Reduced motion: one still frame per era, fully built, cross-faded when the era under the centre changes.
@@ -612,7 +669,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             more = true;
           }
           wNow = slots.map(() => 1);
-          const shared: Shared = { time: 0, text, ptr: [0, 0, 0], cloud: [0, 0, 0, 0], hand: 0, light: 1 };
+          const shared: Shared = { time: 0, text, band, ramp, ptr: [0, 0, 0], cloud: [0, 0, 0, 0], hand: 0, light: 1 };
           const picture = (i: number, alpha: number, blend: boolean) => {
             const s = i >= 0 ? slots[i] : null;
             const cam = makeCamera(poseOf(s, narrow), view);
@@ -672,6 +729,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           drawnOnce = true;
           show();
         }
+        markLight(lit);
         env.onDrawn();
         const gpu = timer?.drain() ?? { latest: null, all: [] };
         // Quality ladder: judged on what a frame costs, not on how often the browser asked for one.
@@ -688,68 +746,30 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       };
       let lastLadder = 0;
 
+      // The test hook (`?perf` only) is its own chunk: no page without the flag downloads it.
       if (options.perf) {
-        window.__pkEra = {
-          get builds() {
-            return builds();
-          },
-          get h() {
-            return [...hs];
-          },
-          get cubes() {
-            return cubes;
-          },
-          get frames() {
-            return frames;
-          },
-          get era() {
-            const centre = window.innerHeight / 2;
-            const box = env.work.getBoundingClientRect();
-            if (box.top > centre || box.bottom <= centre) return 0;
-            let n = 0;
-            env.sections.forEach((s, i) => {
-              if (s.getBoundingClientRect().top <= centre) n = i + 1;
-            });
-            return n;
-          },
-          get quality() {
-            return quality;
-          },
-          get loaded() {
-            return slots.filter((s) => s.full).map((s) => s.id);
-          },
-          async gpu(n = 30) {
-            const ext = gl.getExtension("EXT_disjoint_timer_query_webgl2") as { TIME_ELAPSED_EXT: number } | null;
-            if (!ext) return -1;
-            paused = true;
-            const queries: WebGLQuery[] = [];
-            const frame = (): StageFrame => ({ time: lastTime, shaderTime: lastTime, width: gl.drawingBufferWidth, height: gl.drawingBufferHeight, dpr: gl.drawingBufferWidth / Math.max(1, canvas.clientWidth), still: false });
-            for (let i = 0; i < n; i++) {
-              const q = gl.createQuery()!;
-              gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
-              render(frame());
-              gl.endQuery(ext.TIME_ELAPSED_EXT);
-              queries.push(q);
-            }
-            let total = 0;
-            let got = 0;
-            for (let tries = 0; tries < 300 && got < n; tries++) {
-              await new Promise<void>((r) => requestAnimationFrame(() => r()));
-              got = 0;
-              total = 0;
-              for (const q of queries) {
-                if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) {
-                  got++;
-                  total += Number(gl.getQueryParameter(q, gl.QUERY_RESULT)) / 1e6;
-                }
-              }
-            }
-            for (const q of queries) gl.deleteQuery(q);
-            paused = false;
-            wake();
-            return got ? total / got : -1;
-          },
-        };
+        void import("./hook").then(({ installHook }) => {
+          if (disposed) return;
+          installHook({
+            builds,
+            h: () => [...hs],
+            cubes: () => cubes,
+            burst: () => burstCubes,
+            frames: () => frames,
+            quality: () => quality,
+            work: env.work,
+            sections: env.sections,
+            loaded: () => slots.filter((s) => s.full).map((s) => s.id),
+            state: (id) => slots.find((s) => s.id === id && s.full)?.module?.debug?.() ?? null,
+            gl,
+            frame: (): StageFrame => ({ time: lastTime, shaderTime: lastTime, width: gl.drawingBufferWidth, height: gl.drawingBufferHeight, dpr: gl.drawingBufferWidth / Math.max(1, canvas.clientWidth), still: false }),
+            render: (f) => void render(f),
+            pause: (on) => {
+              paused = on;
+              if (!on) wake();
+            },
+          });
+        });
       }
 
       teardown = () => {
@@ -766,6 +786,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           s.props?.dispose();
           s.el.style.removeProperty("--w");
         }
+        markLight(-1);
         chromeState.setBuilds(null);
         if (options.perf) delete window.__pkEra;
         timer?.dispose();
