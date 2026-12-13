@@ -61,14 +61,14 @@ export function readoutLine(copy: SiteContent["chrome"]["readout"], s: Pick<Chro
 export const cellLine = (copy: SiteContent["chrome"]["readout"], cell: HoveredCell): string =>
   `${copy.cell} ${cellNumber(cell.index)} ${cell.title ?? ""}`.trim();
 
-/** The cursor's label over a cell: `KILL 05`, `DEAD 05` once killed, `DRAG` while orbiting; none over a hollow cell. */
+/** The cursor's label over a cell: `KILL 05`, `OPEN 05` once killed (pressing it reopens the project), `DRAG` while orbiting; none over a hollow cell. */
 export function cursorLabel(
   copy: SiteContent["chrome"]["cursor"],
   s: Pick<ChromeSnapshot, "cell" | "dragging" | "killed">,
 ): string | null {
   if (s.dragging) return copy.drag;
   if (!s.cell || s.cell.title === null) return null;
-  return `${s.killed.has(s.cell.index) ? copy.dead : copy.kill} ${cellNumber(s.cell.index)}`;
+  return `${s.killed.has(s.cell.index) ? copy.open : copy.kill} ${cellNumber(s.cell.index)}`;
 }
 
 function createChromeState() {
@@ -93,7 +93,7 @@ function createChromeState() {
     setPointer: (x: number, y: number) => set({ pointer: { x, y } }),
     setCell: (cell: HoveredCell | null) => set({ cell }),
     setDragging: (dragging: boolean) => set({ dragging }),
-    /** The cells that have been killed (the kill work calls this): drives `NN KILLED` and the cursor's DEAD. */
+    /** The cells that have been killed (the kill work calls this): drives `NN KILLED` and the cursor's OPEN label. */
     setKilled: (indices: Iterable<number>) => set({ killed: new Set(indices) }),
     /** Intro fill count while loading; null when the intro is over. */
     setLoading: (filled: number | null) => set({ loading: filled }),

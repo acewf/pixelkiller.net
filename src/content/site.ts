@@ -93,7 +93,7 @@ export interface SiteContent {
       /** `LOAD 12 / 27`, while the intro fills the plan. */
       loading: string;
     };
-    cursor: { kill: string; dead: string; drag: string };
+    cursor: { kill: string; open: string; drag: string };
   };
   notFound: { title: string; code: string; label: string; heading: string; body: string; cta: Link };
 }
@@ -261,7 +261,7 @@ export const site: SiteContent = {
   },
   chrome: {
     readout: { x: "X", y: "Y", cells: "cells", killed: "killed", cell: "Cell", loading: "Load" },
-    cursor: { kill: "Kill", dead: "Dead", drag: "Drag" },
+    cursor: { kill: "Kill", open: "Open", drag: "Drag" },
   },
   footer: {
     line: "Pixelkiller Ltd · United Kingdom · © 2026",

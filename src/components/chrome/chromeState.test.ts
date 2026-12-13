@@ -21,9 +21,9 @@ describe("readout text", () => {
 
 describe("cursor label", () => {
   const base = { dragging: false, killed: new Set<number>() };
-  it("says KILL over a project cell and DEAD once it is killed", () => {
+  it("says KILL over a project cell and OPEN once it is killed", () => {
     expect(cursorLabel(copy.cursor, { ...base, cell: { index: 5, title: "x" } })).toBe("Kill 05");
-    expect(cursorLabel(copy.cursor, { ...base, killed: new Set([5]), cell: { index: 5, title: "x" } })).toBe("Dead 05");
+    expect(cursorLabel(copy.cursor, { ...base, killed: new Set([5]), cell: { index: 5, title: "x" } })).toBe("Open 05");
   });
   it("shows nothing over a hollow cell, and DRAG while orbiting", () => {
     expect(cursorLabel(copy.cursor, { ...base, cell: { index: 4, title: null } })).toBeNull();

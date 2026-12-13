@@ -116,12 +116,14 @@ export function CubeStage() {
             lit.add(plan);
           }
         } else if (event.kind === "press") {
-          // A solid, living cell dies and its project panel assembles. A dead cell stays dead.
+          // A solid cell dies and its project panel assembles. A dead cell plays the same transition
+          // and reopens the project, without counting another kill.
           const { slug } = event.cell;
-          if (!slug || chromeState.get().killed.has(index)) return;
+          if (!slug) return;
+          const alive = !chromeState.get().killed.has(index);
           const origin = pointer ? ([pointer.x, pointer.y] as const) : undefined;
           // The controller records the kill; the scene hears of it only if the navigation really started.
-          if (transition({ href: `/work/${slug}`, origin, slug }) === "started") live?.kill?.(index);
+          if (transition({ href: `/work/${slug}`, origin, slug }) === "started" && alive) live?.kill?.(index);
         } else if (event.kind === "leave") {
           if (hot === index) {
             hot = null;

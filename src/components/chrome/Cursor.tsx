@@ -32,7 +32,7 @@ type Mode = "idle" | "link" | "cell" | "native";
 /**
  * The custom cursor: a 4 px dot at the exact pointer position and four ticks that
  * trail it on a spring. Over a link or button the ticks open to bracket its box;
- * over a cube cell they turn 45 degrees and the label reads `KILL 05` (`DEAD 05`
+ * over a cube cell they turn 45 degrees and the label reads `KILL 05` (`OPEN 05`
  * once killed, `DRAG` while orbiting, nothing over a hollow cell); a press
  * contracts them. The native cursor stays over text and fields.
  *

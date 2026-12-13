@@ -1,6 +1,6 @@
 /**
  * Which cells have been killed this session. The set lives in chromeState (it drives `NN KILLED`
- * and the cursor's DEAD); this keeps it in sessionStorage so a killed cell stays hollow after the
+ * and the cursor's OPEN); this keeps it in sessionStorage so a killed cell stays hollow after the
  * panel and Back, and across a reload. A new tab starts with every cell alive.
  */
 import { CELL_COUNT } from "../../content/career";
@@ -47,6 +47,7 @@ export function restoreKilled(): void {
 
 /** Marks a cell killed: updates the readout and cursor, and remembers it for the session. */
 export function killCell(index: number): void {
+  if (chromeState.get().killed.has(index)) return; // reopening a dead cell is not a new kill
   const next = new Set(chromeState.get().killed);
   next.add(index);
   chromeState.setKilled(next);

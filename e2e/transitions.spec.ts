@@ -283,6 +283,58 @@ test.describe("Back reassembles and the cell stays hollow", () => {
   });
 });
 
+test.describe("a dead cell", () => {
+  test("pressing it reopens its project without counting another kill", async ({ page }) => {
+    const errors = watchErrors(page);
+    const kind = await boot(page, "/?perf");
+    test.skip(kind === "css", "the css tier has no cube to press");
+    const scene = () => page.evaluate(() => (window as unknown as { __pkScene?: { killed(): number[] } }).__pkScene?.killed());
+    const aim = async (index: number) => {
+      await page.waitForFunction((i) => {
+        const s = (window as unknown as { __pkScene?: { intro: string; cell(i: number): unknown } }).__pkScene;
+        return s?.intro === "done" && !!s.cell(i);
+      }, index);
+      const at = await page.evaluate((i) => (window as unknown as { __pkScene: { cell(i: number): { x: number; y: number } } }).__pkScene.cell(i), index);
+      const size = page.viewportSize()!;
+      await page.mouse.move(at.x * size.width, at.y * size.height);
+      await expect(page.locator("html")).toHaveAttribute("data-cell-hover", "");
+      return Number(await page.locator("[data-plan-cell][data-hot]").getAttribute("data-plan-cell"));
+    };
+
+    // Kill a cell, and come back.
+    const hot = await aim(CELL);
+    const slug = (await page.locator(`[data-plan-cell="${hot}"]`).getAttribute("href"))!.replace("/work/", "").split("?")[0];
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    await page.evaluate(() => history.back());
+    await expect(page.locator(`[data-plan-cell="${hot}"]`)).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    await expect.poll(scene).toEqual([hot]);
+    await flush(page);
+
+    // Press the dead cell: the cursor offers to open it, the same transition plays, nothing new dies.
+    expect(await aim(hot)).toBe(hot);
+    await expect(page.locator(".pk-cursor__label")).toHaveText(new RegExp(`open\\s*${String(hot).padStart(2, "0")}`, "i"));
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page).toHaveURL(new RegExp(`/work/${slug}`));
+    await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    const samples = await flush(page);
+    expect(samples.some((x) => x.phase === "cover")).toBe(true);
+    expect(await page.evaluate(() => sessionStorage.getItem("pk-killed"))).toBe(JSON.stringify([hot]));
+    await expect(page.locator(".pk-chrome", { hasText: /01\s*killed/i }).first()).toBeAttached();
+
+    await page.evaluate(() => history.back());
+    await expect(page.locator(`[data-plan-cell="${hot}"]`)).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    await expect.poll(scene).toEqual([hot]); // still wire, still one kill
+    expect(errors).toEqual([]);
+  });
+});
+
 test.describe("css wipe", () => {
   test.skip(() => project() !== "css", "only the css tier wipes");
 
