@@ -402,10 +402,6 @@
   bottom: 18px;
   /* Clears the bottom-right registration cross. */
   padding-right: 26px;
-  /* A fixed box (right-aligned text), so changing text never moves anything. */
-  width: 430px;
-  max-width: calc(100vw - 80px);
-  justify-content: flex-end;
   display: flex;
   gap: 14px;
   font-family: var(--font-mono);
@@ -423,30 +419,39 @@
   margin-right: 14px;
 }
 
-/* Each part is a fixed number of mono cells wide and left-aligned, and a hidden part keeps its
-   place, so no change of text moves anything (zero layout shift). */
+/* The idle line is compact and in flow: every part is a fixed size and none can shrink. The hovered cell
+   and the loading count live in an overlay anchored at the right edge (clear of the corner cross), and while
+   it shows the idle parts keep their place but are hidden, so nothing ever moves. */
 .pk-readout {
   --pk-glyph: calc(1ch + 0.1em);
 }
 
-.pk-readout__main {
+.pk-readout > span {
   flex: none;
-  width: calc(34 * var(--pk-glyph));
+}
+
+.pk-readout__main {
+  /* `X 0412 Y 0233` is 13 glyphs. */
+  width: calc(13 * var(--pk-glyph));
+}
+
+.pk-readout__live {
+  position: absolute;
+  right: 26px;
+  top: 0;
+  max-width: calc(100vw - 100px);
   overflow: hidden;
-  text-align: left;
+  text-overflow: ellipsis;
+  visibility: hidden;
 }
 
-.pk-readout__cells {
-  min-width: calc(8 * var(--pk-glyph));
+.pk-readout[data-mode="cell"] .pk-readout__live,
+.pk-readout[data-loading] .pk-readout__live {
+  visibility: visible;
 }
 
-.pk-readout__killed {
-  min-width: calc(9 * var(--pk-glyph));
-}
-
-/* A hovered cell or the intro's count takes the whole line. */
-.pk-readout[data-mode="cell"] :is(.pk-readout__cells, .pk-readout__killed),
-.pk-readout[data-loading] :is(.pk-readout__cells, .pk-readout__killed) {
+.pk-readout[data-mode="cell"] > :not(.pk-readout__live),
+.pk-readout[data-loading] > :not(.pk-readout__live) {
   visibility: hidden;
 }
 
@@ -466,7 +471,8 @@
 @media (max-width: 719.98px) {
   .pk-ruler,
   .pk-readout__main,
-  .pk-readout__cells {
+  .pk-readout__cells,
+  .pk-readout__live {
     display: none;
   }
 
@@ -476,7 +482,6 @@
     bottom: auto;
     right: 24px;
     padding-right: 0;
-    width: auto;
   }
 
   /* Corners and the kill count only: no separator in front of it. */
@@ -484,9 +489,6 @@
     content: none;
   }
 
-  .pk-readout__killed {
-    min-width: 0;
-  }
 
   .pk-reg { width: 10px; height: 10px; }
   .pk-reg--tl { top: 6px; left: 6px; }

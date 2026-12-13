@@ -20,17 +20,20 @@ export function Readout() {
   const main = useRef<HTMLSpanElement>(null);
   const cells = useRef<HTMLSpanElement>(null);
   const killed = useRef<HTMLSpanElement>(null);
+  const live = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    const el = { root: root.current, main: main.current, cells: cells.current, killed: killed.current };
-    if (!el.root || !el.main || !el.cells || !el.killed) return;
-    const { root: rootEl, main: mainEl, cells: cellsEl, killed: killedEl } = el;
+    const el = { root: root.current, main: main.current, cells: cells.current, killed: killed.current, live: live.current };
+    if (!el.root || !el.main || !el.cells || !el.killed || !el.live) return;
+    const { root: rootEl, main: mainEl, cells: cellsEl, killed: killedEl, live: liveEl } = el;
     let cancelScramble = () => {};
     /** The cell the readout is showing (its index), or null for the idle line. */
     let shown: number | null = null;
 
+    // The idle line stays in flow at a fixed size; the hovered cell and the loading count are written to an
+    // overlay anchored at the right edge, so changing them moves nothing.
     const write = (text: string) => {
-      mainEl.textContent = text;
+      liveEl.textContent = text;
     };
     const render = (s: ChromeSnapshot) => {
       const cell = s.cell && s.cell.title !== null && s.loading === null ? s.cell : null;
@@ -50,9 +53,16 @@ export function Readout() {
         shown = null;
       }
       delete rootEl.dataset.mode;
-      write(parts.main);
-      if (cellsEl.textContent !== parts.cells) cellsEl.textContent = parts.cells;
-      if (killedEl.textContent !== parts.killed) killedEl.textContent = parts.killed;
+      if (s.loading !== null) {
+        // The count goes to the overlay; the idle parts keep their text (and so their size), hidden by CSS.
+        write(parts.main);
+      } else {
+        write("");
+        const idle = readoutParts(copy, s);
+        if (mainEl.textContent !== idle.main) mainEl.textContent = idle.main;
+        if (cellsEl.textContent !== idle.cells) cellsEl.textContent = idle.cells;
+        if (killedEl.textContent !== idle.killed) killedEl.textContent = idle.killed;
+      }
       if (s.loading === null) delete rootEl.dataset.loading;
       else rootEl.dataset.loading = "";
     };
@@ -86,6 +96,7 @@ export function Readout() {
       <span ref={main} className="pk-readout__main">{initial.main}</span>
       <span ref={cells} className="pk-readout__cells">{initial.cells}</span>
       <span ref={killed} className="pk-readout__killed">{initial.killed}</span>
+      <span ref={live} className="pk-readout__live" />
     </p>
   );
 }
