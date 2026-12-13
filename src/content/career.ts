@@ -254,6 +254,8 @@ export const career: Career = {
       how: [
         "The cube and the voxel page transitions are raw WebGL2 and GLSL, with no 3D library.",
         "Real HTML underneath, with keyboard, screen-reader and reduced-motion support.",
+        "The server picks a version per request, and each version ships only its own code.",
+        "html-in-canvas where the browser supports it, and a WebGL overlay or CSS elsewhere.",
       ],
       stack: ["Next.js", "TypeScript", "WebGL2", "GLSL", "Tailwind"],
       link: { label: "Source on GitHub", href: "https://github.com/acewf/pixelkiller.net", event: "outbound-github" },

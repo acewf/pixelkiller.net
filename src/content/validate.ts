@@ -1,3 +1,4 @@
+import { isCraftFactKey } from "./facts";
 import { CENTRE, hollowCells, type Cell, type When } from "./career";
 import type { SiteContent } from "./site";
 
@@ -86,6 +87,20 @@ export function assertContent(site: SiteContent): void {
   };
   sorted(career.roles, "roles");
   sorted(career.projects, "projects");
+
+  const { items } = site.craft;
+  if (items.length < 3 || items.length > 6) fail(`craft needs 3 to 6 items, found ${items.length}`);
+  const craftIds = new Set<string>();
+  for (const item of items) {
+    if (craftIds.has(item.id)) fail(`duplicate craft id "${item.id}"`);
+    craftIds.add(item.id);
+    if (item.try !== undefined && item.try.trim() === "") fail(`craft item "${item.id}" has an empty "try"`);
+    for (const text of strings(item)) {
+      for (const [, token] of text.matchAll(/\{([^{}]*)\}/g)) {
+        if (!isCraftFactKey(token)) fail(`craft item "${item.id}" uses unknown token "{${token}}"`);
+      }
+    }
+  }
 
   const all = strings(site);
   for (const s of all) {

@@ -1,4 +1,5 @@
 import { career, type Career } from "./career";
+import type { CraftFactKey } from "./facts";
 import { assertContent } from "./validate";
 
 /**
@@ -19,6 +20,20 @@ export interface SectionMeta {
   label: string;
   aside: string;
 }
+
+export interface CraftItem {
+  id: "cube" | "intro" | "kill" | "real-pixels" | "gates";
+  title: string;
+  /** Short and shown large. May hold {tokens}. */
+  figure: string;
+  /** May hold {tokens}. */
+  body: string;
+  /** One action that is true in every tier. */
+  try?: string;
+  link?: Link;
+}
+
+export type { CraftFactKey };
 
 export interface SiteContent {
   url: string;
@@ -73,7 +88,7 @@ export interface SiteContent {
     notWhenLabel: string;
     items: { id: string; title: string; body: string; notWhen: string }[];
   };
-  craft: SectionMeta & { title: string; intro: string; items: { title: string; body: string }[] };
+  craft: SectionMeta & { title: string; intro: string; tryLabel: string; items: CraftItem[] };
   /** The 12 short month names used to format dates such as "Jul 2025 – May 2026". */
   months: string[];
   contact: SectionMeta & { prompt: string; title: string; line: string; email: Link; linksLabel: string; links: Link[] };
@@ -117,8 +132,8 @@ export const site: SiteContent = {
     links: [
       { label: "Work", href: "/#work" },
       { label: "Roles", href: "/#roles" },
-      { label: "Practices", href: "/#practices" },
       { label: "Craft", href: "/#craft" },
+      { label: "Practices", href: "/#practices" },
       { label: "Contact", href: "/#contact" },
     ],
   },
@@ -155,7 +170,7 @@ export const site: SiteContent = {
   },
   practices: {
     id: "practices",
-    index: "04",
+    index: "05",
     label: "Practices",
     aside: "How I deliver",
     title: "How a page gets to you.",
@@ -166,7 +181,7 @@ export const site: SiteContent = {
       {
         id: "ssg",
         title: "Build it once (SSG).",
-        body: "If a page is the same for everyone and changes only when I deploy, I render it at build time and serve the file. Nothing is worked out while you wait. This site is built that way.",
+        body: "If a page is the same for everyone and changes only when I deploy, I render it at build time and serve the file. Nothing is worked out while you wait. This site is built that way, once for each kind of browser.",
         notWhen:
           "The content changes more often than I deploy, or differs per person. Then a static page is a stale page.",
       },
@@ -187,59 +202,82 @@ export const site: SiteContent = {
       {
         id: "server-picks",
         title: "Let the server pick the version.",
-        body: "Not every browser can do the same things. Instead of sending everything and letting the browser sort it out, the server reads what your browser says it is and sends the build made for it. The words are the same in every version.",
+        body: "Not every browser can do the same things. Instead of sending everything and letting the browser sort it out, the server reads what your browser says it is and sends the build made for it. The words are the same in every version. On this site, recent Chrome gets the html-in-canvas version, other browsers with WebGL get an overlay version, and browsers without it, crawlers and anyone asking to save data get CSS transitions. If the guess is wrong, your browser corrects it and remembers.",
         notWhen:
           "The difference is a preference that can change while the page is open, like reduced motion. That stays in the browser.",
       },
       {
         id: "ship-less",
         title: "Ship only your version’s code.",
-        body: "Each version carries only its own JavaScript, and the heavy parts load once the browser confirms it can use them. The text itself ships no JavaScript.",
+        body: "Each version carries only its own JavaScript, and the heavy parts load once the browser confirms it can use them. The text itself ships no JavaScript. If you got the canvas version, you downloaded none of the fallback, and the other way round.",
         notWhen:
           "A split costs more round trips than it saves. A few kilobytes that every page needs belong in the main bundle.",
       },
       {
         id: "everyone",
         title: "Everyone gets the page.",
-        body: "The words are real HTML, even while a shader is drawing them, so screen readers, search, translation, the keyboard, and copy and paste all work. If your system asks for less motion, transitions become a quiet fade and the cube holds still. At Square Enix the component libraries I built for game sites met WCAG 2.1 AA, and I hold my own work to the same bar.",
+        body: "The words are real HTML, even while a shader is drawing them, so screen readers, search, translation, the keyboard, and copy and paste all work. If your system asks for less motion, the intro is skipped, the cube holds still, and transitions become a short dither or a plain cut. At Square Enix the component libraries I built for game sites met WCAG 2.1 AA, and I hold my own work to the same bar.",
         notWhen: "There is no “not when” for this one.",
       },
       {
         id: "budgets",
         title: "Budgets, not hopes.",
-        body: "I set limits before I build: how much JavaScript each version may ship, how soon the main content must appear, and no layout shift.",
+        body: "I set limits before I build: how much JavaScript each version may ship, how soon the main content must appear, and no layout shift. On this site the build fails if a page stops being static, and the end-to-end tests fail on any layout shift when a guess is corrected, or when a transition overruns its time. The cube draws only while it is on screen, and the transition canvas draws nothing between transitions.",
         notWhen: "Never skip it. But set the numbers from measurements, not from a figure someone liked.",
       },
     ],
   },
   craft: {
     id: "craft",
-    index: "05",
+    index: "04",
     label: "Craft",
-    aside: "Habits that survived every platform",
-    title: "Same hands, different screens.",
+    aside: "The making of this page",
+    title: "This page, taken apart.",
     intro:
-      "I’ve changed tools many times: ActionScript, JavaScript, WebGL, React, and now AI agents. These habits came with me each time.",
+      "No template and no 3D library: the cube, the transitions and the way the page breaks were written for this site. Here is how each part works, with the numbers, and something to try.",
+    tryLabel: "Try",
     items: [
       {
-        title: "Show it moving.",
-        body: "A working thing beats a description of one. I build the rough version first, then we talk about it.",
+        id: "cube",
+        title: "A cube of {cells} cells.",
+        figure: "{projects} / {cells}",
+        body: "The cube is the index. Each of the {projects} filled cells is a project, layered by era with the newest on top; the other {hollow} are hollow, left for what comes next. It is drawn in WebGL2 written for this site. Where WebGL is missing, the same cube is drawn in CSS and SVG, and every cell is a plain link underneath.",
+        try: "Open any cell, from the cube or from the plan under it.",
       },
       {
-        title: "Meet the platform where it is.",
-        body: "A Flash player, a ticket dispenser, an iPad, a browser on launch day, a wallet app on desktop and phone, a Raspberry Pi next to a machine. Each has its limits. I work inside them.",
+        id: "intro",
+        title: "A loader that counts real work.",
+        figure: "{introMin} – {introCap}",
+        body: "Early Flash sites made the wait part of the show. This one fills the cube’s cells as real work finishes: the fonts load, the shaders compile where your browser runs them, and the first frame draws. It takes at least {introMin} so you can see it, stops waiting at {introCap}, plays once per visit, and any key or click skips it.",
+        try: "Open the site in a new tab.",
       },
       {
-        title: "Own the whole thing.",
-        body: "Design to deploy, and the server it runs on. Fewer hand-offs, fewer things lost between them.",
+        id: "kill",
+        title: "Opening a project kills its cell.",
+        figure: "{killFirst} / {killLater}",
+        body: "Click a project and its cell dies. With WebGL, the page breaks into voxels from the point you clicked and the project assembles out of them; without it, the page wipes away from the same point. Back plays it in reverse, the cell stays hollow for the rest of your visit, and the corner readout counts your kills. The first kill runs {killFirst} so you see it once; later ones run {killLater}. A timer, not the last frame, gives control back, so a slow device cannot stretch it.",
+        try: "Open a project, then press Back.",
       },
       {
-        title: "Mind the frame.",
-        body: "Games taught me that sixty frames a second is a budget. I measure before I guess.",
+        id: "real-pixels",
+        title: "The pieces are the real page.",
+        // A literal, not a token: a one-off measurement. Source: the header comment of
+        // src/webgl/core/htmlStage.ts (Chrome 158, 1440 x 900, 400 scroll frames). Re-measure or drop
+        // the figure if that file is reworked.
+        figure: "0.25 ms vs 1.8 ms",
+        body: "In Chrome 157 and later, html-in-canvas lets the voxels carry this page’s own pixels instead of a flat colour. The page is never moved into the canvas: for one paint, a hidden copy is drawn into a texture and removed. I measured the alternative, keeping the whole page inside the canvas: scrolling cost 1.8 ms a frame instead of 0.25 ms, about seven times as much (Chrome 158, 1440 × 900, 400 frames). So the canvas holds the page only during the cut, and draws nothing in between.",
+        try: "Open a project in a recent Chrome.",
       },
       {
-        title: "Agents, behind gates.",
-        body: "AI agents research, write, test and review alongside me. Nothing they write is trusted until it passes lint, types, the full test suite and a separate review against its spec.",
+        id: "gates",
+        title: "Built in the open, behind gates.",
+        figure: "spec → build → review",
+        body: "Every part of this site started as a written spec on a public GitHub issue, was built against it, and was checked by a separate review before it counted as done. It was written with AI agents; lint, type checks, unit tests and end-to-end tests in real browsers decide what stays. The specs and the reviews are on the issues.",
+        link: {
+          label: "Read the issues",
+          href: "https://github.com/acewf/pixelkiller.net/issues?q=is%3Aissue",
+          event: "outbound-github-issues",
+        },
       },
     ],
   },
