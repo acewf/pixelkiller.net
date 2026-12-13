@@ -245,3 +245,13 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {
     },
   };
 }
+
+/**
+ * Gives the GPU context back as soon as its canvas is going away. Browsers cap live contexts per page,
+ * and a context that is merely unreferenced lingers until it is collected. Only for a canvas that will
+ * not be mounted again: a lost context cannot be used.
+ */
+export function releaseContext(canvas: HTMLCanvasElement): void {
+  const gl = canvas.getContext("webgl2");
+  if (gl && !gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext();
+}

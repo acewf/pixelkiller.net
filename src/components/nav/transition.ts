@@ -7,12 +7,21 @@
  * - css: a clip-path wipe from the click point (cssWipe).
  * - reduced motion: hic swaps cells in a short dither, the others cut.
  * - no driver (WebGL lost, the stage still loading) or no enhancer yet: a plain navigation.
+ * - a page whose next request would be served another tier (the enhancer corrected the server's
+ *   guess): a document navigation, because a client navigation would swap the root layout.
  *
- * Interactive content is `inert` only while pixels are in flight, and input returns at the end of
- * the kill's total time (tokens: kill.first for the first transition of a session, kill.later after).
+ * Interactive content is `inert` only while pixels are in flight. A transition ends at
+ * `startedAt + total` (tokens: kill.first for the first transition of a session, kill.later after):
+ * a timer, not the last frame, releases input and moves focus.
+ *
+ * Every run owns a generation number. `finish`, `resetTransition` and the watchdog bump it, and a run
+ * that finds its number stale after any await stops: it can neither push a route nor finish a newer
+ * transition. A visitor who navigates during the cover (browser Back) cancels the push; the page then
+ * opens on the route they asked for.
+ *
  * This file has no WebGL and no tier marker, so every tier can ship it.
  */
-import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import type { useRouter } from "next/navigation";
 import { career } from "@/content/career";
 import { killCell } from "@/components/chrome/killed";
 import { isTier } from "@/lib/tier";
@@ -20,10 +29,10 @@ import { dur, kill as killTokens } from "@/motion/tokens";
 import type { CurtainDriver, CurtainOptions } from "@/webgl/core/overlayStage";
 import { createCssWipe } from "./cssWipe";
 
+type Router = ReturnType<typeof useRouter>;
+
 const COUNT_KEY = "pk-transitions";
 const SCROLL_KEY = "pk-home-scroll";
-/** A pointer press this recent is the click that started the navigation. */
-const CLICK_WINDOW = 800;
 /** Nothing is left behind a curtain or an inert page for longer than this many times the kill's total. */
 const WATCHDOG_FACTOR = 3;
 
@@ -41,17 +50,38 @@ export interface TransitionRequest {
   back?: boolean;
 }
 
+/**
+ * `started`: the controller owns the navigation. `native`: nothing to play, let the link navigate.
+ * `ignored`: a transition is in flight, the request is dropped.
+ */
+export type Outcome = "started" | "native" | "ignored";
+
 let driver: CurtainDriver | null = null;
-let router: AppRouterInstance | null = null;
-let active = false;
+let router: Router | null = null;
 let wipe: CurtainDriver | null = null;
+/** True from the first frame of a transition to its end. */
+let active = false;
+/** Bumped whenever a run ends or is cancelled; a run that no longer holds the current number is stale. */
+let gen = 0;
+/** The route stayed unpainted past `settleCap`: input is released while the curtain waits. */
+let slow = false;
+/** The page should be inert (a run is in the part of its life where pixels fly). */
+let inertWanted = false;
+/** The path our own push is heading to; a route change to it is ours, any other is the visitor's. */
+let ownPush: string | null = null;
+/** A route the visitor navigated to (Back, Forward) while a run was in flight. */
+let userNavigated: string | null = null;
 /** The newest project's cell is the orange one. */
 const accentSlug: string | null = career.projects[0]?.slug ?? null;
+/** The project whose panel was opened last: its colour tints a Back, and its link takes focus on return. */
 let lastSlug: string | null = null;
 let settle: { path: string; resolve: () => void } | null = null;
 let watchdog = 0;
+let endTimer = 0;
 let currentPath = typeof location === "undefined" ? "/" : location.pathname;
 let lastPress: { x: number; y: number; at: number } | null = null;
+/** The elements this controller made inert, so finishing never frees one it did not hold. */
+const held = new Set<HTMLElement>();
 
 if (typeof window !== "undefined") {
   window.addEventListener("pointerdown", (e) => (lastPress = { x: e.clientX, y: e.clientY, at: performance.now() }), { capture: true, passive: true });
@@ -63,7 +93,7 @@ export function registerCurtain(next: CurtainDriver | null): void {
 }
 
 /** The host component hands over the app router. */
-export function registerRouter(next: AppRouterInstance | null): void {
+export function registerRouter(next: Router | null): void {
   router = next;
 }
 
@@ -76,34 +106,29 @@ function cellOf(slug: string | null | undefined): number | null {
 }
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-/**
- * The running enhancer. Switching tiers on a client navigation (a wrongly guessed first page) replaces
- * <html>'s attributes, so the last one a stage announced is kept and used while they are missing.
- */
-let lastEnhancer: string | undefined;
-const enhancer = () => document.documentElement.dataset.enhancer ?? lastEnhancer;
-
-/** A tier's stage announces itself: `<html data-enhancer>` says it is ready, and the controller remembers it. */
-export function setEnhancer(kind: "hic" | "overlay" | "css" | null): void {
-  if (kind) {
-    lastEnhancer = kind;
-    document.documentElement.dataset.enhancer = kind;
-  } else {
-    delete document.documentElement.dataset.enhancer;
-  }
-}
+const enhancer = () => document.documentElement.dataset.enhancer;
 const pathOf = (href: string) => new URL(href, location.href).pathname;
 
 /**
  * A page pinned with `?tier=` (a debugging override that sets no cookie) keeps its tier across
  * in-app navigations: the router's next request would otherwise be served by the headers' guess.
  */
-function keepTier(href: string): string {
+export function keepTier(href: string): string {
   const pinned = new URLSearchParams(location.search).get("tier");
   if (!isTier(pinned)) return href;
   const url = new URL(href, location.href);
   if (!url.searchParams.has("tier")) url.searchParams.set("tier", pinned);
   return url.pathname + url.search + url.hash;
+}
+
+/**
+ * The enhancer corrected the server's guess (or found a better tier and remembered it), so the next
+ * request is served another tier's tree. A client navigation would then replace the root layout, with
+ * <html> and every layout component remounted: that one is a document navigation.
+ */
+function tierWillSwitch(): boolean {
+  const { tier, nextTier } = document.documentElement.dataset;
+  return !isTier(new URLSearchParams(location.search).get("tier")) && !!tier && !!nextTier && tier !== nextTier;
 }
 
 type Mode = "curtain" | "dither" | "wipe" | "cut";
@@ -134,53 +159,77 @@ function timing(mode: Mode): { coverMs: number; openMs: number } {
 
 function originOf(request: TransitionRequest): readonly [number, number] {
   if (request.origin) return request.origin;
-  if (lastPress && performance.now() - lastPress.at < CLICK_WINDOW) return [lastPress.x, lastPress.y];
+  if (lastPress && performance.now() - lastPress.at < killTokens.clickWindow) return [lastPress.x, lastPress.y];
   const el = document.activeElement;
   const box = el && el !== document.body ? el.getBoundingClientRect() : null;
   if (box && box.width) return [box.left + box.width / 2, box.top + box.height / 2];
   return [window.innerWidth / 2, window.innerHeight / 2];
 }
 
-/** Everything the visitor can interact with, but not the decorative layers, the curtain or the live region. */
-function interactive(): Element[] {
+/** Everything the visitor can interact with, but not the decorative layers, the curtain or Next's announcer. */
+function interactive(): HTMLElement[] {
   return [
-    ...document.querySelectorAll(
+    ...document.querySelectorAll<HTMLElement>(
       "body > :not(script):not(canvas):not(next-route-announcer):not([aria-hidden='true']):not([data-pk-keep])",
     ),
   ];
 }
 
-function setInert(on: boolean): void {
-  for (const el of interactive()) (el as HTMLElement).inert = on;
+/** Makes the page inert, remembering which elements it changed. Safe to call again after a swap. */
+function holdInert(): void {
+  inertWanted = true;
+  for (const el of interactive()) {
+    if (el.inert) continue;
+    el.inert = true;
+    held.add(el);
+  }
 }
 
-function flight(phase: "cover" | "swap" | "open" | null): void {
+function releaseInert(): void {
+  inertWanted = false;
+  for (const el of held) el.inert = false;
+  held.clear();
+}
+
+function flight(phase: "cover" | "swap" | "wait" | "open" | null): void {
   const root = document.documentElement;
   if (phase) root.dataset.transition = phase;
   else delete root.dataset.transition;
 }
 
-function focusHeading(): void {
-  const heading = document.querySelector<HTMLElement>("main h1");
-  if (!heading) return;
-  heading.tabIndex = -1;
-  heading.focus({ preventScroll: true });
-  const live = document.querySelector("[data-pk-live]");
-  if (live) live.textContent = document.title;
+/**
+ * Moves focus where the visitor lands: on the link that opened the project when they come home,
+ * otherwise on the page's heading.
+ */
+function focusLanding(path: string): void {
+  const opener = path === "/" && lastSlug ? document.querySelector<HTMLElement>(`a[href^="/work/${lastSlug}"]`) : null;
+  const target = opener ?? document.querySelector<HTMLElement>("main h1");
+  if (!target) return;
+  if (target === opener) target.focus({ preventScroll: true });
+  else {
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  }
 }
 
 const raf2 = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
-/** Waits for the new route to have painted, at most `settleCap` ms. */
-function routePainted(path: string): Promise<void> {
+/**
+ * Waits for the host to report that `path` has rendered and painted. After `settleCap` the route is
+ * slow (`onSlow`); after `hardCap` it resolves false.
+ */
+function waitForRoute(path: string, onSlow: () => void): Promise<boolean> {
   return new Promise((resolve) => {
-    const timer = window.setTimeout(done, killTokens.settleCap);
-    function done() {
-      window.clearTimeout(timer);
-      if (settle?.resolve === done) settle = null;
-      resolve();
+    const slowTimer = window.setTimeout(onSlow, killTokens.settleCap);
+    const hardTimer = window.setTimeout(() => done(false), killTokens.hardCap);
+    const arrive = () => done(true);
+    function done(ok: boolean) {
+      window.clearTimeout(slowTimer);
+      window.clearTimeout(hardTimer);
+      if (settle?.resolve === arrive) settle = null;
+      resolve(ok);
     }
-    settle = { path, resolve: done };
+    settle = { path, resolve: arrive };
   });
 }
 
@@ -199,7 +248,6 @@ function saveHomeScroll(): void {
 }
 
 function restoreHomeScroll(): void {
-  if (location.pathname !== "/") return;
   try {
     const y = Number(sessionStorage.getItem(SCROLL_KEY));
     if (y > 0) window.scrollTo({ top: y, behavior: "instant" });
@@ -214,85 +262,155 @@ function driverFor(mode: Mode): CurtainDriver | null {
   return wipe;
 }
 
+/** Ends the run in flight, whoever owns it: clears the phase, frees what it held, and makes its async block stale. */
 function finish(): void {
+  gen++;
   window.clearTimeout(watchdog);
+  window.clearTimeout(endTimer);
   flight(null);
-  setInert(false);
+  releaseInert();
   active = false;
+  slow = false;
   settle = null;
+  ownPush = null;
+  userNavigated = null;
 }
 
+/** Cancels the run in flight and clears the curtain. */
+function cancel(): void {
+  driver?.reset();
+  wipe?.reset();
+  finish();
+}
+
+/** The absolute URL a document navigation goes to (an absolute string, so the router rules do not apply). */
+const absolute = (href: string) => new URL(href, location.href).href;
+
 /**
- * Plays a navigation. With `native` (a link's onNavigate) a cut returns false, leaving the
- * navigation to the link; otherwise the router pushes. Returns true when the transition owns it.
+ * Plays a navigation. With `native` (a link's onNavigate), a navigation with nothing to play returns
+ * `native` and the link does it itself.
  */
-export function transition(input: TransitionRequest, { native = false } = {}): boolean {
+export function transition(input: TransitionRequest, { native = false } = {}): Outcome {
   const request = { ...input, href: keepTier(input.href) };
   const target = pathOf(request.href);
-  if (active) return true; // input is held while pixels fly; a second click is ignored
-  if (target === location.pathname) return false;
+  if (active && !slow) return "ignored"; // input is held while pixels fly; a second click is dropped
+  if (target === location.pathname) return "native";
+  if (active) cancel(); // the route is slow and the visitor asked for another: the newer wins
+
   const cell = cellOf(request.slug);
   if (cell !== null) killCell(cell);
+  if (request.slug) lastSlug = request.slug;
+
+  if (tierWillSwitch()) {
+    location.assign(absolute(request.href));
+    return "started";
+  }
   const mode = modeFor();
   if (mode === "cut") {
-    if (native && request.href === input.href) return false; // the link navigates as it is
+    if (native && request.href === input.href) return "native"; // the link navigates as it is
     saveHomeScroll();
     router?.push(request.href);
-    return true;
+    return "started";
   }
 
+  const mine = ++gen;
+  const live = () => gen === mine;
   active = true;
   const { coverMs, openMs } = timing(mode);
   const total = coverMs + openMs;
-  const dir = request.back ? -1 : 1;
-  const accent = request.slug != null && request.slug === accentSlug;
-  lastSlug = request.slug ?? null;
-  const options: CurtainOptions = { origin: originOf(request), dir, duration: coverMs, accent, dither: mode === "dither" };
-
+  const accent = (request.slug ?? lastSlug) === accentSlug && accentSlug !== null;
+  const options: CurtainOptions = {
+    origin: originOf(request),
+    dir: request.back ? -1 : 1,
+    duration: coverMs,
+    accent,
+    dither: mode === "dither",
+  };
   const startedAt = performance.now();
+  const startPath = location.pathname;
+  const hash = new URL(request.href, location.href).hash;
+
   router?.prefetch(request.href);
   saveHomeScroll();
   flight("cover");
-  setInert(true);
+  holdInert();
   watchdog = window.setTimeout(() => {
-    // A curtain that never reports back must not hold the page: cut to the route and clear everything.
-    driver?.reset();
-    wipe?.reset();
-    finish();
+    // A curtain or a route that never reports back must not hold the page: cut to the route.
+    if (!live()) return;
+    cancel();
     router?.push(request.href);
-  }, total * WATCHDOG_FACTOR + killTokens.settleCap);
+  }, total * WATCHDOG_FACTOR + killTokens.hardCap);
 
   void (async () => {
     try {
       const d = driverFor(mode);
       await d?.cover(options); // false (a lost context) means a cut: carry on with the swap
-      flight("swap");
-      const painted = routePainted(target);
-      router?.push(request.href);
-      await painted;
-      flight("swap"); // a tier switch replaces <html>'s attributes: assert the phase again
-      setInert(true); // the swap replaced the page's elements: hold the new ones too
-      if (target === "/") restoreHomeScroll();
+      if (!live()) return;
+
+      let landed = target;
+      if (userNavigated !== null || location.pathname !== startPath) {
+        // The visitor pressed Back (or Forward) during the cover: their route wins, nothing is pushed.
+        landed = location.pathname;
+        flight("swap");
+        await raf2();
+        if (!live()) return;
+      } else {
+        flight("swap");
+        const arrival = waitForRoute(target, () => {
+          if (!live()) return;
+          // Slow route: the curtain stays closed, but the page is not held hostage.
+          slow = true;
+          releaseInert();
+          flight("wait");
+        });
+        ownPush = target;
+        router?.push(request.href);
+        const arrived = await arrival;
+        if (!live()) return;
+        if (!arrived) {
+          location.assign(absolute(request.href)); // gave up on the client router
+          return;
+        }
+        slow = false;
+        landed = userNavigated ?? target;
+      }
+
+      holdInert(); // the swap replaced the page's elements: hold the new ones too
+      if (landed === "/" && !hash) restoreHomeScroll();
       flight("open");
       // The total is the promise: what the swap took comes out of the opening, down to a floor.
-      const remaining = total - (performance.now() - startedAt);
-      await d?.uncover({ ...options, duration: Math.max(remaining, killTokens.openFloor) });
-    } finally {
-      finish();
-      focusHeading();
+      const now = performance.now();
+      const duration = Math.max(startedAt + total - now, killTokens.openFloor);
+      endTimer = window.setTimeout(() => {
+        if (!live()) return;
+        finish();
+        focusLanding(landed);
+      }, duration);
+      await d?.uncover({ ...options, dir: landed === "/" && startPath !== "/" ? -1 : options.dir, duration });
+    } catch {
+      if (live()) {
+        cancel();
+        router?.push(request.href);
+      }
     }
   })();
-  return true;
+  return "started";
 }
 
 /**
- * The host reports every route it renders. When no transition owns the change (the browser's
- * Back or Forward), the reveal plays.
+ * The host reports every route it renders (before it paints). A change our own push caused keeps the
+ * new page inert; any other change is the visitor's, and plays the reveal when no run is in flight.
  */
 export function routeChanged(to: string): void {
   const from = currentPath;
   currentPath = to;
-  if (from !== to && !active) revealAfterPop(from, to);
+  if (from === to) return;
+  if (active) {
+    if (ownPush === null || to !== ownPush) userNavigated = to; // Back or Forward during the run
+    if (inertWanted) holdInert();
+    return;
+  }
+  revealAfterPop(from, to);
 }
 
 /**
@@ -301,51 +419,48 @@ export function routeChanged(to: string): void {
  * the visitor goes up from a panel to the home page.
  */
 function revealAfterPop(from: string, to: string): void {
-  if (active) return;
   const mode = modeFor();
-  if (mode === "cut") {
-    focusHeading();
+  const d = mode === "cut" ? null : driverFor(mode);
+  if (!d) {
+    focusLanding(to);
     return;
   }
-  const { coverMs, openMs } = timing(mode);
-  const total = coverMs + openMs;
-  const dir = from !== "/" && to === "/" ? -1 : 1;
+  const { openMs } = timing(mode);
   const options: CurtainOptions = {
     origin: [window.innerWidth / 2, window.innerHeight / 2],
-    dir,
+    dir: from !== "/" && to === "/" ? -1 : 1,
     duration: openMs,
     accent: lastSlug != null && lastSlug === accentSlug,
     dither: mode === "dither",
   };
-  const d = driverFor(mode);
-  if (!d) {
-    focusHeading();
-    return;
-  }
+  const mine = ++gen;
+  const live = () => gen === mine;
   active = true;
   flight("swap");
-  setInert(true);
+  holdInert();
   d.close(options);
   watchdog = window.setTimeout(() => {
-    d.reset();
-    finish();
-  }, total * WATCHDOG_FACTOR + killTokens.settleCap);
+    if (live()) cancel();
+  }, openMs * WATCHDOG_FACTOR + killTokens.settleCap);
   void (async () => {
     try {
       await raf2();
+      if (!live()) return;
       if (to === "/") restoreHomeScroll();
       flight("open");
+      endTimer = window.setTimeout(() => {
+        if (!live()) return;
+        finish();
+        focusLanding(to);
+      }, openMs);
       await d.uncover(options);
-    } finally {
-      finish();
-      focusHeading();
+    } catch {
+      if (live()) cancel();
     }
   })();
 }
 
 /** Puts everything back after a bfcache restore: a page frozen mid-transition must not stay covered or inert. */
 export function resetTransition(): void {
-  driver?.reset();
-  wipe?.reset();
-  finish();
+  cancel();
 }

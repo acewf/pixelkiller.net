@@ -7,13 +7,15 @@ import { headingIsVisible } from "./occlusion";
 const SLUG = "ledger-wallet";
 const project_ = career.projects.find((p) => p.slug === SLUG)!;
 const CELL = project_.cell[1] * 9 + project_.cell[2] * 3 + project_.cell[0];
-const plan = (page: Page, slug = SLUG) => page.locator(`a[data-plan-cell][href="/work/${slug}"]`);
+const plan = (page: Page, slug = SLUG) => page.locator(`a[data-plan-cell][href^="/work/${slug}"]`);
 
-/** Budgets, in milliseconds. The kill's total is 1,500 first and 1,100 after; headless adds frame lag. */
+/**
+ * Budgets, in milliseconds, from the click to the moment input returns (`main` is no longer inert).
+ * The kill's total is 1,500 first and 1,100 after, and a timer ends it; the bounds leave room for a click's latency.
+ */
 const FIRST_MIN = 1300;
-/** Designed gap: 400 ms. Software WebGL in Firefox eats some of it, so only half is required. */
-const LATER_MAX_BELOW_FIRST = 200;
-const HEADROOM = 2800;
+const FIRST_MAX = 1800;
+const LATER_MAX = 1400;
 
 test.beforeEach(async ({ page }) => {
   await page.route(/umami\.undrd\.app/, (route) => route.abort());
@@ -73,6 +75,19 @@ async function boot(page: Page, url = "/") {
     const kind = document.documentElement.dataset.enhancer;
     return kind === "css" || (!!kind && !!document.querySelector("canvas.pk-curtain"));
   });
+  // A page whose tier was corrected navigates as a document until its next load: start from a settled one.
+  const mismatch = () =>
+    page.evaluate(() => {
+      const d = document.documentElement.dataset;
+      return !!d.nextTier && d.nextTier !== d.tier;
+    });
+  if (await mismatch()) {
+    await page.reload();
+    await page.waitForFunction(() => {
+      const kind = document.documentElement.dataset.enhancer;
+      return kind === "css" || (!!kind && !!document.querySelector("canvas.pk-curtain"));
+    });
+  }
   return enhancer(page);
 }
 
@@ -98,6 +113,14 @@ function flightMs(samples: Sample[]): number {
   const start = samples.find((s) => s.phase === "cover" || s.phase === "swap");
   if (!start) return 0;
   const end = samples.find((s) => s.t > start.t && s.phase === "-" && s.surface !== "running" && s.surface !== "closed" && s.surface !== "wipe");
+  return end ? end.t - start.t : Infinity;
+}
+
+/** From the first sample in flight until `main` stops being inert: how long input was held. */
+function inertMs(samples: Sample[]): number {
+  const start = samples.find((s) => s.phase === "cover" || s.phase === "swap");
+  if (!start) return 0;
+  const end = samples.find((s) => s.t > start.t && !s.inert);
   return end ? end.t - start.t : Infinity;
 }
 
@@ -134,9 +157,9 @@ test.describe("navigation plays the transition", () => {
       expect(samples.some((s) => s.surface === "running")).toBe(true);
       expect(samples.some((s) => s.surface === "closed")).toBe(true);
       expect(flightMs(samples)).toBeGreaterThan(FIRST_MIN);
+      expect(inertMs(samples)).toBeLessThan(FIRST_MAX);
       expect(await page.locator("canvas.pk-curtain").getAttribute("data-state")).toBe("idle");
     }
-    expect(flightMs(samples)).toBeLessThan(HEADROOM);
 
     // Chunk isolation survives the navigation: a tier never loads another tier's module.
     const scripts = await allScripts(read);
@@ -150,7 +173,16 @@ test.describe("navigation plays the transition", () => {
   test("a Work row opens the same panel", async ({ page }) => {
     const errors = watchErrors(page);
     await boot(page);
-    await page.locator(`#project-${SLUG}-title a`).click();
+    const link = page.locator(`#project-${SLUG}-title a`);
+    await link.scrollIntoViewIfNeeded();
+    // The row reveals and moves as it enters: click only once it holds still (not under the header either).
+    await link.evaluate((el) =>
+      Promise.race([
+        Promise.all(el.closest("li")!.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))),
+        new Promise((r) => setTimeout(r, 2000)),
+      ]),
+    );
+    await link.click();
     await expect(page).toHaveURL(new RegExp(`/work/${SLUG}`));
     await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
     await expect(page.locator("h1[data-panel-heading]")).toHaveText(project_.title);
@@ -164,20 +196,23 @@ test.describe("navigation plays the transition", () => {
     await plan(page).click();
     await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
     await idle(page);
-    const first = flightMs(await flush(page));
+    const firstSamples = await flush(page);
+    const first = inertMs(firstSamples);
 
     await page.evaluate(() => history.back());
-    await expect(page.locator("#hero-title")).toBeFocused({ timeout: 8000 });
+    await expect(plan(page)).toBeFocused({ timeout: 8000 });
     await idle(page);
     await flush(page);
 
     await plan(page).click();
     await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
     await idle(page);
-    const later = flightMs(await flush(page));
+    const later = inertMs(await flush(page));
 
     expect(first).toBeGreaterThan(FIRST_MIN);
-    expect(later).toBeLessThan(first - LATER_MAX_BELOW_FIRST);
+    expect(first).toBeLessThan(FIRST_MAX);
+    expect(later).toBeLessThan(LATER_MAX);
+    expect(later).toBeLessThan(first);
   });
 
   test("the panel route is not covered by any canvas", async ({ page }) => {
@@ -198,7 +233,8 @@ test.describe("Back reassembles and the cell stays hollow", () => {
     await flush(page);
 
     await page.evaluate(() => history.back());
-    await expect(page.locator("#hero-title")).toBeFocused({ timeout: 8000 });
+    // Home again: focus returns to the link that opened the project.
+    await expect(plan(page)).toBeFocused({ timeout: 8000 });
     await idle(page);
     const back = await flush(page);
     expect(back.some((s) => s.phase === "open")).toBe(true);
@@ -208,6 +244,7 @@ test.describe("Back reassembles and the cell stays hollow", () => {
     // The session remembers the kill, the readout counts it, and the page is back where it was.
     expect(await page.evaluate(() => sessionStorage.getItem("pk-killed"))).toBe(JSON.stringify([CELL]));
     await expect(page.locator(".pk-chrome", { hasText: /01\s*killed/i }).first()).toBeAttached();
+    await expect(plan(page)).toHaveAttribute("data-dead", ""); // the plan view shows it hollow
     expect(kind).toBeTruthy();
     expect(errors).toEqual([]);
   });
@@ -226,7 +263,7 @@ test.describe("Back reassembles and the cell stays hollow", () => {
     await expect(page.locator("html")).toHaveAttribute("data-cell-hover", "");
     // Another solid cell may sit in front of the one aimed at: kill whichever the scene says is under the pointer.
     const hot = Number(await page.locator("[data-plan-cell][data-hot]").getAttribute("data-plan-cell"));
-    const slug = (await page.locator(`[data-plan-cell="${hot}"]`).getAttribute("href"))!.replace("/work/", "");
+    const slug = (await page.locator(`[data-plan-cell="${hot}"]`).getAttribute("href"))!.replace("/work/", "").split("?")[0];
     await page.mouse.down();
     await page.mouse.up();
 
@@ -236,7 +273,7 @@ test.describe("Back reassembles and the cell stays hollow", () => {
     expect(await page.evaluate(() => sessionStorage.getItem("pk-killed"))).toBe(JSON.stringify([hot]));
 
     await page.evaluate(() => history.back());
-    await expect(page.locator("#hero-title")).toBeFocused({ timeout: 8000 });
+    await expect(page.locator(`[data-plan-cell="${hot}"]`)).toBeFocused({ timeout: 8000 });
     await idle(page);
     // The scene is mounted again; the cell is dead (wire) in it.
     await expect
@@ -344,5 +381,43 @@ test.describe("failure paths", () => {
     await plan(page).click();
     await expect(page).toHaveURL(new RegExp(`/work/${SLUG}`));
     await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+  });
+});
+
+test.describe("slow routes and tier switches", () => {
+  test("a route that is slow to arrive releases input while the curtain waits, and plays once", async ({ page }) => {
+    const errors = watchErrors(page);
+    // The panel's RSC payload takes 3.5 s: past the settle cap, short of the hard cap.
+    await page.route(/\/work\/[^/?]+\?.*_rsc=/, async (route) => {
+      await new Promise((r) => setTimeout(r, 3500));
+      await route.continue();
+    });
+    const kind = await boot(page);
+    const click = Date.now();
+    await plan(page).click();
+    await expect(page.locator("html")).toHaveAttribute("data-transition", "wait", { timeout: 5000 });
+    expect(Date.now() - click).toBeLessThan(3000);
+    // Input is back (not inert) while the curtain stays closed.
+    expect(await page.evaluate(() => !(document.querySelector("main") as HTMLElement).inert)).toBe(true);
+    if (kind !== "css") expect(await page.locator("canvas.pk-curtain").getAttribute("data-state")).toBe("closed");
+    await expect(page).toHaveURL(new RegExp(`/work/${SLUG}`), { timeout: 8000 });
+    await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    const covers = (await trace(page)).filter((s, i, all) => s.phase === "cover" && all[i - 1]?.phase !== "cover");
+    expect(covers).toHaveLength(1);
+    expect(errors).toEqual([]);
+  });
+
+  test("after the server's guess was corrected, navigation is a document load", async ({ page }) => {
+    test.skip(project() !== "chrome-no-hic", "only a corrected tier switches");
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-enhancer", "overlay");
+    await expect(page.locator("html")).toHaveAttribute("data-tier", "hic");
+    await page.evaluate(() => ((window as unknown as { __marker: number }).__marker = 1));
+    await plan(page).click();
+    await expect(page).toHaveURL(new RegExp(`/work/${SLUG}`));
+    await expect(page.locator("html")).toHaveAttribute("data-tier", "overlay");
+    expect(await page.evaluate(() => (window as unknown as { __marker?: number }).__marker)).toBeUndefined();
+    await expect(page.locator("h1[data-panel-heading]")).toBeVisible();
   });
 });

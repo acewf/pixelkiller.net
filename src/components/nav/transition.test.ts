@@ -1,0 +1,178 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { kill } from "../../motion/tokens";
+
+/**
+ * The controller against fakes: a page of elements, a location, a curtain driver whose promises the test
+ * resolves by hand, and a router that records its pushes. Each test loads a fresh copy of the module.
+ */
+const SLUG = "ledger-wallet";
+
+async function setup() {
+  vi.resetModules();
+  const loc = { pathname: "/", search: "", hash: "", href: "http://x/" };
+  const go = (path: string) => {
+    loc.pathname = path;
+    loc.href = `http://x${path}`;
+  };
+  const page = [{ inert: false }, { inert: false }, { inert: false }];
+  const root = { dataset: { tier: "overlay", nextTier: "overlay", enhancer: "overlay" } as Record<string, string | undefined> };
+  const heading = { tabIndex: 0, focus: vi.fn() };
+  const store = new Map<string, string>();
+  vi.stubGlobal("location", loc);
+  vi.stubGlobal("document", {
+    documentElement: root,
+    body: {},
+    activeElement: null,
+    querySelectorAll: () => page,
+    querySelector: (q: string) => (q === "main h1" ? heading : null),
+  });
+  vi.stubGlobal("sessionStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
+  vi.stubGlobal("window", {
+    addEventListener() {},
+    matchMedia: () => ({ matches: false }),
+    innerWidth: 1000,
+    innerHeight: 800,
+    scrollY: 0,
+    scrollTo: vi.fn(),
+    setTimeout: (f: () => void, ms?: number) => setTimeout(f, ms),
+    clearTimeout: (t: number) => clearTimeout(t),
+  });
+  vi.stubGlobal("requestAnimationFrame", (f: (t: number) => void) => setTimeout(() => f(0), 16));
+
+  const covers: ((ok: boolean) => void)[] = [];
+  const uncovers: (() => void)[] = [];
+  const driver = {
+    cover: vi.fn(() => new Promise<boolean>((r) => covers.push(r))),
+    uncover: vi.fn(() => new Promise<void>((r) => uncovers.push(r))),
+    close: vi.fn(),
+    reset: vi.fn(),
+  };
+  const router = { push: vi.fn(), prefetch: vi.fn(), back: vi.fn(), forward: vi.fn(), refresh: vi.fn(), replace: vi.fn() };
+
+  const ctl = await import("./transition");
+  ctl.registerCurtain(driver);
+  ctl.registerRouter(router as unknown as Parameters<typeof ctl.registerRouter>[0]);
+  /** The host's two reports: the route renders, then it has painted. */
+  const render = async (path: string) => {
+    go(path);
+    ctl.routeChanged(path);
+    await vi.advanceTimersByTimeAsync(40);
+    ctl.notifyRoute(path);
+  };
+  const flush = () => vi.advanceTimersByTimeAsync(40);
+  const inert = () => page.map((p) => p.inert);
+  return { ctl, driver, router, covers, uncovers, render, flush, inert, root, go };
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("transition controller", () => {
+  it("plays cover, push, uncover and releases input at the total", async () => {
+    const t = await setup();
+    expect(t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG })).toBe("started");
+    expect(t.inert()).toEqual([true, true, true]);
+    t.covers[0](true);
+    await t.flush();
+    expect(t.router.push).toHaveBeenCalledWith(`/work/${SLUG}`);
+    await t.render(`/work/${SLUG}`);
+    expect(t.driver.uncover).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(kill.first);
+    expect(t.ctl.transitionActive()).toBe(false);
+    expect(t.inert()).toEqual([false, false, false]);
+    expect(t.root.dataset.transition).toBeUndefined();
+  });
+
+  it("a second trigger while pixels fly is dropped", async () => {
+    const t = await setup();
+    expect(t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG })).toBe("started");
+    expect(t.ctl.transition({ href: "/work/pixelkiller-net", slug: "pixelkiller-net" })).toBe("ignored");
+    expect(t.driver.cover).toHaveBeenCalledTimes(1);
+  });
+
+  it("Back during the cover skips the push and opens on the route Back produced", async () => {
+    const t = await setup();
+    t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+    // The visitor presses Back: the router lands on an earlier route while the curtain is still closing.
+    t.go("/work/undrd-control");
+    t.ctl.routeChanged("/work/undrd-control");
+    t.covers[0](true);
+    await t.flush();
+    expect(t.router.push).not.toHaveBeenCalled();
+    expect(t.driver.uncover).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(kill.first);
+    expect(t.ctl.transitionActive()).toBe(false);
+    expect(t.inert()).toEqual([false, false, false]);
+  });
+
+  it("a bfcache reset mid-cover clears everything, and the stale run neither pushes nor uncovers", async () => {
+    const t = await setup();
+    t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+    t.ctl.resetTransition();
+    expect(t.driver.reset).toHaveBeenCalled();
+    expect(t.ctl.transitionActive()).toBe(false);
+    expect(t.inert()).toEqual([false, false, false]);
+    expect(t.root.dataset.transition).toBeUndefined();
+    t.covers[0](true);
+    await t.flush();
+    expect(t.router.push).not.toHaveBeenCalled();
+    expect(t.driver.uncover).not.toHaveBeenCalled();
+    expect(t.inert()).toEqual([false, false, false]);
+  });
+
+  it("the watchdog cuts to the route once, and a stale run cannot finish the next transition", async () => {
+    const t = await setup();
+    t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+    await vi.advanceTimersByTimeAsync(kill.first * 3 + kill.hardCap + 10);
+    expect(t.driver.reset).toHaveBeenCalled();
+    expect(t.router.push).toHaveBeenCalledTimes(1);
+    expect(t.ctl.transitionActive()).toBe(false);
+    expect(t.inert()).toEqual([false, false, false]);
+
+    // A newer transition starts; the first run's curtain finally reports back.
+    expect(t.ctl.transition({ href: "/work/pixelkiller-net", slug: "pixelkiller-net" })).toBe("started");
+    expect(t.inert()).toEqual([true, true, true]);
+    t.covers[0](true);
+    await t.flush();
+    expect(t.router.push).toHaveBeenCalledTimes(1); // the stale run pushed nothing
+    expect(t.ctl.transitionActive()).toBe(true);
+    expect(t.inert()).toEqual([true, true, true]);
+  });
+
+  it("a slow route releases input, keeps the curtain, and a newer request wins", async () => {
+    const t = await setup();
+    t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+    t.covers[0](true);
+    await t.flush();
+    await vi.advanceTimersByTimeAsync(kill.settleCap);
+    expect(t.root.dataset.transition).toBe("wait");
+    expect(t.inert()).toEqual([false, false, false]);
+    expect(t.driver.uncover).not.toHaveBeenCalled();
+    expect(t.ctl.transition({ href: "/work/pixelkiller-net", slug: "pixelkiller-net" })).toBe("started");
+    expect(t.driver.cover).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up on a route past the hard cap with a document navigation", async () => {
+    const t = await setup();
+    const assign = vi.fn();
+    (globalThis.location as unknown as { assign: typeof assign }).assign = assign;
+    t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+    t.covers[0](true);
+    await t.flush();
+    await vi.advanceTimersByTimeAsync(kill.hardCap + 10);
+    expect(assign).toHaveBeenCalledWith(`http://x/work/${SLUG}`);
+  });
+
+  it("a page whose tier will switch navigates as a document", async () => {
+    const t = await setup();
+    const assign = vi.fn();
+    (globalThis.location as unknown as { assign: typeof assign }).assign = assign;
+    t.root.dataset.nextTier = "hic";
+    expect(t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG })).toBe("started");
+    expect(assign).toHaveBeenCalledWith(`http://x/work/${SLUG}`);
+    expect(t.driver.cover).not.toHaveBeenCalled();
+  });
+});

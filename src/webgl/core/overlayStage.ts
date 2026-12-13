@@ -225,6 +225,7 @@ export async function mountOverlayStage(): Promise<OverlayStage | null> {
       window.removeEventListener("resize", onResize);
       kill?.dispose();
       kill = null;
+      if (!gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext();
       canvas.remove();
     },
   };

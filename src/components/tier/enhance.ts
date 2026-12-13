@@ -31,7 +31,11 @@ export function settle(served: Tier, stages: Partial<Record<Tier, Stage>>): () =
 
   // See shouldRemember: downward findings are remembered except for a plain one-off ?tier=;
   // upward findings never overwrite a pinned tier.
-  if (shouldRemember({ served, detected, why, search: location.search, cookie: document.cookie })) rememberTier(detected);
+  const remember = shouldRemember({ served, detected, why, search: location.search, cookie: document.cookie });
+  if (remember) rememberTier(detected);
+  // The tier the next request will be served: when it differs from this page's, a client navigation
+  // would swap the whole root layout, so the transition controller makes it a document navigation.
+  document.documentElement.dataset.nextTier = remember ? detected : served;
   const lower = RANK[detected] < RANK[served];
 
   // Tells the cube scene what this browser can run, before it creates a context.

@@ -2,14 +2,23 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect } from "react";
+import { chromeState } from "@/components/chrome/chromeState";
 import { restoreKilled } from "@/components/chrome/killed";
 import { notifyRoute, registerRouter, resetTransition, routeChanged } from "./transition";
 
+/** Marks the plan view's squares whose cell is dead (a hollow style in globals.css). */
+function markDead(killed: ReadonlySet<number>): void {
+  for (const el of document.querySelectorAll<HTMLElement>("[data-plan-cell]")) {
+    if (killed.has(Number(el.dataset.planCell))) el.setAttribute("data-dead", "");
+    else el.removeAttribute("data-dead");
+  }
+}
+
 /**
- * Connects the transition controller to the router. It hands over the router, tells the controller
- * when a new route has painted, shows the reversed reveal when the browser's Back or Forward changed
- * the route, and clears a transition that a bfcache restore left half-way. Also holds the polite live
- * region that announces the new page.
+ * Connects the transition controller to the router. It hands over the router, reports each route as it
+ * renders and again once it has painted, shows the reversed reveal when the browser's Back or Forward
+ * changed the route, and clears a transition that a bfcache restore left half-way. It also keeps the
+ * plan view's dead squares in step with the killed set.
  */
 export function TransitionHost() {
   const router = useRouter();
@@ -28,8 +37,8 @@ export function TransitionHost() {
     };
   }, [router]);
 
-  // Before the browser paints the new route: if no transition owns the change, cover it at once.
-  // The previous route is kept by the controller, not here: a navigation remounts the layout's subtree.
+  // Before the browser paints the new route: the controller keeps it inert, or covers it at once.
+  // The previous route is kept by the controller, not here.
   useLayoutEffect(() => routeChanged(pathname), [pathname]);
 
   // After it has painted (two frames): the controller may open the curtain.
@@ -40,5 +49,17 @@ export function TransitionHost() {
     return () => cancelAnimationFrame(frame);
   }, [pathname]);
 
-  return <div role="status" aria-live="polite" className="sr-only" data-pk-live data-pk-keep />;
+  // The plan view is part of the home page: mark it again whenever the route or the killed set changes.
+  useEffect(() => {
+    markDead(chromeState.get().killed);
+    let shown = chromeState.get().killed;
+    const stop = chromeState.subscribe((snapshot) => {
+      if (snapshot.killed === shown) return;
+      shown = snapshot.killed;
+      markDead(shown);
+    });
+    return () => void stop();
+  }, [pathname]);
+
+  return null;
 }

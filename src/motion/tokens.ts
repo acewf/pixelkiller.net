@@ -133,8 +133,12 @@ export const kill = {
   dither: 400,
   /** The curtain takes at least this long to fall away, however long the route swap ate of the total. */
   openFloor: dur[3],
-  /** How long to wait for the new route's first paint before the curtain falls away anyway. */
+  /** A route that has not painted by now is slow: the curtain stays closed but the page is released (not inert). */
   settleCap: 1200,
+  /** Past this the route is given up on and the browser navigates to it as a document. */
+  hardCap: 8000,
+  /** A pointer press this recent is the click that started a navigation (where the effect spreads from). */
+  clickWindow: 800,
   /** The css tier's wipe leaves in this share of the time it took to arrive (exits take about 60%). */
   wipeExit: 0.6,
 } as const;

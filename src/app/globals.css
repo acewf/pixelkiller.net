@@ -1149,6 +1149,13 @@ html[data-cell-drag] * {
   border-color: color-mix(in srgb, var(--pk-ink) 14%, transparent);
 }
 
+/* A killed cell stays in the plan, hollow like the cube's wire frame; it still opens its panel. */
+.pk-plan__cell--project[data-dead] {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--pk-ink) 24%, transparent);
+  background: transparent;
+}
+
 .pk-plan__cell--reserved {
   visibility: hidden;
 }
@@ -1311,6 +1318,11 @@ html[data-cursor="on"] .pk-cursor {
 
 .pk-curtain[data-state="idle"] {
   display: none;
+}
+
+/* A link that is scrolled to (a click, a focus) clears the fixed header. */
+[data-transition-link] {
+  scroll-margin-block: 96px;
 }
 
 .pk-wipe {

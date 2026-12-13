@@ -328,6 +328,11 @@ export function createCubeSceneRenderer(): SceneRenderer {
   /** Solid share of each footprint column, index `z * 3 + x`. */
   const columnFill = new Float32Array(9);
   for (const c of cells) if (c.solid) columnFill[c.z * 3 + c.x] += 1 / 3;
+  /** A dead cell no longer fills its column: its floor square dims by a third. */
+  const refill = () => {
+    columnFill.fill(0);
+    for (const c of cells) if (c.solid && !killed.has(c.index)) columnFill[c.z * 3 + c.x] += 1 / 3;
+  };
 
   let scroll = 0;
   let safe: readonly NdcRect[] = [];
@@ -853,12 +858,14 @@ export function createCubeSceneRenderer(): SceneRenderer {
       if (next.size === killed.size && [...next].every((i) => killed.has(i))) return;
       killed.clear();
       for (const i of next) killed.add(i);
+      refill();
       wake();
     },
 
     kill(index) {
       if (killed.has(index)) return;
       killed.add(index);
+      refill();
       wake();
     },
 

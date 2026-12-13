@@ -1,6 +1,6 @@
 import { resolveTheme, type ThemeDefinition } from "@/theme/themes";
 import { readScenePalette } from "@/webgl/core/palette";
-import { isCanvasContextLost } from "@/webgl/core/stage";
+import { isCanvasContextLost, releaseContext } from "@/webgl/core/stage";
 import type { RendererFactory, RendererOptions, SceneRenderer } from "@/webgl/core/types";
 
 /** A lost context the browser has not restored by then is treated as gone for good. */
@@ -122,6 +122,10 @@ export function mountScene(
       canvas.removeEventListener("webglcontextlost", onContextLost);
       canvas.removeEventListener("webglcontextrestored", onContextRestored);
       unmount();
+      // Final: give the context back if the canvas is leaving the page (not when StrictMode re-runs the effect on it).
+      queueMicrotask(() => {
+        if (!canvas.isConnected) releaseContext(canvas);
+      });
     },
   };
 }

@@ -26,7 +26,10 @@ import { createRng } from "../scene/random";
 
 export type KillMode = "kill" | "assemble" | "intro" | "dither";
 
-/** Shader seconds a mode's choreography spans, so a caller's 0..1 progress covers all of it. */
+/**
+ * Shader seconds a mode's choreography spans, so a caller's 0..1 progress covers all of it. These are
+ * the lab's per-voxel schedule, not durations: the real time comes from the caller (tokens: kill).
+ */
 const SPAN: Record<Exclude<KillMode, "dither">, number> = { kill: 1.5, assemble: 1.75, intro: 3.35 };
 const MODE_INDEX: Record<Exclude<KillMode, "dither">, number> = { kill: 0, assemble: 1, intro: 2 };
 

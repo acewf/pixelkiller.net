@@ -1,5 +1,4 @@
 import { holdCurtain } from "@/components/nav/curtain";
-import { setEnhancer } from "@/components/nav/transition";
 
 /**
  * The overlay tier's module, loaded only by pages that run it. The literal below is
@@ -9,10 +8,10 @@ import { setEnhancer } from "@/components/nav/transition";
  */
 export function activate(): () => void {
   performance.mark("pk-tier-module:overlay");
-  setEnhancer("overlay");
+  document.documentElement.dataset.enhancer = "overlay";
   const release = holdCurtain();
   return () => {
     release();
-    setEnhancer(null);
+    delete document.documentElement.dataset.enhancer;
   };
 }
