@@ -8,7 +8,9 @@
  *
  * Its own chunk, imported by the director only once an era with a model loads: with it come the model reader and the
  * voxeliser (src/webgl/assets), so no era chunk carries them. A mesh is lit with the cubes' tones, the step between
- * them softened (a smooth curve bands under the hard one), and each part may have its own presence (`uGate`).
+ * them softened (a smooth curve bands under the hard one), and each part may have its own presence (`uGate`). Its
+ * fragments are gated (so tested for depth late): the ground is read only where text or the kill's dip needs it, and
+ * the director culls back faces.
  */
 import { linkProgram, uniformLocations } from "../core/program";
 import { VOXEL } from "../glsl/voxel";
@@ -46,10 +48,12 @@ layout(location=3) in float aPart;
 ${CAMERA_GLSL}
 uniform mat4 uPose[${MESH_PARTS}];
 out vec3 vN, vW, vCol;
-flat out int vPart;
+// The part as a smooth float, not a flat int: a triangle's vertices share it, and a flat varying makes some drivers
+// rewrite the vertex stream at every draw (the provoking vertex).
+out float vPart;
 void main(){
-  vPart = int(aPart + 0.5);
-  mat4 m = uPose[vPart];
+  vPart = aPart;
+  mat4 m = uPose[int(aPart + 0.5)];
   vec4 w = m * vec4(aPos, 1.0);
   vW = w.xyz; vN = mat3(m) * aNor; vCol = aCol;
   gl_Position = pkClip(w.xyz);
@@ -58,7 +62,7 @@ void main(){
 const FRAGMENT = /* glsl */ `#version 300 es
 precision highp float;
 in vec3 vN, vW, vCol;
-flat in int vPart;
+in float vPart;
 out vec4 o;
 ${CAMERA_GLSL}
 ${VOXEL}
@@ -74,17 +78,20 @@ float pkSoftTone(vec3 n){
   return w.x * mix(0.30, 0.63, smoothstep(0.45, -0.45, n.x)) + w.y * mix(0.16, 0.92, smoothstep(-0.45, 0.45, n.y)) + w.z * mix(0.24, 0.39, smoothstep(-0.45, 0.45, n.z));
 }
 void main(){
-  vec2 g = uGate[vPart];
-  vec4 a = uAt[vPart];
+  int pi = int(vPart + 0.5);
+  vec2 g = uGate[pi];
+  vec4 a = uAt[pi];
   vec2 at = a.z > 1.5 ? round(vW.xz - 0.5) + 0.5 : a.z > 0.5 ? a.xy : vW.xz;
   if (pkPresent(at, min(uVin, g.x), max(uVout, g.y)) < 0.5) discard;
   vec3 n = normalize(gl_FrontFacing ? vN : -vN);
   vec3 col = vCol * (pkSoftTone(n) + 0.06) + vCol * pow(1.0 - max(dot(n, normalize(uCam - vW)), 0.0), 3.0) * 0.3;
   vec2 fc = gl_FragCoord.xy;
-  float lite;
-  vec3 ground = pkGroundAt(fc, 0.0, lite) + uTint * (1.0 - lite);
-  col = mix(ground, col, uLight);
-  o = vec4(mix(col, ground, max(0.82 * pkTextSide(fc), pkUnderText(fc))), 1.0);
+  float k = max(0.82 * pkTextSide(fc), pkUnderText(fc)), lite;
+  if (k > 0.0 || uLight < 1.0) {
+    vec3 ground = pkGroundAt(fc, 0.0, lite) + uTint * (1.0 - lite);
+    col = mix(ground, mix(ground, col, uLight), 1.0 - k);
+  }
+  o = vec4(col, 1.0);
 }`;
 
 const UNIFORMS = ["uCam", "uR", "uU", "uF", "uShift", "uRes", "uPose", "uGate", "uAt", "uTint", "uVin", "uVout", "uLight", "uSafe", "uText", "uPx", "uBand", "uRamp"] as const;
@@ -140,7 +147,8 @@ export async function createMeshPass(gl: WebGL2RenderingContext, signal?: AbortS
         attr(0, m.positions, 3, gl.FLOAT);
         attr(1, m.normals, 3, gl.FLOAT);
         attr(2, m.colors, 3, gl.FLOAT);
-        attr(3, m.parts ?? new Uint8Array(n), 1, gl.UNSIGNED_BYTE);
+        // As floats: a one-byte attribute is converted on some drivers at every draw.
+        attr(3, Float32Array.from(m.parts ?? new Uint8Array(n)), 1, gl.FLOAT);
         gl.bindVertexArray(null);
         return { vao, buffers, n };
       });

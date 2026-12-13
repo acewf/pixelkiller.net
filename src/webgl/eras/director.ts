@@ -453,7 +453,10 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         gl.uniform1f(at.uVin, pic.vin);
         gl.uniform1f(at.uVout, pic.vout);
         gl.uniform1f(at.uLight, shared.light);
+        // The models are closed and wound outward: their back faces need no shading (a gated mesh tests depth late).
+        gl.enable(gl.CULL_FACE);
         set.draw(0, mod.meshPose?.() ?? null, mod.meshGate?.() ?? null);
+        gl.disable(gl.CULL_FACE);
         gl.depthFunc(gl.ALWAYS);
       };
 
