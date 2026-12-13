@@ -8,12 +8,20 @@ import { EraList } from "../eras/EraList";
 import { EraRail } from "../eras/EraRail";
 import { EraSection } from "../eras/EraSection";
 import { GridPlane } from "../eras/plates/GridPlane";
+import { GamesysPlate } from "../eras/plates/GamesysPlate";
+import { LedgerPlate } from "../eras/plates/LedgerPlate";
+import { NutriPlate } from "../eras/plates/NutriPlate";
 import { PlanPlate } from "../eras/plates/PlanPlate";
 import { UndrdPlate } from "../eras/plates/UndrdPlate";
 import { SectionLabel } from "../SectionLabel";
 
 /** The css tier's plates: each era's built state as one SVG, where the era stage does not run (the plain plan until an era has its own). */
-const PLATES: Partial<Record<ChapterId, () => ReactNode>> = { undrd: () => <UndrdPlate /> };
+const PLATES: Partial<Record<ChapterId, () => ReactNode>> = {
+  undrd: () => <UndrdPlate />,
+  ledger: () => <LedgerPlate />,
+  gamesys: () => <GamesysPlate />,
+  "nutri-ventures": () => <NutriPlate />,
+};
 
 /**
  * Work, told in nine eras, newest first: the section heading and the era list, then each era's section

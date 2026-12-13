@@ -100,8 +100,16 @@ export interface SiteContent {
       toys: ToyCopy;
       /** Decorative text (aria-hidden): Leo Burnett's ad-speak strip, and a tag on each row where an era has one. */
       decor: { adSpeak: string; rowTag: Partial<Record<ChapterId, string>> };
-      /** Decorative tags the era stage stands on the floor (aria-hidden): Undrd's live G-code beside the spindle. */
-      stage: { gcode: { run: string; hold: string; pass: string } };
+      /**
+       * Decorative tags the era stage stands on the floor (aria-hidden): Undrd's live G-code beside the spindle, the
+       * Ledger device's chain, the Gamesys pay line, the Nutri-Ventures plot. `<b>` marks the bright part.
+       */
+      stage: {
+        gcode: { run: string; hold: string; pass: string };
+        ledger: { chain: string; hold: string; confirmed: string };
+        gamesys: { reels: string; spinning: string; paid: string };
+        nutri: { plot: string };
+      };
     };
   };
   roles: SectionMeta & {
@@ -202,7 +210,12 @@ export const site: SiteContent = {
       meta: "Era",
       also: "Also in these years",
       decor: { adSpeak: "New. Now. Faster. Only today.", rowTag: { "square-enix": "Quest {n} / {total}" } },
-      stage: { gcode: { run: "G01", hold: "Feed hold", pass: "Pass {n} / {total}" } },
+      stage: {
+        gcode: { run: "G01", hold: "Feed hold", pass: "Pass {n} / {total}" },
+        ledger: { chain: "0x3f…a91c · <b>{n} blocks</b>", hold: "<b>Hold</b> · {p}%", confirmed: "<b>Confirmed</b> · block {block}" },
+        gamesys: { reels: "Line 1 · <b>Reels {p}%</b>", spinning: "Line 1 · <b>Spinning</b>", paid: "<b>3 × pixel</b> · credits {credits}" },
+        nutri: { plot: "Plot 3 × 3 · <b>{n} awake</b>" },
+      },
       toys: {
         undrd: { label: "Feed hold", alt: "Cycle start", idle: "Spindle running", held: "Feed hold: spindle stopped" },
         ledger: {

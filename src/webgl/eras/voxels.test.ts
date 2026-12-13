@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { DATUM, ERAS, hexToRgb } from "../../theme/eras";
 import { cubeTimes } from "./build";
 import type { Vox } from "./types";
+import { gamesysVoxels } from "./gamesys";
+import { ledgerVoxels } from "./ledger";
+import { nutriVoxels } from "./nutri-ventures";
 import { undrdVoxels } from "./undrd";
 import { ACC, datumVoxels, fillPair, POOL, poolSeeds, poolSize, STRIDE } from "./voxels";
 
@@ -18,6 +21,9 @@ for (const narrow of [false, true]) {
     "fallback (ledger)": datumVoxels(narrow, ERAS.ledger.flight.map(hexToRgb), 3),
     "undrd, landing": undrd.inn,
     "undrd, leaving": undrd.out,
+    ledger: ledgerVoxels(narrow).inn,
+    gamesys: gamesysVoxels(narrow).inn,
+    "nutri-ventures": nutriVoxels(narrow).inn,
   };
 
   describe(`the pool ${narrow ? "below" : "from"} 900 px`, () => {

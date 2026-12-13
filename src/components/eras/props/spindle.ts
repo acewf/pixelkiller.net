@@ -56,10 +56,13 @@ export interface Tag {
   dispose(): void;
 }
 
-export function createTag(layer: HTMLElement, edge: string): Tag {
+/** A tag's edge colour, and optionally its bright text and its plate (a light era's tag is navy on paper). */
+export function createTag(layer: HTMLElement, edge: string, look: { bright?: string; ground?: string } = {}): Tag {
   const node = document.createElement("div");
   node.className = "pk-tag";
   node.style.setProperty("--tc", edge);
+  if (look.bright) node.style.setProperty("--th", look.bright);
+  if (look.ground) node.style.setProperty("--tb", look.ground);
   layer.append(node);
   put(node, 0, 0, 0);
   let html = "";

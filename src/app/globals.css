@@ -1959,12 +1959,56 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   white-space: nowrap;
   color: var(--tc);
   border-left: 1px solid var(--tc);
-  background: color-mix(in srgb, var(--pk-ground) 72%, transparent);
+  background: color-mix(in srgb, var(--tb, var(--pk-ground)) 72%, transparent);
 }
 
 .pk-tag b {
   font-weight: 400;
-  color: var(--pk-ink);
+  color: var(--th, var(--pk-ink));
+}
+
+/* Nutri-Ventures' creatures: each clipped by its hole's rim, so it comes up out of the ground. They blink, and
+   their eyes shut happily while they jump. */
+.pk-critter {
+  overflow: hidden;
+}
+
+.pk-critter svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  transform-origin: 50% 100%;
+}
+
+.pk-critter__lid {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+  animation: pk-blink calc(var(--pk-dur-6) * 3 + var(--pk-dur-3)) infinite;
+  animation-delay: calc(var(--i) * var(--pk-dur-6) * -1);
+}
+
+.pk-critter__happy {
+  display: none;
+}
+
+.pk-critter[data-joy] .pk-critter__happy {
+  display: inline;
+}
+
+.pk-critter[data-joy] :is(.pk-critter__lid, .pk-critter__eyes, .pk-critter__pupils) {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-critter__lid {
+    animation: none;
+  }
+}
+
+@keyframes pk-blink {
+  0%, 93%, 100% { transform: scaleY(0); }
+  95.5%, 97% { transform: scaleY(1); }
 }
 
 /* ---- the css tier's floor and plates, where the era stage does not run */
@@ -2335,7 +2379,8 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
     0 0 calc(var(--w) * 44px) rgb(255 210 63 / 0.3);
 }
 
-.pk-era[data-era="gamesys"] .pk-row > article::before {
+/* The chasing-bulb rule sits on the row's own rule (the li), clear of the meta line under it. */
+.pk-era[data-era="gamesys"] .pk-row::after {
   content: "";
   position: absolute;
   left: 0;
@@ -2568,7 +2613,7 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 
 /* ---- the eras' motion: none of it under reduced motion, where every accent rests at its settled frame */
 @media (prefers-reduced-motion: no-preference) {
-  .pk-era[data-era="gamesys"] .pk-row > article::before {
+  .pk-era[data-era="gamesys"] .pk-row::after {
     animation: pk-bulbs calc(var(--pk-dur-3) * 2) steps(2) infinite;
   }
 
