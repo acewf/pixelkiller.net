@@ -275,6 +275,8 @@ export function CubeStage() {
       const heroObserver = new IntersectionObserver(
         ([entry]) => {
           heroGone = entry.intersectionRatio < 0.1;
+          // In every mode, reduced motion included (its still floor ignores scroll): Work has its own floor.
+          canvas.style.visibility = heroGone ? "hidden" : "";
           onScroll();
         },
         { threshold: [0, 0.1] },
@@ -345,6 +347,7 @@ export function CubeStage() {
         document.removeEventListener("visibilitychange", onVisibility);
         resizeObserver.disconnect();
         heroObserver.disconnect();
+        canvas.style.removeProperty("visibility");
         stopSkip();
         stopKilled();
         stopCssHero?.();

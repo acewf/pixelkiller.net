@@ -100,6 +100,8 @@ export interface SiteContent {
       toys: ToyCopy;
       /** Decorative text (aria-hidden): Leo Burnett's ad-speak strip, and a tag on each row where an era has one. */
       decor: { adSpeak: string; rowTag: Partial<Record<ChapterId, string>> };
+      /** Decorative tags the era stage stands on the floor (aria-hidden): Undrd's live G-code beside the spindle. */
+      stage: { gcode: { run: string; hold: string; pass: string } };
     };
   };
   roles: SectionMeta & {
@@ -141,6 +143,8 @@ export interface SiteContent {
       era: string;
       /** The era's name on the bare floor, before the first era. */
       datum: string;
+      /** `BUILD 072`: how far the era under the centre is built, in Work. */
+      build: string;
     };
     cursor: { kill: string; open: string; drag: string };
     /** The sound toggle beside the readout: `SND OFF` / `SND ON`. */
@@ -198,6 +202,7 @@ export const site: SiteContent = {
       meta: "Era",
       also: "Also in these years",
       decor: { adSpeak: "New. Now. Faster. Only today.", rowTag: { "square-enix": "Quest {n} / {total}" } },
+      stage: { gcode: { run: "G01", hold: "Feed hold", pass: "Pass {n} / {total}" } },
       toys: {
         undrd: { label: "Feed hold", alt: "Cycle start", idle: "Spindle running", held: "Feed hold: spindle stopped" },
         ledger: {
@@ -380,7 +385,7 @@ export const site: SiteContent = {
     ],
   },
   chrome: {
-    readout: { x: "X", y: "Y", cells: "cells", killed: "killed", cell: "Cell", loading: "Load", era: "Era", datum: "Datum" },
+    readout: { x: "X", y: "Y", cells: "cells", killed: "killed", cell: "Cell", loading: "Load", era: "Era", datum: "Datum", build: "Build" },
     cursor: { kill: "Kill", open: "Open", drag: "Drag" },
     sound: { label: "Snd", on: "on", off: "off" },
   },

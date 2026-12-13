@@ -16,11 +16,19 @@ describe("readout text", () => {
 
   it("in Work, names the era instead of the cell and kill counts", () => {
     const s = { pointer: { x: 412, y: 233 }, killed: new Set([1]), loading: null, era: { n: 4, name: "Gamesys", build: 1 } };
-    expect(readoutLine(copy.readout, s)).toBe("X 0412 Y 0233 · Era 04 / 09 · Gamesys");
+    expect(readoutLine(copy.readout, s)).toBe("X 0412 Y 0233 · Era 04 / 09 · Gamesys · Build 100");
     const parts = readoutParts(copy.readout, s);
     // The narrow layout keeps only `ERA 04 / 09`.
     expect([parts.era, parts.cells, parts.killed]).toEqual(["Era 04 / 09", "", ""]);
-    expect(readoutLine(copy.readout, { ...s, era: { n: 0, name: copy.readout.datum, build: 0 } })).toBe("X 0412 Y 0233 · Era 00 / 09 · Datum");
+    expect(readoutLine(copy.readout, { ...s, era: { n: 0, name: copy.readout.datum, build: 0 } })).toBe("X 0412 Y 0233 · Era 00 / 09 · Datum · Build 000");
+  });
+
+  it("reads the era's build from the era stage where it runs", () => {
+    const s = { pointer: { x: 0, y: 0 }, killed: new Set<number>(), loading: null, era: { n: 4, name: "Gamesys", build: 1 } };
+    const builds = [0, 0, 0.2, 0.72, 0, 0, 0, 0, 0];
+    expect(readoutParts(copy.readout, { ...s, builds }).build).toBe("Build 072");
+    expect(readoutParts(copy.readout, { ...s, builds: null }).build).toBe("Build 100");
+    expect(readoutParts(copy.readout, { ...s, era: null, builds }).build).toBe("");
   });
 
   it("is unchanged outside Work", () => {

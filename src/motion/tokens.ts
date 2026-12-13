@@ -120,6 +120,9 @@ export function scramble(
   return () => cancelAnimationFrame(frame);
 }
 
+/** Reduced motion on the era stage: the still frames of two eras cross-fade over this long when the era under the centre changes. */
+export const eraCrossfade = 450;
+
 /** The grain layer steps at 12 fps through eight frames (`--pk-grain-cycle`). */
 export const grainCycle = 667;
 

@@ -1,0 +1,113 @@
+/**
+ * What an era module is (spec #28, 5.3). The director owns the floor, the camera, the hand-over and the
+ * pool; an era adds three pieces of GLSL to the floor, a description of its object as voxels, its own state
+ * (driven by scroll, time and its toy) and, optionally, what stands on the floor (SVG props). An era with no
+ * module yet is drawn by the generic fallback (registry.ts). Adding an era is one file and one registry line.
+ */
+import type { ChapterId } from "@/content/career";
+import type { Rgb } from "@/theme/eras";
+import type { Camera, Pose, View } from "./camera";
+
+export type V3 = [number, number, number];
+
+/** One cube of an object at rest: centre, size, colour at rest, and its colour in the air. */
+export interface Vox {
+  p: V3;
+  s: V3;
+  c: Rgb;
+  f: Rgb;
+}
+
+/**
+ * An object as the pool sees it: exactly the pool's length. The plan's pieces come first, in the same order in
+ * every object (9 squares x 3 x 3, or 2 x 2 below 900 px); the body fills the rest, and cubes it does not need are
+ * parked at size zero somewhere that makes sense for it.
+ */
+export interface EraVoxels {
+  /** The object as it lands (the hand-over into the era). */
+  inn: Vox[];
+  /** The object as it leaves, when it has changed on the way (Undrd's stock is milled): defaults to `inn`. */
+  out?: Vox[];
+}
+
+/**
+ * The era's GLSL, spliced into the floor shader (floor.ts). Each statement block reads the floor's locals:
+ * `p` (floor point x, z), `q` (grid coordinates), `r2`, `box` (max(|x|, |z|)), `lineX`, `lineZ`, `thin`, `px`,
+ * `rf` (the ray, aimed at the floor), `vd` (its distance), `deco` and `hush` (text safety), `flr` (on the floor, not
+ * the sky), `dark`, and `seep`, `alive`, `rest` (this era's stages: seep light, alive, and how much of its object is at
+ * rest), with `uVin` and `uVout` for `pkPresent`. They add to `col`; `object` may set `zHit` (view depth) for the cubes.
+ */
+export interface EraGlsl {
+  /** Uniforms and functions, at the top level. */
+  head: string;
+  /** Light and line work. Also compiled alone into the era's seep-only program, where `col` starts at black. */
+  seep: string;
+  /** The object at rest, gated cell by cell by `pkPresent(p, uVin, uVout)`. */
+  object: string;
+  /** The running object: what moves once built. */
+  alive: string;
+}
+
+/** What an era's `update` and `place` see each frame. */
+export interface EraFrame {
+  /** Build, 0..1. */
+  w: number;
+  /** Seep (0 to 0.5), the old assemble (0.42 to 0.82), alive (0.72 to 1), eased. */
+  stages: readonly [number, number, number];
+  /** How far the viewport's centre is through the section, 0..1. */
+  progress: number;
+  /** Scene seconds (stepped, clamped), 0 while still. */
+  time: number;
+  /** Scene seconds since the last frame (clamped). */
+  dt: number;
+  /** Wall-clock seconds since the last frame: toy timers run on it. */
+  real: number;
+  /** Reduced motion: one still frame, fully built. */
+  still: boolean;
+  /** Quality ladder: 2 everything, 1 no sparks and half the dust, 0 stills redrawn only on scroll. */
+  quality: 0 | 1 | 2;
+  /** The pointer on the floor (x, z) and its strength, 0 without one. */
+  pointer: readonly [number, number, number];
+  /** Below 900 px. */
+  narrow: boolean;
+}
+
+/** What stands on the floor, as DOM in the props layer, placed from the era's own camera. */
+export interface EraProps {
+  /** `alpha` is 0 while a hand-over touching the era is in flight. `clear(y)` is how clear of text a screen y is (phones). */
+  place(cam: Camera, view: View, frame: EraFrame, alpha: number, clear: (y: number) => number): void;
+  hide(): void;
+  dispose(): void;
+}
+
+export interface EraModule {
+  id: ChapterId;
+  pose: Pose;
+  /** The pose below 900 px, where it differs. */
+  poseMobile?: Pose;
+  /** Its own lead and tail (0.4 to 0.95), where it bends the build. */
+  lead?: number;
+  tail?: number;
+  glsl: EraGlsl;
+  /** The uniforms its `head` declares, read with `uniformLocations`. */
+  uniforms: readonly string[];
+  /** Steps the era's state. Returns true while something moves without a scroll (keeps the loop running). */
+  update(frame: EraFrame): boolean;
+  /** Sets its uniforms on the bound program. */
+  upload(gl: WebGL2RenderingContext, at: Record<string, WebGLUniformLocation | null>): void;
+  /** Its object as voxels (`narrow`: the coarser cut below 900 px). */
+  voxels(narrow: boolean): EraVoxels;
+  /** Builds its props in the layer, if it has any. */
+  props?(layer: HTMLElement): EraProps;
+  /** A press of its toy (`pk:era-toy`): the stage's half of the result. */
+  toy?(action: string): void;
+}
+
+/** An era module's file: a factory, so each mount starts from a fresh state. */
+export type EraFactory = () => EraModule;
+
+/** The colours an era's cubes take: its flight palette and the light they throw on the floor. */
+export interface EraColours {
+  glow: Rgb;
+  flight: readonly Rgb[];
+}

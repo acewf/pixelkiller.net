@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Chapter } from "@/content/career";
 import { formatRange } from "@/content/format";
 import { site } from "@/content/site";
@@ -11,9 +12,10 @@ import { fill } from "./toys/logic";
 /**
  * One era of Work: its header, then its projects as an ordered list. The anchor `#project-<slug>` and the
  * scroll margin sit on the `li`, and the reveal on the `article` inside it, so a moving row never shifts a
- * deep link. `--w` (the era's build) is 1 until the era stage drives it.
+ * deep link. `--w` (the era's build) is 1 until the era stage drives it. In the css tier `plate` is the era's
+ * built state as an SVG (aria-hidden), standing where the stage would draw it.
  */
-export function EraSection({ ch }: { ch: Chapter }) {
+export function EraSection({ ch, plate }: { ch: Chapter; plate?: ReactNode }) {
   const { roles, months, work } = site;
   const role = mainRole(ch);
   const projects = chapterProjects(ch);
@@ -26,6 +28,11 @@ export function EraSection({ ch }: { ch: Chapter }) {
       aria-labelledby={`era-${ch.id}-title`}
       className="pk-era scroll-mt-24"
     >
+      {plate && (
+        <div className="pk-plate" aria-hidden="true">
+          {plate}
+        </div>
+      )}
       <div className="shell">
         <div className="pk-era__col">
           <EraHeader ch={ch} />

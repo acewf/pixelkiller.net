@@ -118,7 +118,8 @@ ${EASING}${GRAIN}${GRID_LINE}${SAFE_ZONE}
 float sdBox(vec2 p, vec2 b){ vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 float column(vec2 ci, vec2 target){ return step(abs(ci.x - target.x), 0.1) * step(abs(ci.y - target.y), 0.1); }
 void main(){
-  float L = mix(1.0, 0.25, pkEaseInOut(uScroll)) * uLight;
+  // The floor is gone by the end of the hero: under it the era stage draws Work's own floor (no doubled grid).
+  float L = (1.0 - pkEaseInOut(uScroll)) * uLight;
   float vd = length(vW - uCam);
   vec2 p = vW.xz;
   float pool = exp(-dot(p, p) / 150.0) * L;

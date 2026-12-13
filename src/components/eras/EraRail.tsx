@@ -14,8 +14,8 @@ const { career, work, chrome } = site;
  * viewport's centre. The era under the centre is marked `aria-current`. It also tells the chrome which era
  * that is (the readout's `ERA 04 / 09 · GAMESYS`) and starts the ground watch (ground.ts) that flips the
  * chrome's ink over the light eras. An IntersectionObserver on a line through the viewport's centre says
- * when anything changes; the era is then read from the sections' positions, so it is the same whichever
- * way the page got there (a scroll, a hash load, Back).
+ * when anything changes (and the scroll, for jumps between corridors); the era is then read from the sections'
+ * positions, so it is the same whichever way the page got there (a scroll, a hash load, Back).
  */
 export function EraRail() {
   const ref = useRef<HTMLElement>(null);
@@ -51,11 +51,19 @@ export function EraRail() {
     const observer = new IntersectionObserver(resolve, { rootMargin: "-50% 0px -50% 0px" });
     observer.observe(workEl);
     for (const s of sections) observer.observe(s!);
+    // A jump from one corridor to another crosses no observed edge at the centre: read the scroll too, once a frame.
+    let frame = 0;
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(() => ((frame = 0), resolve()));
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", resolve);
     resolve();
     const stopGround = watchGround();
     return () => {
       observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", resolve);
       stopGround();
       chromeState.setEra(null);

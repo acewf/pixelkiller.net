@@ -113,15 +113,15 @@ export function ditherShare(half: "cover" | "uncover", progress: number): number
 }
 
 /**
- * Resolves once the page's cube canvas has drawn its first frame (`data-drawn`), or has given up on one (`off`,
- * `lost`), or `CUBE_WAIT` has passed: a home page that has only just been rendered mounts its scene right away (a
- * transition is under way), and the snapshot would otherwise assemble without the cube and have it appear afterwards.
- * Resolves at once for a page with no cube, or one whose scene is already up.
+ * Resolves once the page's WebGL canvases, the cube's and the era stage's, have drawn their first frame
+ * (`data-drawn`), or have given up on one (`off`, `lost`), or `CUBE_WAIT` has passed: a home page that has only just
+ * been rendered mounts its scenes right away (a transition is under way), and the snapshot would otherwise assemble
+ * without them and have them appear afterwards. Resolves at once for a page with neither, or whose scenes are up.
  */
 function cubeReady(): Promise<void> {
   return new Promise((resolve) => {
-    const stage = document.querySelector<HTMLElement>("canvas.pk-stage");
-    const ready = () => !stage || stage.dataset.drawn !== undefined || stage.dataset.stage === "off" || stage.dataset.stage === "lost";
+    const stages = [...document.querySelectorAll<HTMLElement>("canvas.pk-stage, canvas.pk-era-stage")];
+    const ready = () => stages.every((s) => s.dataset.drawn !== undefined || s.dataset.stage === "off" || s.dataset.stage === "lost");
     if (ready()) return resolve();
     const done = () => {
       window.clearTimeout(timer);
@@ -130,7 +130,7 @@ function cubeReady(): Promise<void> {
     };
     const watch = new MutationObserver(() => ready() && done());
     const timer = window.setTimeout(done, CUBE_WAIT);
-    watch.observe(stage!, { attributes: true, attributeFilter: ["data-drawn", "data-stage"] });
+    for (const s of stages) watch.observe(s, { attributes: true, attributeFilter: ["data-drawn", "data-stage"] });
   });
 }
 

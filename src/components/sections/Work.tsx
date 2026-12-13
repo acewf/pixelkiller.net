@@ -1,22 +1,40 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
+import { tier } from "next/root-params";
+import type { ChapterId } from "@/content/career";
 import { site } from "@/content/site";
+import { EraStage } from "../scene/EraStage";
 import { EraCorridor } from "../eras/EraCorridor";
 import { EraList } from "../eras/EraList";
 import { EraRail } from "../eras/EraRail";
 import { EraSection } from "../eras/EraSection";
+import { GridPlane } from "../eras/plates/GridPlane";
+import { PlanPlate } from "../eras/plates/PlanPlate";
+import { UndrdPlate } from "../eras/plates/UndrdPlate";
 import { SectionLabel } from "../SectionLabel";
+
+/** The css tier's plates: each era's built state as one SVG, where the era stage does not run (the plain plan until an era has its own). */
+const PLATES: Partial<Record<ChapterId, () => ReactNode>> = { undrd: () => <UndrdPlate /> };
 
 /**
  * Work, told in nine eras, newest first: the section heading and the era list, then each era's section
- * with a corridor after it, and the rail. Every tier renders the same DOM; the era stage (#30) draws
- * under it where WebGL runs.
+ * with a corridor after it, and the rail. Where WebGL runs the era stage draws under it (its canvas and the
+ * props layer come first); the css tier (read from the root param, so its HTML alone carries them) gets the
+ * grid plane and each built era's plate instead.
  */
-export function Work() {
+export async function Work() {
   const { work, career } = site;
   const { chapters } = career;
+  const css = (await tier()) === "css";
   return (
-    <section id={work.id} aria-labelledby="work-title">
-      <div className="shell section-y">
+    <section id={work.id} aria-labelledby="work-title" className="pk-work">
+      <EraStage />
+      {css && <GridPlane />}
+      <div className="shell section-y relative">
+        {css && (
+          <div className="pk-plate pk-plate--work" aria-hidden="true">
+            <PlanPlate />
+          </div>
+        )}
         <SectionLabel meta={work} />
         <h2
           id="work-title"
@@ -31,7 +49,7 @@ export function Work() {
       </div>
       {chapters.map((ch, i) => (
         <Fragment key={ch.id}>
-          <EraSection ch={ch} />
+          <EraSection ch={ch} plate={css ? (PLATES[ch.id]?.() ?? <PlanPlate />) : undefined} />
           <EraCorridor from={ch} to={chapters[i + 1] ?? null} />
         </Fragment>
       ))}

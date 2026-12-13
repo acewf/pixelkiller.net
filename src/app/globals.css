@@ -445,14 +445,15 @@
 .pk-readout__cells::before,
 .pk-readout__killed::before,
 .pk-readout__era::before,
-.pk-readout__era-name::before {
+.pk-readout__era-name::before,
+.pk-readout__build::before {
   content: "·";
   margin-right: 14px;
 }
 
 /* In Work the era takes the place of the cell and kill counts. */
 .pk-readout[data-in-era] :is(.pk-readout__cells, .pk-readout__killed),
-.pk-readout:not([data-in-era]) :is(.pk-readout__era, .pk-readout__era-name) {
+.pk-readout:not([data-in-era]) :is(.pk-readout__era, .pk-readout__era-name, .pk-readout__build) {
   display: none;
 }
 
@@ -565,7 +566,8 @@
     content: none;
   }
 
-  .pk-readout__era-name {
+  .pk-readout__era-name,
+  .pk-readout__build {
     display: none !important;
   }
 
@@ -1466,8 +1468,23 @@ main h1:focus {
    a theme does. src/theme/eras.ts is the source; eras.test.ts fails if these blocks drift from it.
    --w is an era's build, 0..1: 1 here, so without the era stage every type accent shows in full. */
 :root {
-  /* An empty corridor between two eras. The era stage lengthens it where it runs. */
-  --pk-corridor: 16svh;
+  /* An empty corridor between two eras: 85 svh between two dark eras and 115 svh beside a light one, where the era
+     stage runs (it needs about a screen to build an era and hand it over); 70 and 100 below 720px. The css tier has
+     no stage: 24 svh. Keyed on the server-rendered data-tier, so the height never changes after load. */
+  --pk-corridor: 85svh;
+  --pk-corridor-light: 115svh;
+}
+
+@media (max-width: 719.98px) {
+  :root {
+    --pk-corridor: 70svh;
+    --pk-corridor-light: 100svh;
+  }
+}
+
+html[data-tier="css"] {
+  --pk-corridor: 24svh;
+  --pk-corridor-light: 24svh;
 }
 
 [data-era="undrd"] { --acc: #39d0c0; --acc2: #ff5b37; --pk-muted: #9fb1b7; }
@@ -1832,6 +1849,206 @@ main h1:focus {
 /* ---- corridors: no text, only distance (and the dawn and dusk ramps, written inline from eras.ts) */
 .pk-corridor {
   height: var(--pk-corridor);
+}
+
+.pk-corridor[data-ramp] {
+  height: var(--pk-corridor-light);
+}
+
+/* ---- the era stage (#30): a fixed, opaque canvas under the page, drawn all through Work, and the props layer
+   between it and the page. `main` is raised into its own stacking context so both sit under its content and over
+   nothing else: the hero is opaque, and the sections after Work stand on their own ground. The director shows the
+   canvas once it has drawn and while Work is on screen. */
+main {
+  position: relative;
+  z-index: 1;
+}
+
+main > #work ~ section {
+  background-color: var(--pk-ground);
+}
+
+.pk-era-stage {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.pk-era-props {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.pk-era-props > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform, opacity;
+}
+
+html:is([data-tier="css"], [data-gl="off"]) :is(.pk-era-stage, .pk-era-props),
+.pk-era-stage[data-stage="off"],
+.pk-era-stage[data-stage="off"] + .pk-era-props {
+  display: none;
+}
+
+/* Work's heading line runs across the floor, past the text column: its aside sits on a plate there. */
+html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
+  background: color-mix(in srgb, var(--pk-ground) 88%, transparent);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--pk-ground) 88%, transparent);
+}
+
+/* Below 900px the scene takes the top half of each era's first screen, and the header the bottom. */
+@media (max-width: 899.98px) {
+  html:not([data-tier="css"]) .pk-era__head {
+    justify-content: flex-end;
+    padding-top: 50svh;
+  }
+}
+
+/* Undrd's props: the spindle (its flutes turn until feed hold) and the live G-code tag. */
+.pk-spindle svg {
+  display: block;
+  overflow: visible;
+}
+
+.pk-spindle__flute {
+  animation: pk-flute var(--pk-dur-2) linear infinite;
+}
+
+.pk-spindle[data-hold] .pk-spindle__flute {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-spindle__flute {
+    animation: none;
+  }
+}
+
+@keyframes pk-flute {
+  to { transform: translateY(8px); }
+}
+
+.pk-tag {
+  padding: 5px 7px 5px 9px;
+  font: 400 10px/1 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--tc);
+  border-left: 1px solid var(--tc);
+  background: color-mix(in srgb, var(--pk-ground) 72%, transparent);
+}
+
+.pk-tag b {
+  font-weight: 400;
+  color: var(--pk-ink);
+}
+
+/* ---- the css tier's floor and plates, where the era stage does not run */
+.pk-work {
+  position: relative;
+}
+
+.pk-grid-plane {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.pk-grid-plane__view {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+  perspective: 900px;
+  perspective-origin: 70% 30%;
+}
+
+.pk-grid-plane__floor {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 1800px;
+  height: 1800px;
+  margin: -900px 0 0 -900px;
+  transform: translateX(18vw) rotateX(58deg) rotateZ(-32deg);
+  background:
+    radial-gradient(closest-side, transparent 55%, var(--pk-ground) 100%),
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--pk-ink) 9%, transparent) 0 1px, transparent 1px 60px),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--pk-ink) 9%, transparent) 0 1px, transparent 1px 60px);
+}
+
+@media (max-width: 899.98px) {
+  .pk-grid-plane__floor {
+    top: 24%;
+    transform: rotateX(58deg) rotateZ(-32deg) scale(0.7);
+  }
+}
+
+.pk-plate {
+  color: var(--pk-ink);
+  pointer-events: none;
+}
+
+.pk-plate__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media (min-width: 900px) {
+  .pk-plate {
+    position: absolute;
+    top: 50svh;
+    right: max(4vw, 32px);
+    width: min(34vw, 480px);
+    translate: 0 -50%;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .pk-plate {
+    width: min(78vw, 360px);
+    margin: 96px auto -64px;
+  }
+
+  .pk-plate--work {
+    display: none;
+  }
+}
+
+@media (min-width: 900px) {
+  .pk-plate--work {
+    top: 50%;
+    width: min(26vw, 360px);
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pk-plate {
+      animation: pk-plate linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 35%;
+    }
+  }
+}
+
+@keyframes pk-plate {
+  from { opacity: 0; }
 }
 
 /* ---- roles, compact: one line per job, each pointing at its era */

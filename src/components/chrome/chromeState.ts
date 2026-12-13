@@ -28,6 +28,8 @@ export interface ChromeSnapshot {
   era: ChromeEra | null;
   /** The ground under the chrome's top, middle and bottom (CSS colours), or null where the page sets none. */
   ground: ChromeGround | null;
+  /** Each era's build (0..1, newest first) while the era stage draws them; null where it does not run (builds read 1). */
+  builds: readonly number[] | null;
 }
 
 export interface ChromeEra {
@@ -63,27 +65,31 @@ export interface ReadoutParts {
   era: string;
   /** `GAMESYS` in Work, else empty. */
   eraName: string;
+  /** `BUILD 072` in Work, else empty. */
+  build: string;
 }
 
-type ReadoutState = Pick<ChromeSnapshot, "pointer" | "killed" | "loading"> & { era?: ChromeEra | null };
+type ReadoutState = Pick<ChromeSnapshot, "pointer" | "killed" | "loading"> & { era?: ChromeEra | null; builds?: readonly number[] | null };
 
 /** The readout's idle text, in parts so the narrow layout can keep just the kill count, or in Work just the era. */
 export function readoutParts(copy: SiteContent["chrome"]["readout"], s: ReadoutState): ReadoutParts {
-  if (s.loading !== null) return { main: `${copy.loading} ${pad(s.loading, 2)} / ${CELL_COUNT}`, cells: "", killed: "", era: "", eraName: "" };
+  if (s.loading !== null) return { main: `${copy.loading} ${pad(s.loading, 2)} / ${CELL_COUNT}`, cells: "", killed: "", era: "", eraName: "", build: "" };
   const era = s.era ?? null;
+  const build = era ? (era.n > 0 ? (s.builds?.[era.n - 1] ?? era.build) : 0) : 0;
   return {
     main: `${copy.x} ${pad(s.pointer.x, 4)} ${copy.y} ${pad(s.pointer.y, 4)}`,
     cells: era ? "" : `${CELL_COUNT} ${copy.cells}`,
     killed: era ? "" : `${pad(s.killed.size, 2)} ${copy.killed}`,
     era: era ? `${copy.era} ${pad(era.n, 2)} / ${pad(career.chapters.length, 2)}` : "",
     eraName: era ? era.name : "",
+    build: era ? `${copy.build} ${pad(build * 100, 3)}` : "",
   };
 }
 
-/** The idle line as one string: `X 0412 Y 0233 · 27 CELLS · 03 KILLED`, or in Work `X 0412 Y 0233 · ERA 04 / 09 · GAMESYS`. */
+/** The idle line as one string: `X 0412 Y 0233 · 27 CELLS · 03 KILLED`, or in Work `X 0412 Y 0233 · ERA 04 / 09 · GAMESYS · BUILD 072`. */
 export function readoutLine(copy: SiteContent["chrome"]["readout"], s: ReadoutState): string {
-  const { main, cells, killed, era, eraName } = readoutParts(copy, s);
-  return [main, cells, killed, era, eraName].filter(Boolean).join(" · ");
+  const { main, cells, killed, era, eraName, build } = readoutParts(copy, s);
+  return [main, cells, killed, era, eraName, build].filter(Boolean).join(" · ");
 }
 
 /** The readout while a solid cell is hovered: `CELL 05 LEDGER WALLET`. */
@@ -109,6 +115,7 @@ function createChromeState() {
     loading: null,
     era: null,
     ground: null,
+    builds: null,
   };
   const listeners = new Set<Listener>();
   const set = (next: Partial<ChromeSnapshot>) => {
@@ -133,6 +140,12 @@ function createChromeState() {
       const now = snapshot.era;
       if (now === era || (now && era && now.n === era.n && now.name === era.name && now.build === era.build)) return;
       set({ era });
+    },
+    /** Each era's build, as the era stage draws them (rounded to the readout's 0.001), or null once it stops. */
+    setBuilds: (builds: readonly number[] | null) => {
+      const now = snapshot.builds;
+      if (now === builds || (now && builds && now.length === builds.length && now.every((b, i) => b === builds[i]))) return;
+      set({ builds });
     },
     /** The ground under the chrome (components/eras/ground.ts calls this), or null where the page sets none. */
     setGround: (ground: ChromeGround | null) => {
