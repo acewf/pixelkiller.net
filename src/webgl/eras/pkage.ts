@@ -11,12 +11,15 @@
  *   their artists, and turn back before the next era: a cube turns only while no hand-over touching the era is in
  *   flight, so at every let-go and landing it faces front and the floor pass and the cubes agree.
  * - Pointer: the base cube over it turns to its artist; its pad lights.
- * - Toy: "Play": the player runs (its strip fills over a 48 s loop), the beat drops (every pad flashes once), the
- *   equaliser runs at full energy, and the cubes turn to their artists one after another; "Pause" turns them back.
+ * - Toy: "Play": the player runs (its strip fills over a 48 s loop), the beat drops (every pad flashes once) and
+ *   restarts from the press, the equaliser runs at full energy, and the cubes turn to their artists one after another,
+ *   a sixteenth apart; "Pause" turns them back. With sound on (src/audio), the player plays a 124 BPM groove from the
+ *   press, in time with the pads, and ticks as each cube turns.
  * - Photosensitivity (WCAG 2.3.1): a pad flashes at most once a beat (2.07 a second); a drop flashes every pad once and
  *   holds the beat for two beats after it, and another drop waits a second and more, so no pad flashes more than three
  *   times in any second (`padLevels`, pkage.test.ts). The pads and the ring are small against the viewport, and none of
- *   it is red. Reduced motion: one still (pads in a pattern, the equaliser mid, alternate cubes turned), no beat.
+ *   it is red. Reduced motion: one still (pads in a pattern, the equaliser mid, alternate cubes turned), no beat; Play
+ *   shows its result at once (every cube turned to its artist), with no turn.
  * - Voxels: the nine pads (the orange one is the drop), and with the model in, the fourteen cubes, each a single piece
  *   that leaves and lands as itself (gated as a whole: the base cubes at their own cell, the upper ones at the last of
  *   the cells they stand over), and the player cut from the model into the rest of the pool's body: one cube a piece,
@@ -48,13 +51,15 @@ export const DROP_COOL = 1.2;
 /** The pads' resting light, and the orange pad (the drop: its own colour, never flashed). */
 const PAD_REST = 0.12;
 export const ORANGE_PAD = 6;
+/** Play turns the cubes one after another, a sixteenth of a beat apart (the sound ticks on the same steps). */
+export const TURN_STEP = PERIOD / 4;
 /** The pads a beat walks round, the kick (the centre pad) on every beat. */
 const RING = [0, 1, 2, 5, 8, 7, 3];
 
 /**
- * Each pad's light at scene time `t`, `drop` seconds after the last drop (Infinity for none), at `gain` (1 playing, less
- * paused): the kick lights the centre pad on every beat and a pad walking the ring with it, each decaying within the
- * beat; a drop lights every pad once and holds the beat for `DROP_REST`.
+ * Each pad's light at time `t` on the beat's clock, `drop` seconds after the last drop (Infinity for none), at `gain`
+ * (1 playing, less paused): the kick lights the centre pad on every beat and a pad walking the ring with it, each
+ * decaying within the beat; a drop lights every pad once and holds the beat for `DROP_REST`.
  */
 export function padLevels(t: number, drop: number, gain: number, out = new Float32Array(9)): Float32Array {
   out.fill(PAD_REST);
@@ -73,7 +78,7 @@ export function padLevels(t: number, drop: number, gain: number, out = new Float
   return out;
 }
 
-/** The ring's sixteen bars at scene time `t` and `energy` (0..1), `drop` seconds after the last drop: 0..1 each. */
+/** The ring's sixteen bars at time `t` on the beat's clock and `energy` (0..1), `drop` s after the last drop: 0..1 each. */
 export function eqLevels(t: number, energy: number, drop: number, out = new Float32Array(16)): Float32Array {
   const b = t / PERIOD;
   const kick = Math.exp(-(b - Math.floor(b)) * 5);
@@ -246,7 +251,9 @@ export const createEra: EraFactory = () => {
   let since = playing ? 9 : 0;
   let drop = Infinity;
   let loop = 0;
-  let time = 0;
+  // The beat's clock: wall-clock seconds since the last drop, so after a press the kick falls where the sound's does.
+  // It restarts only at a drop, while every pad is lit and the beat held, so restarting it never adds a flash.
+  let clock = 0;
   let still = false;
   let speed = 0;
   let lastY = window.scrollY;
@@ -265,7 +272,6 @@ export const createEra: EraFactory = () => {
     uniforms: ["uPad", "uEq", "uBeat"],
     update(f: EraFrame) {
       still = f.still;
-      time = f.time;
       const y = window.scrollY;
       const v = f.dt > 0 ? (y - lastY) / f.dt : 0;
       lastY = y;
@@ -273,6 +279,7 @@ export const createEra: EraFactory = () => {
       if (speed < 4) speed = 0;
       drop += f.real;
       since += f.real;
+      clock += f.real;
       if (playing && !still) loop = (loop + f.real) % LOOP_SECONDS;
       // The cubes turn only while no hand-over touching the era is in flight (they run below a build of 0.72).
       free = still ? 1 : ss(0.86, 0.98, f.w);
@@ -280,13 +287,14 @@ export const createEra: EraFactory = () => {
       const inPlan = Math.max(Math.abs(f.pointer[0]), Math.abs(f.pointer[1])) < 1.5;
       let moving = false;
       CUBES.forEach((_, i) => {
+        // Reduced motion: no turn, the result at once (Play shows every artist, Pause the still's alternate cubes).
         if (still) {
-          turn[i] = STILL_TURN[i];
+          turn[i] = playing ? 1 : STILL_TURN[i];
           return;
         }
-        const played = playing ? clamp01((since - 0.15 * i) / 0.01) : 0;
+        const played = playing ? clamp01((since - TURN_STEP * i) / 0.01) : 0;
         const target = Math.max(scrollTurn(f.progress, i), played, i < 9 && inPlan && i === hover ? 1 : 0);
-        const step = f.real / 0.45;
+        const step = f.real / PERIOD;
         const next = turn[i] + Math.sign(target - turn[i]) * Math.min(Math.abs(target - turn[i]), step);
         if (next !== turn[i]) moving = true;
         turn[i] = next;
@@ -295,16 +303,16 @@ export const createEra: EraFactory = () => {
         pads = STILL_PADS.slice();
         eq = STILL_EQ.slice();
       } else {
-        padLevels(time, drop, playing ? 1 : 0.55, pads);
+        padLevels(clock, drop, playing ? 1 : 0.55, pads);
         if (hover >= 0 && inPlan && hover !== ORANGE_PAD) pads[hover] = Math.max(pads[hover], 0.7 * f.pointer[2]);
-        eqLevels(time, playing ? 1 : 0.3 + 0.5 * Math.min(1, speed / 1800), drop, eq);
+        eqLevels(clock, playing ? 1 : 0.3 + 0.5 * Math.min(1, speed / 1800), drop, eq);
       }
       return (f.w > 0.002 && !still && f.quality > 0) || moving || speed > 0;
     },
     upload(gl, at) {
       gl.uniform1fv(at.uPad, pads);
       gl.uniform1fv(at.uEq, eq);
-      gl.uniform1f(at.uBeat, still ? 0 : Math.exp(-((time / PERIOD) % 1) * 5));
+      gl.uniform1f(at.uBeat, still ? 0 : Math.exp(-((clock / PERIOD) % 1) * 5));
     },
     voxels: pkageVoxels,
     model: MODEL,
@@ -323,7 +331,7 @@ export const createEra: EraFactory = () => {
       if (next === playing) return;
       playing = next;
       since = 0;
-      if (playing && drop >= DROP_COOL) drop = 0;
+      if (playing && drop >= DROP_COOL) drop = clock = 0;
     },
     debug: () => ({
       playing,

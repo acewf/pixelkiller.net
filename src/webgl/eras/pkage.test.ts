@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cellDelay } from "./build";
-import { CUBES, cubeGate, DROP_COOL, DROP_REST, eqLevels, ORANGE_PAD, padLevels, PERIOD, scrollTurn } from "./pkage";
+import { GROOVE } from "../../audio/synth";
+import { CUBES, cubeGate, DROP_COOL, DROP_REST, eqLevels, ORANGE_PAD, padLevels, PERIOD, scrollTurn, TURN_STEP } from "./pkage";
 
 /** A pad flashes when its light rises through 0.5, and may flash again once it has fallen under 0.3. */
 function flashes(levels: number[]): number[] {
@@ -15,18 +16,22 @@ function flashes(levels: number[]): number[] {
   return at;
 }
 
-/** The most flashes any pad makes in any one second of a 60 fps run, given when the visitor presses Play. */
+/**
+ * The most flashes any pad makes in any one second of a 60 fps run, given when the visitor presses Play. The beat's
+ * clock runs from `start` and restarts at every drop, as the era's does.
+ */
 function worstSecond(seconds: number, start: number, presses: number[]): number {
   const fps = 60;
   const frames = Math.round(seconds * fps);
   const series = Array.from({ length: 9 }, () => [] as number[]);
   let drop = Infinity;
+  let t = start;
   const pads = new Float32Array(9);
   for (let f = 0; f < frames; f++) {
-    const t = start + f / fps;
+    t += 1 / fps;
     drop += 1 / fps;
     // The toy's rule: a press drops the beat only once the last drop has cooled.
-    if (presses.some((p) => Math.abs(p - f / fps) < 0.5 / fps) && drop >= DROP_COOL) drop = 0;
+    if (presses.some((p) => Math.abs(p - f / fps) < 0.5 / fps) && drop >= DROP_COOL) drop = t = 0;
     padLevels(t, drop, 1, pads);
     pads.forEach((v, i) => series[i].push(v));
   }
@@ -92,6 +97,12 @@ describe("Pkage: the pyramid", () => {
         for (const dx of [-0.38, 0.38])
           for (const dz of [-0.38, 0.38]) expect(cellDelay(...g)).toBeGreaterThanOrEqual(cellDelay(Math.floor(c[0] + dx + 0.5), Math.floor(c[2] + dz + 0.5)));
     });
+  });
+
+  it("turns the cubes on Play a sixteenth apart, on the steps the sound's groove ticks them", () => {
+    expect(TURN_STEP).toBeCloseTo(PERIOD / 4, 9);
+    expect(GROOVE.step).toBeCloseTo(TURN_STEP, 9);
+    expect(GROOVE.turns).toBe(CUBES.length);
   });
 
   it("turns the cubes one after another through the section, and every one faces front at both ends", () => {
