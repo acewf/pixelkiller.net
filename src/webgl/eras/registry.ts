@@ -18,6 +18,8 @@ export const ERA_MODULES: Partial<Record<ChapterId, () => Promise<EraFactory>>> 
   "nutri-ventures": () => import("./nutri-ventures").then((m) => m.createEra),
   mobbit: () => import("./mobbit").then((m) => m.createEra),
   "leo-burnett": () => import("./leo-burnett").then((m) => m.createEra),
+  pkage: () => import("./pkage").then((m) => m.createEra),
+  novabase: () => import("./novabase").then((m) => m.createEra),
 };
 
 const base = hexToRgb(BASE.ground);

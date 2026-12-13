@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DATUM, ERAS, hexToRgb } from "../../theme/eras";
+import { DATUM, hexToRgb } from "../../theme/eras";
 import { parseGlb } from "../assets/glb";
 import { cubeTimes } from "./build";
 import type { EraModel, EraPiece, Vox } from "./types";
@@ -10,7 +10,9 @@ import * as mobbitEra from "./mobbit";
 import * as ledgerEra from "./ledger";
 import { inOneCell, matterAt } from "./matter";
 import { cutModel } from "./meshes";
+import * as novabaseEra from "./novabase";
 import * as nutriEra from "./nutri-ventures";
+import * as pkageEra from "./pkage";
 import * as squareEnixEra from "./square-enix";
 import * as undrdEra from "./undrd";
 import { ACC, band, datumVoxels, fillPair, inCells, pairUp, POOL, poolSeeds, poolSize, shares, SHAPES, STRIDE } from "./voxels";
@@ -35,7 +37,8 @@ for (const narrow of [false, true]) {
   const datum = datumVoxels(narrow, DATUM.flight.map(hexToRgb));
   const objects: Record<string, Vox[]> = {
     datum,
-    "fallback (pkage)": datumVoxels(narrow, ERAS.pkage.flight.map(hexToRgb), 9),
+    pkage: pkageEra.pkageVoxels(narrow, cut(pkageEra.MODEL, narrow)).inn,
+    novabase: novabaseEra.novabaseVoxels(narrow, cut(novabaseEra.MODEL, narrow)).inn,
     "undrd, landing": undrd.inn,
     "undrd, leaving": undrd.out,
     ledger: ledgerEra.ledgerVoxels(narrow, cut(ledgerEra.MODEL, narrow)).inn,
@@ -57,9 +60,10 @@ for (const narrow of [false, true]) {
     ["Gamesys to Nutri-Ventures", objects["gamesys, leaving"], objects["nutri-ventures"]],
     ["Nutri-Ventures to Mobbit", objects["nutri-ventures"], objects.mobbit],
     ["Mobbit to Leo Burnett", objects.mobbit, trainer],
-    ["Leo Burnett (car) to Pkage", car, objects["fallback (pkage)"]],
-    ["Pkage to Novabase", objects["fallback (pkage)"], datumVoxels(narrow, ERAS.novabase.flight.map(hexToRgb), 10)],
-    ["Novabase to the floor", datumVoxels(narrow, ERAS.novabase.flight.map(hexToRgb), 10), datum],
+    ["Leo Burnett (car) to Pkage", car, objects.pkage],
+    ["Leo Burnett (trainer) to Pkage", trainer, objects.pkage],
+    ["Pkage to Novabase", objects.pkage, objects.novabase],
+    ["Novabase to the floor", objects.novabase, datum],
   ];
 
   describe(`the pool ${narrow ? "below" : "from"} 900 px`, () => {
@@ -109,8 +113,16 @@ for (const narrow of [false, true]) {
       expect(new Set(undrd.out.map((v) => v.part))).toEqual(new Set(["boss", "rim", "vise"]));
       // With their models in, the eras fill the pool from them: the vise, the device, the dais's stones and relic, the
       // cabinet, the waiting room, the turntable and the product.
-      for (const name of ["undrd, landing", "ledger", "square-enix, landing", "gamesys", "mobbit", "leo-burnett, trainer", "leo-burnett, car"])
+      for (const name of ["undrd, landing", "ledger", "square-enix, landing", "gamesys", "mobbit", "leo-burnett, trainer", "leo-burnett, car", "novabase"])
         expect(objects[name].length, name).toBe(plan + body);
+      // Pkage's artist cubes leave and land as themselves: fourteen whole cubes, each gated as one, and the player.
+      const cubes = objects.pkage.filter((v) => v.part?.startsWith("artist"));
+      expect(cubes).toHaveLength(14);
+      for (const v of cubes) {
+        expect(v.s).toEqual([0.78, 0.78, 0.78]);
+        expect(v.at).toBeTruthy();
+      }
+      expect(objects.pkage.filter((v) => v.part === "player").length).toBe(narrow ? 8 : 24);
       // Round bodies are round: Gamesys's bulbs are blobs.
       expect(objects.gamesys.filter((v) => v.part === "bulb").every((v) => v.k === "blob")).toBe(true);
     });
