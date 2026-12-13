@@ -170,6 +170,14 @@ test.describe("pinned tiers", () => {
   });
 });
 
+test("the receipt names the served tier", async ({ page }) => {
+  test.skip(project() !== "chrome-hic" && project() !== "css", "the other projects may be corrected");
+  await page.goto(path());
+  const name = { hic: "html-in-canvas", overlay: "overlay", css: "css" }[served()];
+  await expect(page.locator("footer p.label-mono")).toContainText(`Served as ${name} · static · chosen on the server`);
+  await expect(page.locator("footer p.label-mono")).toContainText("0 KB of fallback code");
+});
+
 test("main.innerText is identical in every tier, on every route", async ({ page }) => {
   for (const route of ["/", ...career.projects.map((p) => `/work/${p.slug}`)]) {
     const text: Record<string, string> = {};

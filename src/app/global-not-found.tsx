@@ -28,7 +28,7 @@ export default function GlobalNotFound() {
       <body className="bg-ground font-sans text-ink antialiased">
         <NotFoundView />
         <Chrome />
-        <Analytics domain={new URL(site.url).hostname} />
+        <Analytics domain={new URL(site.url).hostname} tier="css" />
       </body>
     </html>
   );

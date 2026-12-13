@@ -51,7 +51,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <Chrome />
         <TransitionHost />
         <TierEnhancer tier={current as Tier} />
-        <Analytics domain={new URL(site.url).hostname} />
+        <Analytics domain={new URL(site.url).hostname} tier={current as Tier} />
       </body>
     </html>
   );

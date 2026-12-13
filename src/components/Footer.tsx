@@ -1,4 +1,5 @@
 import { site } from "@/content/site";
+import { Receipt } from "@/components/tier/Receipt";
 
 export function Footer() {
   return (
@@ -8,6 +9,7 @@ export function Footer() {
         <a href="#top" className="pk-link inline-flex min-h-11 items-center text-ink">
           {site.footer.backToTop}
         </a>
+        <Receipt />
       </div>
     </footer>
   );
