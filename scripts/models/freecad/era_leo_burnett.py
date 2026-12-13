@@ -5,7 +5,7 @@ products that stand on it, on the table's top at y = 0.08, length along x:
 - a generic trainer (heel at -x, toe at +x, about 2.5 long): a two-layer sole, an upper lofted from cross-sections
   with a collar opening and its lining, a toe cap, a heel counter, a lace panel with laces, a tongue and a pull tab.
   No swoosh, stripes or any shoe-brand mark.
-- a generic small hatchback (nose at +x): a body cut for its wheel arches, a cabin with a glass band and a white roof,
+- a generic small hatchback (nose at +x): a body cut for its wheel arches, a cabin with a glass band and a body-colour roof (no contrasting roof, which would read as one well-known small car),
   lamps, bumpers, mirrors and four wheels, each its own part so it can roll. No recognisable silhouette or grille.
 
 The table, the trainer and the car's body turn about the table's centre (y axis); each wheel about its hub (z).
@@ -110,13 +110,13 @@ def car(m):
     for x in (-0.74, 0.76):
         body = body.cut(cyl_ax(0.28, (x, base + 0.23, -0.7), (x, base + 0.23, 0.7)))
     p.add(body, PINK, ang=1.0, lin=0.015)
-    # The cabin: a loft from the belt line to the roof, glass all round, pillars over it, the white roof.
+    # The cabin: a loft from the belt line to the roof, glass all round, pillars over it, the roof in body colour.
     cab = rect_loft([(-1.0, 0.62, -0.5, 0.5, base + 0.55), (-0.82, 0.38, -0.42, 0.42, base + 0.92)])
     p.add(cab, GLASS, ang=1.0, lin=0.02)
     for x0, x1 in ((-0.98, -0.86), (-0.26, -0.2), (0.48, 0.62)):
         pillar = rect_loft([(x0, x1, -0.505, 0.505, base + 0.55), (x0 + (0.18 if x0 < -0.5 else -0.14 if x0 > 0 else 0.0), x1 + (0.18 if x0 < -0.5 else -0.14 if x0 > 0 else 0.0), -0.425, 0.425, base + 0.92)])
         p.add(pillar, PINK, ang=1.0, lin=0.02)
-    p.add(rbox(-0.86, 0.42, base + 0.9, base + 0.97, -0.44, 0.44, 0.08, "vertical"), WHITE, ang=0.6)
+    p.add(rbox(-0.86, 0.42, base + 0.9, base + 0.97, -0.44, 0.44, 0.08, "vertical"), PINK, ang=0.6)
     # Lamps, a plain intake, bumpers, mirrors.
     for s_ in (-1, 1):
         p.add(rbox(1.3, 1.375, base + 0.3, base + 0.4, s_ * 0.4 - 0.1, s_ * 0.4 + 0.1, 0.03, "x"), LAMP, ang=0.6)

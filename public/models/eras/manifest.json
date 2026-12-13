@@ -194,13 +194,13 @@
           "file": "leo-burnett.glb",
           "triangles": 5478,
           "bytes": 127728,
-          "gzip": 46116
+          "gzip": 46114
         },
         "lo": {
           "file": "leo-burnett.lo.glb",
           "triangles": 2452,
           "bytes": 81244,
-          "gzip": 22347
+          "gzip": 22346
         }
       },
       "lodRatio": 0.448
