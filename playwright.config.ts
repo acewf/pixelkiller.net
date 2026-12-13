@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 // A production build served by `next start` on its own port, so a dev server or any
 // other local site is never touched. `npm run e2e` builds first.
-const PORT = 3210;
+const PORT = Number(process.env.PK_E2E_PORT ?? 3210);
 // Playwright turns the back-forward cache off by default; the bfcache test needs it on.
 const BFCACHE = { ignoreDefaultArgs: ["--disable-back-forward-cache"] };
 
