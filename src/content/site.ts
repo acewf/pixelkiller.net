@@ -28,9 +28,23 @@ export interface CraftItem {
   figure: string;
   /** May hold {tokens}. */
   body: string;
-  /** One action that is true in every tier. */
-  try?: string;
+  /** The row's live figure: its button and the status line under it. Every string may hold {tokens}. */
+  demo: CraftDemo;
   link?: Link;
+}
+
+/** A Craft figure's copy. The figure works the same in every tier; without motion it shows its end state. */
+export interface CraftDemo {
+  /** The button, prefixed by `craft.tryLabel`: what a press does. */
+  label: string;
+  /** The button once pressed, for a figure that toggles back. */
+  alt?: string;
+  /** The status line before the figure has run. */
+  idle: string;
+  /** The status line once it has run (and the still under reduced motion). */
+  done: string;
+  /** Words drawn inside the figure, by the name the figure looks them up with. */
+  marks?: Record<string, string>;
 }
 
 export type { CraftFactKey };
@@ -367,21 +381,38 @@ export const site: SiteContent = {
         title: "A cube of {cells} cells.",
         figure: "{projects} / {cells}",
         body: "The cube is the index. Each of the {projects} filled cells is a project, layered by era with the newest on top; the other {hollow} are hollow, left for what comes next. It is drawn in WebGL2 written for this site. Where WebGL is missing, the same cube is drawn in CSS and SVG, and every cell is a plain link underneath.",
-        try: "Open any cell, from the cube or from the plan under it.",
+        demo: {
+          label: "Explode the cube",
+          alt: "Put it together",
+          idle: "Drag across to pull the layers apart.",
+          done: "{projects} filled, {hollow} hollow, in three era layers.",
+          marks: { from: "Together", to: "Apart" },
+        },
       },
       {
         id: "intro",
         title: "A loader that counts real work.",
         figure: "{introMin} – {introCap}",
         body: "Early Flash sites made the wait part of the show. This one fills the cube’s cells as real work finishes: the fonts load, the shaders compile where your browser runs them, and the first frame draws. It takes at least {introMin} so you can see it, stops waiting at {introCap}, plays once per visit, and any key or click skips it.",
-        try: "Open the site in a new tab.",
+        demo: {
+          label: "Replay the loader",
+          idle: "Fonts, shaders, first frame: a cell for each slice of work done.",
+          done: "Never under {introMin}, never past {introCap}. Each replay draws new timings.",
+          marks: { fonts: "Fonts", compile: "Shaders", frame: "First frame", min: "Min {introMin}", cap: "Cap {introCap}" },
+        },
       },
       {
         id: "kill",
         title: "Opening a project kills its cell.",
         figure: "{killFirst} / {killLater}",
         body: "Click a project and its cell dies. With WebGL, the page breaks into voxels from the point you clicked and the project assembles out of them; without it, the page wipes away from the same point. Back plays it in reverse, the cell stays hollow for the rest of your visit, and the corner readout counts your kills. The first kill runs {killFirst} so you see it once; later ones run {killLater}. A timer, not the last frame, gives control back, so a slow device cannot stretch it.",
-        try: "Open a project, then press Back.",
+        demo: {
+          label: "Kill the tile",
+          alt: "Bring it back",
+          idle: "A dummy tile. Kill it from the button, or click where it should break.",
+          done: "The first kill runs {killFirst}, later ones {killLater}. Back plays it in reverse.",
+          marks: { cell: "Cell 00 · Dummy", title: "A dummy project", meta: "Click to kill", next: "Next kill", kills: "Kills" },
+        },
       },
       {
         id: "real-pixels",
@@ -391,13 +422,24 @@ export const site: SiteContent = {
         // the figure if that file is reworked.
         figure: "0.25 ms vs 1.8 ms",
         body: "In Chrome 157 and later, html-in-canvas lets the voxels carry this page’s own pixels instead of a flat colour. The page is never moved into the canvas: for one paint, a hidden copy is drawn into a texture and removed. I measured the alternative, keeping the whole page inside the canvas: scrolling cost 1.8 ms a frame instead of 0.25 ms, about seven times as much (Chrome 158, 1440 × 900, 400 frames). So the canvas holds the page only during the cut, and draws nothing in between.",
-        try: "Open a project in a recent Chrome.",
+        demo: {
+          label: "Scroll 400 frames",
+          idle: "Drawn to scale: the cut-only canvas against the page kept inside it.",
+          done: "1.8 ms against 0.25 ms a frame: about seven times the work.",
+          marks: { fast: "Canvas only for the cut", slow: "Page kept in the canvas", frame: "Frame" },
+        },
       },
       {
         id: "gates",
         title: "Built in the open, behind gates.",
         figure: "spec → build → review",
         body: "Every part of this site started as a written spec on a public GitHub issue, was built against it, and was checked by a separate review before it counted as done. It was written with AI agents; lint, type checks, unit tests and end-to-end tests in real browsers decide what stays. The specs and the reviews are on the issues.",
+        demo: {
+          label: "Run the gates",
+          idle: "Nothing counts as done until all three cells are lit.",
+          done: "Spec written, build checked, review passed: done.",
+          marks: { spec: "Spec", build: "Build", review: "Review", lint: "Lint", types: "Types", unit: "Unit", e2e: "E2E", done: "Done" },
+        },
         link: {
           label: "Read the issues",
           href: "https://github.com/acewf/pixelkiller.net/issues?q=is%3Aissue",

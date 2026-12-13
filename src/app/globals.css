@@ -3109,3 +3109,441 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   from { translate: 0 0; }
   to { translate: -25% 0; }
 }
+
+/* ------------------------------------------------------------ craft figures --
+   Each Craft row's live figure (components/sections/craft): a 320 x 200 frame under
+   the number, drawn as its still (the end state) until the figures' script runs. */
+.pk-fig {
+  width: 100%;
+  max-width: 360px;
+  margin: 0;
+}
+
+.pk-fig__frame {
+  position: relative;
+  aspect-ratio: 8 / 5;
+  overflow: hidden;
+  border: 1px solid var(--pk-hairline);
+  background:
+    linear-gradient(var(--pk-hairline) 1px, transparent 1px) 0 0 / 20px 20px,
+    linear-gradient(90deg, var(--pk-hairline) 1px, transparent 1px) 0 0 / 20px 20px,
+    var(--pk-inset);
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  font: 500 11px/1.2 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pk-muted);
+}
+
+.pk-fig__status {
+  margin-top: 12px;
+  min-height: 3em;
+  font: 400 12px/1.5 var(--font-mono);
+  color: var(--pk-ink-quiet);
+  text-wrap: pretty;
+}
+
+.pk-fig__tag {
+  position: absolute;
+  z-index: 2;
+  white-space: nowrap;
+}
+
+.pk-fig__tag b {
+  font-weight: 500;
+  color: var(--pk-ink);
+}
+
+.pk-fig__tag--tl { top: 10px; left: 12px; }
+.pk-fig__tag--tr { top: 10px; right: 12px; }
+.pk-fig__tag--bl { bottom: 10px; left: 12px; }
+.pk-fig__tag--br { bottom: 10px; right: 12px; }
+
+/* The cube: solid cells in the mark's three tones, the newest project's in the accent, hollow ones as wire. */
+.pk-fig__cube {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.pk-fig__cell polygon {
+  stroke: var(--pk-inset);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.pk-fig__cell--solid [data-face="top"] { fill: var(--pk-ink); }
+.pk-fig__cell--solid [data-face="left"] { fill: var(--pk-muted); }
+.pk-fig__cell--solid [data-face="right"] { fill: color-mix(in srgb, var(--pk-ink) 40%, var(--pk-inset)); }
+.pk-fig__cell--accent [data-face="top"] { fill: var(--pk-accent); }
+.pk-fig__cell--accent [data-face="left"] { fill: color-mix(in srgb, var(--pk-accent) 78%, var(--pk-inset)); }
+.pk-fig__cell--accent [data-face="right"] { fill: color-mix(in srgb, var(--pk-accent) 56%, var(--pk-inset)); }
+
+.pk-fig__cell--wire polygon {
+  fill: none;
+  stroke: color-mix(in srgb, var(--pk-ink) 34%, transparent);
+}
+
+/* The loader: three floor plans of nine, the three jobs, and the 0 to cap track with the minimum marked. */
+.pk-fig__intro {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 34px 16px 14px;
+}
+
+.pk-fig__plan {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+
+.pk-fig__layer {
+  display: grid;
+  grid-template-columns: repeat(3, 17px);
+  gap: 4px;
+}
+
+.pk-fig__layer i,
+.pk-fig__steps i {
+  display: block;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border: 1px dashed color-mix(in srgb, var(--pk-ink) 22%, transparent);
+}
+
+.pk-fig__layer i[data-on] {
+  border: 1px solid color-mix(in srgb, var(--pk-ink) 52%, transparent);
+  background: color-mix(in srgb, var(--pk-ink) 22%, transparent);
+}
+
+/* Once loaded, the newest project's cell lights, as the accent cell ignites at the end of the real intro. */
+[data-loaded] .pk-fig__layer:first-child i:first-child[data-on] {
+  border-color: var(--pk-accent);
+  background: var(--pk-accent);
+}
+
+.pk-fig__jobs {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.pk-fig__jobs li::before,
+.pk-fig__checks li::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  vertical-align: 1px;
+  border: 1px solid currentColor;
+}
+
+.pk-fig__jobs li[data-on],
+.pk-fig__checks li[data-on] {
+  color: var(--pk-ink);
+}
+
+.pk-fig__jobs li[data-on]::before,
+.pk-fig__checks li[data-on]::before {
+  border-color: var(--pk-accent);
+  background: var(--pk-accent);
+}
+
+.pk-fig__track {
+  position: relative;
+  height: 30px;
+  border-top: 1px solid color-mix(in srgb, var(--pk-ink) 24%, transparent);
+}
+
+.pk-fig__fill {
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--pk-accent);
+  transform: scaleX(var(--t));
+  transform-origin: left;
+}
+
+.pk-fig__minmark {
+  position: absolute;
+  top: -5px;
+  left: calc(var(--min) * 100%);
+  width: 1px;
+  height: 9px;
+  background: var(--pk-ink);
+}
+
+.pk-fig__mintext,
+.pk-fig__captext {
+  position: absolute;
+  top: 10px;
+}
+
+.pk-fig__mintext { left: calc(var(--min) * 100%); translate: -50% 0; }
+.pk-fig__captext { right: 0; }
+[data-capped] .pk-fig__captext { color: var(--pk-accent); }
+
+/* The kill: a dummy tile, its hollow outline once killed, and the voxels it breaks into. */
+.pk-fig__kill {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+
+.pk-fig__tile,
+.pk-fig__hollow {
+  position: absolute;
+  inset: 26% 17% 18%;
+}
+
+.pk-fig__tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 14px;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--pk-ink) 30%, transparent);
+  background: var(--pk-raised);
+}
+
+.pk-fig__tilecell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pk-fig__tilecell i {
+  width: 8px;
+  height: 8px;
+  background: var(--pk-accent);
+}
+
+.pk-fig__tiletitle {
+  font: 700 20px/1.05 var(--font-display);
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--pk-ink);
+}
+
+.pk-fig__hollow {
+  display: none;
+  border: 1px dashed color-mix(in srgb, var(--pk-ink) 30%, transparent);
+}
+
+[data-stage][data-dead] > .pk-fig__hollow { display: block; }
+[data-stage][data-dead] > .pk-fig__tile,
+[data-stage][data-shattering] > .pk-fig__tile { visibility: hidden; }
+
+.pk-fig__shards {
+  position: absolute;
+  pointer-events: none;
+}
+
+.pk-fig__shards > i {
+  position: absolute;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--pk-accent) 70%, transparent);
+}
+
+.pk-fig__shards > i > * {
+  position: absolute;
+}
+
+/* The frame times: two bars on one axis, to scale. */
+.pk-fig__bars {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  padding: 30px 16px 8px;
+}
+
+.pk-fig__barrow {
+  display: grid;
+  gap: 6px;
+}
+
+.pk-fig__barlabel {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pk-fig__barlabel b {
+  font-weight: 500;
+  color: var(--pk-ink);
+}
+
+.pk-fig__bar {
+  display: block;
+  height: 12px;
+  background: color-mix(in srgb, var(--pk-ink) 8%, transparent);
+  position: relative;
+}
+
+.pk-fig__bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: scaleX(var(--v));
+  transform-origin: left;
+}
+
+.pk-fig__bar--fast::before { background: var(--pk-accent); }
+.pk-fig__bar--slow::before { background: var(--pk-muted); }
+
+.pk-fig__axis {
+  position: relative;
+  height: 14px;
+  margin-top: -4px;
+  border-top: 1px solid color-mix(in srgb, var(--pk-ink) 24%, transparent);
+}
+
+.pk-fig__axis span {
+  position: absolute;
+  top: 4px;
+  left: calc(var(--at) * 100%);
+  translate: calc(var(--at) * -100%) 0;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+/* The gates: three plan cells, the four checks under the build, and the stamp. */
+.pk-fig__gates {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 18px;
+  padding: 26px 16px 14px;
+}
+
+.pk-fig__steps {
+  display: flex;
+  align-items: flex-start;
+  gap: 30px;
+}
+
+.pk-fig__steps li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.pk-fig__steps i {
+  width: 46px;
+}
+
+/* The arrow to the next gate. */
+.pk-fig__steps li + li::before {
+  content: "";
+  position: absolute;
+  top: 23px;
+  right: calc(100% + 6px);
+  width: 18px;
+  height: 1px;
+  background: color-mix(in srgb, var(--pk-ink) 30%, transparent);
+}
+
+.pk-fig__steps li[data-on] i {
+  border: 1px solid var(--pk-accent);
+  background: color-mix(in srgb, var(--pk-accent) 32%, transparent);
+}
+
+.pk-fig__steps li[data-on] {
+  color: var(--pk-ink);
+}
+
+.pk-fig__steps li[data-on] + li::before {
+  background: var(--pk-accent);
+}
+
+.pk-fig__checks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+}
+
+.pk-fig__stamp {
+  padding: 3px 6px;
+  border: 1px solid currentColor;
+  visibility: hidden;
+}
+
+.pk-fig__stamp[data-on] {
+  visibility: visible;
+  color: var(--pk-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-fig__layer i,
+  .pk-fig__steps i,
+  .pk-fig__jobs li::before,
+  .pk-fig__checks li::before {
+    transition:
+      background-color var(--pk-dur-2) var(--pk-ease-out),
+      border-color var(--pk-dur-2) var(--pk-ease-out);
+  }
+
+  .pk-fig__stamp[data-on] {
+    animation: pk-stamp var(--pk-dur-3) var(--pk-ease-snap) both;
+  }
+}
+
+/* The row's button: the old "Try" line, now the figure's control, bordered in the accent. */
+.pk-try {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 16px;
+  font: 500 12px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pk-accent);
+  background: transparent;
+  border: 1px solid var(--pk-accent);
+  cursor: pointer;
+}
+
+.pk-try__key {
+  padding-right: 12px;
+  border-right: 1px solid currentColor;
+}
+
+/* Disabled only until the figures' script runs: it looks the same, it just does not take the press yet. */
+.pk-try:disabled {
+  cursor: default;
+}
+
+.pk-try:not(:disabled):is(:hover, :focus-visible) {
+  color: var(--pk-on-accent);
+  background: var(--pk-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-try {
+    transition:
+      color var(--pk-dur-2) var(--pk-ease-out),
+      background-color var(--pk-dur-2) var(--pk-ease-out);
+  }
+}

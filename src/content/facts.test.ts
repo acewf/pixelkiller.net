@@ -23,7 +23,9 @@ describe("fillFacts", () => {
 
   it("leaves no brace in any filled craft string", () => {
     for (const item of site.craft.items) {
-      for (const text of [item.title, item.figure, item.body]) expect(fillFacts(text)).not.toMatch(/[{}]/);
+      const { marks, ...demo } = item.demo;
+      const texts = [item.title, item.figure, item.body, ...Object.values(demo), ...Object.values(marks ?? {})];
+      for (const text of texts) expect(fillFacts(text)).not.toMatch(/[{}]/);
     }
   });
 });
@@ -45,8 +47,8 @@ describe("assertContent craft checks", () => {
     expect(() => assertContent(withItems([a, b]))).toThrow(/3 to 6/);
     expect(() => assertContent(withItems([...site.craft.items, ...site.craft.items.map((i) => ({ ...i, id: i.id }))]))).toThrow();
   });
-  it("rejects an empty try", () => {
-    expect(() => assertContent(withItems([a, b, { ...c, try: " " }]))).toThrow(/empty "try"/);
+  it("rejects an empty demo string", () => {
+    expect(() => assertContent(withItems([a, b, { ...c, demo: { ...c.demo, label: " " } }]))).toThrow(/empty demo string/);
   });
 });
 
