@@ -102,13 +102,18 @@ export interface SiteContent {
       decor: { adSpeak: string; rowTag: Partial<Record<ChapterId, string>> };
       /**
        * Decorative tags the era stage stands on the floor (aria-hidden): Undrd's live G-code beside the spindle, the
-       * Ledger device's chain, the Gamesys pay line, the Nutri-Ventures plot. `<b>` marks the bright part.
+       * Ledger device's chain, the Gamesys pay line, the Nutri-Ventures plot, the Mobbit desk, the Leo Burnett table and
+       * its stickers, and Square Enix's level in the header. `<b>` marks the bright part.
        */
       stage: {
         gcode: { run: string; hold: string; pass: string };
         ledger: { chain: string; hold: string; confirmed: string };
         gamesys: { reels: string; spinning: string; paid: string };
         nutri: { plot: string };
+        /** Square Enix's experience bar in the header: the flash as a row enters and the level goes up. */
+        quest: { up: string };
+        mobbit: { board: string };
+        leo: { table: string; stickers: [string, string] };
       };
     };
   };
@@ -215,6 +220,9 @@ export const site: SiteContent = {
         ledger: { chain: "0x3f…a91c · <b>{n} blocks</b>", hold: "<b>Hold</b> · {p}%", confirmed: "<b>Confirmed</b> · block {block}" },
         gamesys: { reels: "Line 1 · <b>Reels {p}%</b>", spinning: "Line 1 · <b>Spinning</b>", paid: "<b>3 × pixel</b> · credits {credits}" },
         nutri: { plot: "Plot 3 × 3 · <b>{n} awake</b>" },
+        quest: { up: "Level up" },
+        mobbit: { board: "Desk 3 · <b>Now serving A {n}</b>" },
+        leo: { table: "Take {n} · <b>Table {deg}°</b>", stickers: ["New!", "Now!"] },
       },
       toys: {
         undrd: { label: "Feed hold", alt: "Cycle start", idle: "Spindle running", held: "Feed hold: spindle stopped" },

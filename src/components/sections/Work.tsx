@@ -10,8 +10,11 @@ import { EraSection } from "../eras/EraSection";
 import { GridPlane } from "../eras/plates/GridPlane";
 import { GamesysPlate } from "../eras/plates/GamesysPlate";
 import { LedgerPlate } from "../eras/plates/LedgerPlate";
+import { LeoBurnettPlate } from "../eras/plates/LeoBurnettPlate";
+import { MobbitPlate } from "../eras/plates/MobbitPlate";
 import { NutriPlate } from "../eras/plates/NutriPlate";
 import { PlanPlate } from "../eras/plates/PlanPlate";
+import { SquareEnixPlate } from "../eras/plates/SquareEnixPlate";
 import { UndrdPlate } from "../eras/plates/UndrdPlate";
 import { SectionLabel } from "../SectionLabel";
 
@@ -19,8 +22,11 @@ import { SectionLabel } from "../SectionLabel";
 const PLATES: Partial<Record<ChapterId, () => ReactNode>> = {
   undrd: () => <UndrdPlate />,
   ledger: () => <LedgerPlate />,
+  "square-enix": () => <SquareEnixPlate />,
   gamesys: () => <GamesysPlate />,
   "nutri-ventures": () => <NutriPlate />,
+  mobbit: () => <MobbitPlate />,
+  "leo-burnett": () => <LeoBurnettPlate />,
 };
 
 /**

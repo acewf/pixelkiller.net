@@ -2011,6 +2011,66 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   95.5%, 97% { transform: scaleY(1); }
 }
 
+/* Leo Burnett's stickers; Square Enix's experience bar along the header's bottom edge (never over the page). */
+.pk-sticker svg {
+  display: block;
+  overflow: visible;
+}
+
+.pk-xp {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  pointer-events: none;
+  background: rgb(255 200 87 / 0.16);
+  opacity: 0;
+}
+
+.pk-xp i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: #ffc857;
+  box-shadow: 0 0 10px rgb(255 200 87 / 0.7);
+  transition: width var(--pk-dur-4) var(--pk-ease-out);
+}
+
+.pk-xp p {
+  position: absolute;
+  inset: auto 0 7px;
+  font-size: 10px;
+  line-height: 1;
+  color: #fff4d6;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-xp[data-up] p {
+    animation: pk-level var(--pk-dur-6) var(--pk-ease-out) both;
+  }
+
+  .pk-xp[data-up] i {
+    animation: pk-level-bar var(--pk-dur-6) var(--pk-ease-out) both;
+  }
+}
+
+@keyframes pk-level {
+  0% { opacity: 0; }
+  12%, 70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes pk-level-bar {
+  0%, 30% { background: #fff4d6; box-shadow: 0 0 18px #ffc857; }
+}
+
+/* Leo Burnett's stickers: Archivo at its heaviest, on our own bursts. */
+.pk-sticker text {
+  font: 900 23px/1 var(--font-display);
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+}
+
 /* ---- the css tier's floor and plates, where the era stage does not run */
 .pk-work {
   position: relative;

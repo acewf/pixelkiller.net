@@ -3,8 +3,11 @@ import { DATUM, ERAS, hexToRgb } from "../../theme/eras";
 import { cubeTimes } from "./build";
 import type { Vox } from "./types";
 import { gamesysVoxels } from "./gamesys";
+import { leoBurnettVoxels } from "./leo-burnett";
+import { mobbitVoxels } from "./mobbit";
 import { ledgerVoxels } from "./ledger";
 import { nutriVoxels } from "./nutri-ventures";
+import { squareEnixVoxels } from "./square-enix";
 import { undrdVoxels } from "./undrd";
 import { ACC, datumVoxels, fillPair, POOL, poolSeeds, poolSize, STRIDE } from "./voxels";
 
@@ -16,6 +19,8 @@ const sized = (v: Vox) => v.s.some((s) => s > 0);
 for (const narrow of [false, true]) {
   const { plan, body } = POOL[narrow ? "narrow" : "wide"];
   const undrd = undrdVoxels(narrow);
+  const squareEnix = squareEnixVoxels(narrow);
+  const [trainer, car] = leoBurnettVoxels(narrow);
   const objects: Record<string, Vox[]> = {
     datum: datumVoxels(narrow, DATUM.flight.map(hexToRgb)),
     "fallback (ledger)": datumVoxels(narrow, ERAS.ledger.flight.map(hexToRgb), 3),
@@ -24,6 +29,11 @@ for (const narrow of [false, true]) {
     ledger: ledgerVoxels(narrow).inn,
     gamesys: gamesysVoxels(narrow).inn,
     "nutri-ventures": nutriVoxels(narrow).inn,
+    "square-enix, landing": squareEnix.inn,
+    "square-enix, leaving": squareEnix.out,
+    mobbit: mobbitVoxels(narrow).inn,
+    "leo-burnett, trainer": trainer,
+    "leo-burnett, car": car,
   };
 
   describe(`the pool ${narrow ? "below" : "from"} 900 px`, () => {
@@ -67,9 +77,32 @@ for (const narrow of [false, true]) {
       expect(counts["fallback (ledger)"]).toBe(0);
       expect(counts["undrd, landing"]).toBe(narrow ? 52 : 216);
       expect(counts["undrd, leaving"]).toBe(narrow ? 32 : 64);
+      // The newer eras fill the pool from their real parts: no spare cube lands into, or leaves from, nothing.
+      for (const name of ["square-enix, landing", "square-enix, leaving", "mobbit", "leo-burnett, trainer", "leo-burnett, car"]) expect(counts[name], name).toBe(body);
       // Markings are not bodies: the bare floor's squares are at size zero, Undrd's bosses are not.
       expect(objects.datum.slice(0, plan).some(sized)).toBe(false);
       expect(undrd.inn.slice(0, plan).every(sized)).toBe(true);
+    });
+
+    it("describes the newer eras from their geometry: every piece names the part it is cut from and its form", () => {
+      for (const name of ["square-enix, landing", "square-enix, leaving", "mobbit", "leo-burnett, trainer", "leo-burnett, car"]) {
+        for (const v of objects[name]) {
+          expect(v.part, name).toBeTruthy();
+          expect(["box", "slab", "rod", "round"], name).toContain(v.k);
+        }
+      }
+      // The trainer and the car differ only in the product's pieces, the same number of them: the morph pairs them.
+      const same = (a: Vox, b: Vox) => a.part === b.part && a.p.join() === b.p.join();
+      const products = (o: Vox[]) => o.filter((v) => v.part === "trainer" || v.part === "car");
+      expect(products(trainer)).toHaveLength(products(car).length);
+      trainer.forEach((v, k) => {
+        if (v.part !== "trainer") expect(same(v, car[k]), `piece ${k}`).toBe(true);
+      });
+      // Square Enix lands with its plates up and the relic on its plate, and leaves with them pressed and it raised.
+      const relic = (o: Vox[]) => o.find((v) => v.part === "relic")!;
+      expect(relic(squareEnix.inn).p[1]).toBeLessThan(0.3);
+      expect(relic(squareEnix.out).p[1]).toBeGreaterThan(0.9);
+      expect(relic(squareEnix.inn).c).toEqual(ACC);
     });
 
     it("loads a hand-over as 30 floats a cube, with the times the floor's presence rule uses", () => {

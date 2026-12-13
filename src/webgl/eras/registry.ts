@@ -13,8 +13,11 @@ import type { EraColours, EraFactory } from "./types";
 export const ERA_MODULES: Partial<Record<ChapterId, () => Promise<EraFactory>>> = {
   undrd: () => import("./undrd").then((m) => m.createEra),
   ledger: () => import("./ledger").then((m) => m.createEra),
+  "square-enix": () => import("./square-enix").then((m) => m.createEra),
   gamesys: () => import("./gamesys").then((m) => m.createEra),
   "nutri-ventures": () => import("./nutri-ventures").then((m) => m.createEra),
+  mobbit: () => import("./mobbit").then((m) => m.createEra),
+  "leo-burnett": () => import("./leo-burnett").then((m) => m.createEra),
 };
 
 const base = hexToRgb(BASE.ground);
