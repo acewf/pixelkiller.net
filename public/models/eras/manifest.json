@@ -204,6 +204,76 @@
         }
       },
       "lodRatio": 0.448
+    },
+    "pkage": {
+      "source": "scripts/models/freecad/era_pkage.py (FreeCAD 1.1, built by npm run models)",
+      "author": "Pixelkiller (original work for this site)",
+      "licence": "Own work: no third-party assets",
+      "date": "2026-12-13",
+      "parts": [
+        "artist 01",
+        "artist 02",
+        "artist 03",
+        "artist 04",
+        "artist 05",
+        "artist 06",
+        "artist 07",
+        "artist 08",
+        "artist 09",
+        "artist 10",
+        "artist 11",
+        "artist 12",
+        "artist 13",
+        "artist 14",
+        "player",
+        "progress"
+      ],
+      "files": {
+        "hi": {
+          "file": "pkage.glb",
+          "triangles": 5396,
+          "bytes": 229676,
+          "gzip": 30875
+        },
+        "lo": {
+          "file": "pkage.lo.glb",
+          "triangles": 3256,
+          "bytes": 183068,
+          "gzip": 21761
+        }
+      },
+      "lodRatio": 0.603
+    },
+    "novabase": {
+      "source": "scripts/models/freecad/era_novabase.py (FreeCAD 1.1, built by npm run models)",
+      "author": "Pixelkiller (original work for this site)",
+      "licence": "Own work: no third-party assets",
+      "date": "2026-12-13",
+      "parts": [
+        "frame",
+        "monitor",
+        "screen",
+        "progress",
+        "back",
+        "next",
+        "chart",
+        "coins"
+      ],
+      "files": {
+        "hi": {
+          "file": "novabase.glb",
+          "triangles": 4260,
+          "bytes": 131332,
+          "gzip": 31467
+        },
+        "lo": {
+          "file": "novabase.lo.glb",
+          "triangles": 2360,
+          "bytes": 98372,
+          "gzip": 20166
+        }
+      },
+      "lodRatio": 0.554
     }
   },
   "budget": {

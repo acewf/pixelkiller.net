@@ -23,7 +23,7 @@ import { KHRMeshQuantization } from "@gltf-transform/extensions";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const outDir = join(root, "public/models/eras");
-const ERAS = ["undrd", "ledger", "square-enix", "gamesys", "nutri-ventures", "mobbit", "leo-burnett"];
+const ERAS = ["undrd", "ledger", "square-enix", "gamesys", "nutri-ventures", "mobbit", "leo-burnett", "pkage", "novabase"];
 const BUDGET = { tris: 6000, gzip: 80 * 1024 };
 const FREECAD = process.env.FREECADCMD ?? "/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd";
 
