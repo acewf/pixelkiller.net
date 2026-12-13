@@ -107,15 +107,18 @@ function mat(eye, at, fov, aspect, near, far) {
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[j*4+i] += pr[k*4+i] * v[j*4+k];
   return { m: o, x };
 }
+// One WebGL context draws every panel (a page may hold only a few), each copied out to its own 2D canvas.
+const glc = document.createElement("canvas"); glc.width = 640; glc.height = 480;
+const gl = glc.getContext("webgl2", { antialias: true, preserveDrawingBuffer: true });
+const sh = (t, s) => { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(h); return h; };
+const pg = gl.createProgram(); gl.attachShader(pg, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pg, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pg); gl.useProgram(pg);
 function draw(canvas, lod, ground, yaw, pitch, group) {
-  const gl = canvas.getContext("webgl2", { antialias: true });
-  const sh = (t, s) => { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(h); return h; };
-  const pg = gl.createProgram(); gl.attachShader(pg, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pg, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pg); gl.useProgram(pg);
+  const made = [];
   const F = group ? Uint8Array.from(atob(lod.f), (ch) => ch.charCodeAt(0)) : null;
   const keep = (a) => (F ? a.filter((_, i) => F[Math.floor(i / 3)] === group) : a);
   const P = keep(f32(lod.p));
   for (const [name, data] of [["p", P], ["n", keep(f32(lod.n))], ["c", keep(f32(lod.c))]]) {
-    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    const b = gl.createBuffer(); made.push(b); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     const l = gl.getAttribLocation(pg, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 0, 0);
   }
   const lo = [1e9,1e9,1e9], hi = [-1e9,-1e9,-1e9];
@@ -128,6 +131,8 @@ function draw(canvas, lod, ground, yaw, pitch, group) {
   const g = [1,3,5].map(i => parseInt(ground.slice(i, i+2), 16) / 255);
   gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(g[0], g[1], g[2], 1); gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.drawArrays(gl.TRIANGLES, 0, P.length / 3);
+  canvas.getContext("2d").drawImage(glc, 0, 0);
+  made.forEach((b) => gl.deleteBuffer(b));
 }
 const sheet = document.getElementById("sheet");
 for (const md of models) {
