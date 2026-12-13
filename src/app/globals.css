@@ -2256,6 +2256,236 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   }
 }
 
+/* ---- a project's panel (/work/<slug>), in its era's world. The section wears the era's tokens and stands on the era's
+   ground at full build (--pk-era-ground: its tint in eras.ts, set on the element); its title takes the era's type; its
+   scene is docked at the right (EraDock: the era stage at its peak build, over the era's plate); its outcome's figure is
+   set large; and the Next band closes the page in the next era's ground, ramping as a corridor does where a light era is
+   on either side. */
+.pk-project,
+.pk-next {
+  background: var(--pk-era-ground, var(--pk-ground));
+  color: var(--pk-ink);
+}
+
+.pk-project {
+  padding: 136px 0 clamp(72px, 9vw, 128px);
+}
+
+.pk-project__grid {
+  display: grid;
+  gap: 36px;
+  grid-template-areas: "head" "dock" "body";
+}
+
+.pk-project__head {
+  grid-area: head;
+}
+
+.pk-project__dock {
+  grid-area: dock;
+}
+
+.pk-project__body {
+  grid-area: body;
+}
+
+@media (min-width: 900px) {
+  .pk-project__grid {
+    grid-template-columns: minmax(0, 1fr) 45%;
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "head dock" "body dock";
+    column-gap: clamp(32px, 4vw, 72px);
+    row-gap: 12px;
+  }
+
+  /* The scene stays beside the text as it is read. */
+  .pk-project__dock {
+    position: sticky;
+    top: 16svh;
+    align-self: start;
+  }
+}
+
+.pk-figure {
+  display: grid;
+  gap: 8px;
+  margin-top: 28px;
+}
+
+.pk-figure__label {
+  color: var(--pk-muted);
+}
+
+/* The outcome as a numeral: large text, in the era's title accent (3:1 and up on every era's ground). */
+.pk-figure__value {
+  font-family: var(--font-mono);
+  font-size: clamp(44px, 7vw, 112px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  word-spacing: -0.4em;
+  font-variant-numeric: tabular-nums;
+  color: var(--acc);
+}
+
+.pk-dock__scene {
+  position: relative;
+  height: 60svh;
+  min-height: 320px;
+  overflow: hidden;
+}
+
+@media (max-width: 899.98px) {
+  .pk-dock__scene {
+    height: 46svh;
+    min-height: 280px;
+    margin-inline: calc(-1 * clamp(16px, 4vw, 48px));
+  }
+}
+
+.pk-dock__plate {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 6%;
+  color: var(--pk-ink);
+}
+
+.pk-dock__plate .pk-plate__svg {
+  width: min(100%, 560px);
+}
+
+/* Docked, the stage and its props fill the scene's box instead of the screen; the canvas's edges fade into the page's
+   own ground (its vignette would otherwise draw the box), and once it shows, the plate under it is not drawn. */
+.pk-dock .pk-era-stage,
+.pk-dock .pk-era-props {
+  position: absolute;
+  inset: 0;
+  z-index: auto;
+}
+
+.pk-dock .pk-era-stage {
+  mask:
+    linear-gradient(to right, transparent, #000 9%, #000 91%, transparent),
+    linear-gradient(to bottom, transparent, #000 9%, #000 91%, transparent);
+  mask-composite: intersect;
+}
+
+.pk-dock__scene:has(> .pk-era-stage[data-stage="on"][style*="visible"]) > .pk-dock__plate {
+  visibility: hidden;
+}
+
+.pk-dock__under {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.pk-dock__under .pk-toy-row {
+  margin-top: 18px;
+}
+
+.pk-dock__cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  color: var(--pk-muted);
+}
+
+/* The project's cell on its layer of the plan (z down the page, as the plan view draws it), lit in the era's accent. */
+.pk-dock__plan {
+  display: grid;
+  grid-template-columns: repeat(3, 9px);
+  gap: 2px;
+}
+
+.pk-dock__plan i {
+  width: 9px;
+  height: 9px;
+  border: 1px solid color-mix(in srgb, var(--pk-ink) 42%, transparent);
+}
+
+.pk-dock__plan i[data-cell="solid"] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--pk-ink) 42%, transparent);
+}
+
+.pk-dock__plan i[data-cell="lit"] {
+  border-color: var(--acc);
+  background: var(--acc);
+}
+
+.pk-dock__plan i[data-cell="none"] {
+  border-color: transparent;
+}
+
+.pk-next__ramp {
+  height: clamp(120px, 22svh, 240px);
+}
+
+/* A corridor's ramp starts and ends on the Signal ground; here it is met by the two eras' own grounds. */
+.pk-next__ramp::before {
+  content: "";
+  display: block;
+  height: 100%;
+  background:
+    linear-gradient(to bottom, var(--pk-ramp-from), transparent 14%),
+    linear-gradient(to top, var(--pk-ramp-to), transparent 14%);
+}
+
+.pk-next {
+  padding: 0;
+  border-top: 1px solid color-mix(in srgb, var(--acc) 40%, transparent);
+}
+
+.pk-next__link {
+  display: grid;
+  gap: 16px;
+  padding-block: clamp(56px, 8vw, 112px);
+}
+
+.pk-next__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6em;
+  color: var(--pk-muted);
+}
+
+.pk-next__label,
+.pk-next__meta b {
+  font-weight: 400;
+  color: var(--pk-accent);
+}
+
+.pk-next__title {
+  font-family: var(--font-display);
+  font-size: clamp(40px, 6.6vw, 96px);
+  font-weight: 780;
+  font-stretch: 118%;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+/* The arrow rides the title's last line. */
+.pk-next__arrow {
+  display: inline-block;
+  margin-left: 0.25em;
+  vertical-align: -0.02em;
+  width: 0.62em;
+  height: 0.62em;
+  color: var(--acc);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .pk-next__link:hover .pk-next__arrow,
+  .pk-next__link:focus-visible .pk-next__arrow {
+    translate: 0.2em 0;
+  }
+}
+
 /* ---- the eras' type accents, each scaled by --w */
 
 /* 01 Undrd: a cyan accent word, a dimension line under the title, dashed row rules with corner ticks. */
