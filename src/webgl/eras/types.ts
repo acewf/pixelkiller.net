@@ -55,10 +55,10 @@ export interface EraPiece {
 }
 
 /**
- * An era's object as a mesh, drawn by the era stage's mesh pass in the floor's depth buffer with the cubes' lighting
+ * An era's object as a mesh (its model's drawn parts, src/webgl/assets `toEraMesh`), drawn by the era stage's mesh pass in the floor's depth buffer with the cubes' lighting
  * (glsl/voxel), and gated cell by cell as the floor is (a fragment is drawn only while its floor cell is at rest), so it
  * loses exactly the pieces whose cubes leave. Triangles, non-indexed: per vertex a position, a normal, a colour and a
- * rigid part (an index into the module's `meshPose()` matrices, 0 for a static mesh).
+ * rigid part (its place in `EraModel.draw`, an index into `meshPose()` and `meshGate()`).
  */
 export interface EraMesh {
   positions: Float32Array;
@@ -66,6 +66,23 @@ export interface EraMesh {
   colors: Float32Array;
   /** Per vertex, its rigid part (0..15). Omit for a static mesh. */
   parts?: Uint8Array;
+}
+
+/**
+ * An era's model (#35): `public/models/eras/<name>.glb` (made by `npm run models`, src/webgl/assets), and
+ * `<name>.lo.glb` at the ladder's lower levels. Fetched only on approach (with the era's module), never in the css tier.
+ * The director draws the `draw` parts on the mesh pass and cuts the `cut` groups into pieces (src/webgl/assets
+ * voxelize: cell-aligned, exactly `count` each, from 900 px up and below), off the frame, before the model is shown.
+ */
+export interface EraModel {
+  name: string;
+  draw: readonly string[];
+  cut: readonly { parts: readonly string[]; count: readonly [wide: number, narrow: number] }[];
+  /**
+   * Parts gated as a whole: at a point (a lever, at its pivot: its pieces carry it as `at`), or each piece of it at the
+   * floor's nearest grid crossing (bulbs standing on the cell lines). Others are gated cell by cell, as the floor is.
+   */
+  gates?: Readonly<Record<string, readonly [number, number] | "crossing">>;
 }
 
 /**
@@ -166,18 +183,20 @@ export interface EraModule {
   update(frame: EraFrame): boolean;
   /** Sets its uniforms on the bound program. */
   upload(gl: WebGL2RenderingContext, at: Record<string, WebGLUniformLocation | null>): void;
-  /** Its object as voxels (`narrow`: the coarser cut below 900 px). */
-  voxels(narrow: boolean): EraVoxels;
   /**
-   * Its object as meshes, if it has any (models: src/webgl/assets), loaded once; the director draws them after the
-   * floor, in its depth, with the era's presence (`uVin`, `uVout`).
+   * Its object as voxels (`narrow`: the coarser cut below 900 px). With a model, `cut` holds its pieces once it has
+   * loaded and been cut, a list per `model.cut` group, in order; until then the object is drawn and flown without it.
    */
-  meshes?(): Promise<EraMesh[]>;
+  voxels(narrow: boolean, cut?: readonly EraPiece[][]): EraVoxels;
+  /** Its model, if it has one: the director fetches it with the module, draws it and cuts its pieces. */
+  model?: EraModel;
+  /** Each drawn part's transform this frame, 16 floats a part in `model.draw`'s order (column-major); null: rest. */
+  meshPose?(): Float32Array | null;
   /**
-   * Each rigid part's transform this frame, as column-major 4x4 matrices (16 floats a part, at most 16 parts), for
-   * mesh `i`; omit (or return null) for identity. Read every frame the mesh is drawn.
+   * Each drawn part's own presence, two floats a part (the most its `vin` may be, the least its `vout` may be), where a
+   * part comes and goes on the era's own clock (Leo Burnett's products in the morph); null: the era's presence.
    */
-  meshPose?(i: number): Float32Array | null;
+  meshGate?(): Float32Array | null;
   /**
    * Which of its objects is on the table, where it has more than one (Leo Burnett's trainer or car): the hand-over
    * loads its cubes again when this changes. Changes only while no hand-over touching the era is in flight.

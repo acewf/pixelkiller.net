@@ -3,9 +3,12 @@
  * depth it wrote, so the mesh, the floor's objects and the cubes occlude each other; lit as the cubes are (glsl/voxel's
  * tones, a rim, the ground's colour behind text), and gated cell by cell as the floor's objects are (`pkPresent` on the
  * fragment's floor point), so an object loses exactly the pieces whose cubes leave and gains those that land. Rigid
- * parts move by the module's `meshPose()` matrices.
+ * parts move by the module's `meshPose()` matrices. Under a run of text on phones a mesh gives way to the ground
+ * entirely, as the props do: it stands taller than the floor's objects, nearer the type.
  *
- * Its own chunk, imported by the director only once an era with meshes loads.
+ * Its own chunk, imported by the director only once an era with a model loads: with it come the model reader and the
+ * voxeliser (src/webgl/assets), so no era chunk carries them. A mesh is lit with the cubes' tones, the step between
+ * them softened (a smooth curve bands under the hard one), and each part may have its own presence (`uGate`).
  */
 import { linkProgram, uniformLocations } from "../core/program";
 import { VOXEL } from "../glsl/voxel";
@@ -13,7 +16,23 @@ import { PRESENCE_GLSL } from "./build";
 import { CAMERA_GLSL } from "./camera";
 import { SAFETY_GLSL } from "./floor";
 import { RAMP_GLSL } from "./ramps";
-import type { EraMesh } from "./types";
+import type { GlbPart } from "../assets/glb";
+import { voxelize } from "../assets/voxelize";
+import type { EraMesh, EraModel, EraPiece } from "./types";
+
+export { loadGlb, toEraMesh } from "../assets/glb";
+
+/**
+ * An era's model cut into its pieces for a cut (from 900 px up, or below): each `cut` group exactly its count, the
+ * parts gated at a point carrying it. The director and the tests cut with this, so they cut the same.
+ */
+export function cutModel(parts: readonly GlbPart[], spec: EraModel, narrow: boolean): EraPiece[][] {
+  const gate = (part: string) => {
+    const g = spec.gates?.[part];
+    return g && g !== "crossing" ? g : undefined;
+  };
+  return spec.cut.map((g) => voxelize(parts, { count: g.count[narrow ? 1 : 0], exact: true, parts: g.parts, gate }));
+}
 
 /** Rigid parts a mesh may have. */
 export const MESH_PARTS = 16;
@@ -27,8 +46,10 @@ layout(location=3) in float aPart;
 ${CAMERA_GLSL}
 uniform mat4 uPose[${MESH_PARTS}];
 out vec3 vN, vW, vCol;
+flat out int vPart;
 void main(){
-  mat4 m = uPose[int(aPart + 0.5)];
+  vPart = int(aPart + 0.5);
+  mat4 m = uPose[vPart];
   vec4 w = m * vec4(aPos, 1.0);
   vW = w.xyz; vN = mat3(m) * aNor; vCol = aCol;
   gl_Position = pkClip(w.xyz);
@@ -37,6 +58,7 @@ void main(){
 const FRAGMENT = /* glsl */ `#version 300 es
 precision highp float;
 in vec3 vN, vW, vCol;
+flat in int vPart;
 out vec4 o;
 ${CAMERA_GLSL}
 ${VOXEL}
@@ -44,25 +66,38 @@ ${SAFETY_GLSL}
 ${RAMP_GLSL}
 ${PRESENCE_GLSL}
 uniform vec3 uTint;
+uniform vec2 uGate[${MESH_PARTS}];
+uniform vec4 uAt[${MESH_PARTS}];
 uniform float uVin, uVout, uLight;
+float pkSoftTone(vec3 n){
+  vec3 w = n * n;
+  return w.x * mix(0.30, 0.63, smoothstep(0.45, -0.45, n.x)) + w.y * mix(0.16, 0.92, smoothstep(-0.45, 0.45, n.y)) + w.z * mix(0.24, 0.39, smoothstep(-0.45, 0.45, n.z));
+}
 void main(){
-  if (pkPresent(vW.xz, uVin, uVout) < 0.5) discard;
+  vec2 g = uGate[vPart];
+  vec4 a = uAt[vPart];
+  vec2 at = a.z > 1.5 ? round(vW.xz - 0.5) + 0.5 : a.z > 0.5 ? a.xy : vW.xz;
+  if (pkPresent(at, min(uVin, g.x), max(uVout, g.y)) < 0.5) discard;
   vec3 n = normalize(gl_FrontFacing ? vN : -vN);
-  vec3 col = vCol * (pkFaceTone(n) + 0.06) + vCol * pow(1.0 - max(dot(n, normalize(uCam - vW)), 0.0), 3.0) * 0.3;
+  vec3 col = vCol * (pkSoftTone(n) + 0.06) + vCol * pow(1.0 - max(dot(n, normalize(uCam - vW)), 0.0), 3.0) * 0.3;
   vec2 fc = gl_FragCoord.xy;
   float lite;
   vec3 ground = pkGroundAt(fc, 0.0, lite) + uTint * (1.0 - lite);
   col = mix(ground, col, uLight);
-  o = vec4(mix(col, ground, max(0.82 * pkTextSide(fc), 0.93 * pkUnderText(fc))), 1.0);
+  o = vec4(mix(col, ground, max(0.82 * pkTextSide(fc), pkUnderText(fc))), 1.0);
 }`;
 
-const UNIFORMS = ["uCam", "uR", "uU", "uF", "uShift", "uRes", "uPose", "uTint", "uVin", "uVout", "uLight", "uSafe", "uText", "uPx", "uBand", "uRamp"] as const;
+const UNIFORMS = ["uCam", "uR", "uU", "uF", "uShift", "uRes", "uPose", "uGate", "uAt", "uTint", "uVin", "uVout", "uLight", "uSafe", "uText", "uPx", "uBand", "uRamp"] as const;
 export type MeshUniform = (typeof UNIFORMS)[number];
 
-const IDENTITY = new Float32Array(MESH_PARTS * 16).map((_, i) => (i % 16) % 5 === 0 ? 1 : 0);
+const IDENTITY = new Float32Array(MESH_PARTS * 16).map((_, i) => ((i % 16) % 5 === 0 ? 1 : 0));
+const OPEN = new Float32Array(MESH_PARTS * 2).map((_, i) => (i % 2 ? 0 : 1));
+
+/** A module's per-part floats, padded to every part with the defaults. */
+const padded = (v: Float32Array, rest: Float32Array) => (v.length === rest.length ? v : Float32Array.from(rest, (x, i) => (i < v.length ? v[i] : x)));
 
 export interface MeshSet {
-  draw(i: number, pose: Float32Array | null): void;
+  draw(i: number, pose: Float32Array | null, gate: Float32Array | null): void;
   readonly count: number;
   dispose(): void;
 }
@@ -70,8 +105,11 @@ export interface MeshSet {
 export interface MeshPass {
   program: WebGLProgram;
   at: Record<MeshUniform, WebGLUniformLocation | null>;
-  /** Uploads an era's meshes. */
-  load(meshes: readonly EraMesh[]): MeshSet;
+  /**
+   * Uploads an era's meshes, with each part's gate (`EraModel.gates`, in draw order): per fragment by default, at a
+   * point, or at the floor's nearest grid crossing.
+   */
+  load(meshes: readonly EraMesh[], gates?: readonly (readonly [number, number] | "crossing" | undefined)[]): MeshSet;
   dispose(): void;
 }
 
@@ -83,7 +121,9 @@ export async function createMeshPass(gl: WebGL2RenderingContext, signal?: AbortS
   return {
     program,
     at,
-    load(meshes) {
+    load(meshes, gates = []) {
+      const ats = new Float32Array(MESH_PARTS * 4);
+      gates.forEach((g, i) => ats.set(g === "crossing" ? [0, 0, 2, 0] : g ? [g[0], g[1], 1, 0] : [0, 0, 0, 0], i * 4));
       const sets = meshes.map((m) => {
         const vao = gl.createVertexArray();
         const buffers: WebGLBuffer[] = [];
@@ -106,9 +146,11 @@ export async function createMeshPass(gl: WebGL2RenderingContext, signal?: AbortS
       });
       return {
         count: sets.length,
-        draw(i, pose) {
+        draw(i, pose, gate) {
           const s = sets[i];
-          gl.uniformMatrix4fv(at.uPose, false, pose ?? IDENTITY);
+          gl.uniformMatrix4fv(at.uPose, false, pose ? padded(pose, IDENTITY) : IDENTITY);
+          gl.uniform2fv(at.uGate, gate ? padded(gate, OPEN) : OPEN);
+          gl.uniform4fv(at.uAt, ats);
           gl.bindVertexArray(s.vao);
           gl.drawArrays(gl.TRIANGLES, 0, s.n);
           gl.bindVertexArray(null);

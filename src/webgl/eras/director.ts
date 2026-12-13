@@ -36,8 +36,9 @@ import { BASE_POSE, blendPoses, floorAt, makeCamera, NARROW, POINTER_PITCH, POIN
 import { FLOOR_UNIFORMS, FLOOR_VERTEX, floorFragment, type FloorUniform } from "./floor";
 import { LIGHT_ERAS, NO_BAND } from "./ramps";
 import { ERA_MODULES, eraColours, eraTint } from "./registry";
+import type { GlbPart } from "../assets/glb";
 import type { MeshPass, MeshSet } from "./meshes";
-import type { EraColours, EraFrame, EraGlsl, EraModule, EraProps, EraVoxels, Vox } from "./types";
+import type { EraColours, EraFrame, EraGlsl, EraModule, EraPiece, EraProps, EraVoxels, Vox } from "./types";
 import { datumVoxels, fillPair, pairUp, poolSeeds, poolSize, STRIDE } from "./voxels";
 
 /** The chunk's marker: the css tier must never download it (e2e/tiers and e2e/eras check). */
@@ -108,10 +109,19 @@ interface Slot {
   full: Program | null;
   seep: Program | null;
   props: EraProps | null;
-  /** Its meshes, once loaded (meshes.ts). */
-  meshes: MeshSet | null;
+  /** Its model, for an era that has one. */
+  model: ModelState | null;
   /** The last `--w` written on the section. */
   written: string;
+}
+
+type Lod = "hi" | "lo";
+/** An era's model: its parts and meshes by level of detail, as they load, and its pieces by cut (from 900 px up, below). */
+interface ModelState {
+  parts: Partial<Record<Lod, GlbPart[]>>;
+  sets: Partial<Record<Lod, MeshSet>>;
+  loading: Set<Lod>;
+  cut: Map<boolean, EraPiece[][]>;
 }
 
 /** What a floor pass is told about the object it draws. */
@@ -194,7 +204,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         full: null,
         seep: null,
         props: null,
-        meshes: null,
+        model: null,
         written: "",
       }));
       const datumColours = eraColours(null);
@@ -359,28 +369,72 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             slot.ext.lead = mod.lead;
             slot.ext.tail = mod.tail;
             slot.props = mod.props?.(env.props) ?? null;
-            // Its meshes (models) on the mesh pass, its own chunk, linked once for every era that has any.
-            if (mod.meshes)
-              void Promise.all([meshPass(), mod.meshes()]).then(([pass, list]) => {
-                if (disposed || !pass || gl.isContextLost()) return;
-                slot.meshes = pass.load(list);
-                wake();
-              });
+            // Its model, fetched now (on approach, with the module) at the level of detail the ladder is at.
+            if (mod.model) {
+              slot.model = { parts: {}, sets: {}, loading: new Set(), cut: new Map() };
+              loadModel(slot, quality < 2 ? "lo" : "hi");
+            }
             snap = true;
             wake();
           })
           .catch((error: unknown) => console.error(`[webgl] era ${slot.id}`, error));
       };
 
+      // The mesh pass, the model reader and the voxeliser: one chunk, fetched once an era with a model loads.
+      type Models = typeof import("./meshes");
+      let chunk: Promise<Models> | null = null;
+      let lib: Models | null = null;
+      const models = () => (chunk ??= import("./meshes").then((m) => (lib = m)));
       let meshing: Promise<MeshPass | null> | null = null;
       let meshes: MeshPass | null = null;
-      const meshPass = () =>
-        (meshing ??= import("./meshes").then(({ createMeshPass }) => createMeshPass(gl, signal)).then((p) => (meshes = p)));
+      const meshPass = () => (meshing ??= models().then((m) => m.createMeshPass(gl, signal)).then((p) => (meshes = p)));
+      const idle = (run: () => void) => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 600 }) : window.setTimeout(run));
+      /** An era's model's pieces for a cut, cut now if the model is in and they are not (src/webgl/assets voxelize). */
+      const modelCut = (slot: Slot, narrow: boolean): EraPiece[][] | undefined => {
+        const ms = slot.model;
+        const spec = slot.module?.model;
+        const parts = ms?.parts.hi ?? ms?.parts.lo;
+        if (!ms || !spec || !parts || !lib) return undefined;
+        let cut = ms.cut.get(narrow);
+        if (!cut) {
+          cut = lib.cutModel(parts, spec, narrow);
+          ms.cut.set(narrow, cut);
+        }
+        return cut;
+      };
+      /** Fetches an era's model at a level of detail, uploads its drawn parts, and cuts its pieces off the frame. */
+      const loadModel = (slot: Slot, lod: Lod) => {
+        const ms = slot.model;
+        const spec = slot.module?.model;
+        if (!ms || !spec || ms.loading.has(lod)) return;
+        ms.loading.add(lod);
+        void Promise.all([models(), meshPass()])
+          .then(async ([m, pass]) => {
+            const parts = await m.loadGlb(`/models/eras/${spec.name}${lod === "lo" ? ".lo" : ""}.glb`);
+            if (disposed || !pass || gl.isContextLost()) return;
+            ms.parts[lod] = parts;
+            const drawn = spec.draw.map((n) => parts.find((q) => q.name === n)).filter((q): q is GlbPart => !!q);
+            ms.sets[lod] = pass.load([m.toEraMesh(drawn).mesh], drawn.map((q) => spec.gates?.[q.name]));
+            idle(() => {
+              if (disposed) return;
+              modelCut(slot, lastNarrow ?? false);
+              wake();
+            });
+          })
+          .catch((error: unknown) => console.error(`[webgl] era ${slot.id} model`, error));
+      };
+      /** Whether an era's model is drawn (and flown): loaded, and its pieces cut for this cut. */
+      const modelReady = (s: Slot | null, narrow: boolean) => !!s?.model && !!(s.model.sets.hi ?? s.model.sets.lo) && s.model.cut.has(narrow);
       /** Draws an era's meshes in the floor's depth, with the presence the floor pass had. */
       const drawMeshes = (pic: Picture, cam: Camera, view: View, f: StageFrame, shared: Shared) => {
         const s = pic.slot;
         const mod = s?.module;
-        if (!s?.meshes || !meshes || !mod) return;
+        const narrow = view.width < NARROW;
+        if (!s?.model || !meshes || !mod || !modelReady(s, narrow)) return;
+        const want: Lod = quality < 2 ? "lo" : "hi";
+        const set = s.model.sets[want] ?? s.model.sets[want === "hi" ? "lo" : "hi"];
+        if (!s.model.sets[want]) loadModel(s, want);
+        if (!set) return;
         const at = meshes.at;
         gl.useProgram(meshes.program);
         gl.depthFunc(gl.LESS);
@@ -399,23 +453,23 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         gl.uniform1f(at.uVin, pic.vin);
         gl.uniform1f(at.uVout, pic.vout);
         gl.uniform1f(at.uLight, shared.light);
-        for (let i = 0; i < s.meshes.count; i++) s.meshes.draw(i, mod.meshPose?.(i) ?? null);
+        set.draw(0, mod.meshPose?.() ?? null, mod.meshGate?.() ?? null);
         gl.depthFunc(gl.ALWAYS);
       };
 
       // ---------------------------------------------------------------- objects as voxels
       const voxelCache = new Map<string, EraVoxels>();
-      /** The id of object o as the voxel pass sees it: a module's object only once its programs draw it. */
-      const objectId = (o: number) => {
+      /** The id of object o as the voxel pass sees it: a module's object only once its programs draw it, with its model once that is drawn. */
+      const objectId = (o: number, narrow: boolean) => {
         const s = slotOf(o);
-        return s ? `${s.id}${s.full ? (s.module?.variant ?? "") : ":fallback"}` : "datum";
+        return s ? `${s.id}${s.full ? (s.module?.variant ?? "") : ":fallback"}${modelReady(s, narrow) ? ":model" : ""}` : "datum";
       };
       const objectVoxels = (o: number, narrow: boolean): EraVoxels => {
-        const key = `${objectId(o)}:${narrow}`;
+        const key = `${objectId(o, narrow)}:${narrow}`;
         let v = voxelCache.get(key);
         if (!v) {
           const s = slotOf(o);
-          v = s?.full && s.module ? s.module.voxels(narrow) : { inn: datumVoxels(narrow, (s?.colours ?? datumColours).flight, o + 1) };
+          v = s?.full && s.module ? s.module.voxels(narrow, modelReady(s, narrow) ? modelCut(s, narrow) : undefined) : { inn: datumVoxels(narrow, (s?.colours ?? datumColours).flight, o + 1) };
           voxelCache.set(key, v);
         }
         return v;
@@ -681,7 +735,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             gl.uniform1f(at.uRamp, ramp);
           };
           if (flying) {
-            const key = `${pair}:${objectId(pair)}:${objectId(pair + 1)}:${narrow}`;
+            const key = `${pair}:${objectId(pair, narrow)}:${objectId(pair + 1, narrow)}:${narrow}`;
             if (key !== loadedPair || !loaded) {
               const a = leaving(pair, narrow);
               const b = objectVoxels(pair + 1, narrow).inn;
@@ -854,7 +908,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         if (options.perf) delete window.__pkEra;
         timer?.dispose();
         voxels.dispose();
-        for (const s of slots) s.meshes?.dispose();
+        for (const s of slots) for (const set of Object.values(s.model?.sets ?? {})) set.dispose();
         meshes?.dispose();
         if (!gl.isContextLost()) {
           for (const p of [genericFull, genericSeep, ...slots.flatMap((s) => [s.full, s.seep])]) if (p) gl.deleteProgram(p.p);
