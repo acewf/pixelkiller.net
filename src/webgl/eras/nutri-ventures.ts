@@ -13,7 +13,7 @@
  */
 import { site } from "@/content/site";
 import { createCritters, CRITTER_STYLE, type Critter } from "@/components/eras/props/critters";
-import { put, createTag } from "@/components/eras/props/spindle";
+import { put, createTag } from "@/components/eras/props/tag";
 import { ERAS } from "@/theme/eras";
 import { clamp01, ss } from "./build";
 import { project, type Pose } from "./camera";

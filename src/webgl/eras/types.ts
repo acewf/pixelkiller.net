@@ -10,12 +10,21 @@ import type { Camera, Pose, View } from "./camera";
 
 export type V3 = [number, number, number];
 
-/** One cube of an object at rest: centre, size, colour at rest, and its colour in the air. */
+/** The rough form a piece is cut from: a block, a thin slab, a rod (a leg, a beam), or a piece of a rounded body. */
+export type VoxShape = "box" | "slab" | "rod" | "round";
+
+/**
+ * One cube of an object at rest: centre, size, colour at rest, and its colour in the air. Where an era describes its
+ * object from its real geometry, each piece also names the part it is cut from and that part's rough form, so a
+ * hand-over can emit it from that part and morph it from that form.
+ */
 export interface Vox {
   p: V3;
   s: V3;
   c: Rgb;
   f: Rgb;
+  part?: string;
+  k?: VoxShape;
 }
 
 /**
@@ -109,6 +118,11 @@ export interface EraModule {
   upload(gl: WebGL2RenderingContext, at: Record<string, WebGLUniformLocation | null>): void;
   /** Its object as voxels (`narrow`: the coarser cut below 900 px). */
   voxels(narrow: boolean): EraVoxels;
+  /**
+   * Which of its objects is on the table, where it has more than one (Leo Burnett's trainer or car): the hand-over
+   * loads its cubes again when this changes. Changes only while no hand-over touching the era is in flight.
+   */
+  readonly variant?: string;
   /** Builds its props in the layer, if it has any. */
   props?(layer: HTMLElement): EraProps;
   /** A press of its toy (`pk:era-toy`): the stage's half of the result. */
@@ -116,8 +130,10 @@ export interface EraModule {
   /**
    * Cubes it throws of its own (the Gamesys win, the page's one reward burst): `count` cubes in `data`, each laid out
    * as the pool's (place at 0, size at 3, colour at 12, seed at 24), stepped in `update`. Drawn on their own buffer.
+   * With `h`, they are a pair as `fillPair` lays it out and fly as a hand-over does at that `h` (Leo Burnett's morph
+   * from one product to the other, on the same program): counted as the hand-over's cubes, not a burst.
    */
-  burst?(): { data: Float32Array; count: number };
+  burst?(): { data: Float32Array; count: number; h?: number };
   /** Its state for the test hook (`window.__pkEra.state(id)`, with `?perf`). */
   debug?(): unknown;
 }

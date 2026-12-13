@@ -13,7 +13,8 @@
  */
 import { site } from "@/content/site";
 import { ERAS } from "@/theme/eras";
-import { createSpindle, createTag } from "@/components/eras/props/spindle";
+import { createSpindle } from "@/components/eras/props/spindle";
+import { createTag } from "@/components/eras/props/tag";
 import { ss } from "./build";
 import { project } from "./camera";
 import type { EraFactory, EraFrame, EraModule, V3, Vox } from "./types";

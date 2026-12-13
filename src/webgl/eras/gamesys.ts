@@ -13,7 +13,7 @@
  * - Voxels: nine blank tiles (markings, size zero) and the 20 bulbs on the ring at ±2.5; spares park at the bulbs.
  */
 import { site } from "@/content/site";
-import { createTag } from "@/components/eras/props/spindle";
+import { createTag } from "@/components/eras/props/tag";
 import { CREDITS_START, CREDITS_WIN } from "@/components/eras/toys/logic";
 import { ERAS, hexToRgb } from "@/theme/eras";
 import { lin, ss } from "./build";

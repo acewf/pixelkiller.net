@@ -8,7 +8,8 @@
  * 1. the full program of the object that is current (the leaving era's until `h = 0.5`, the arriving one's after: no
  *    cell of either is at rest between 0.28 and 0.72, so the switch cannot be seen);
  * 2. the seep-only program of any other era whose build is above zero, added over it;
- * 3. the cubes, only while a hand-over is in flight (and an era's own, the Gamesys win, while they fly).
+ * 3. the cubes, only while a hand-over is in flight (and an era's own while they fly: the Gamesys win, the Leo Burnett
+ *    morph).
  *
  * Near a light era every program draws the ground its dawn and dusk ramps reach, bound to the corridors; once a frame
  * of it is drawn, the era's section and corridors drop their CSS ground (`data-drawn`), and take it back the moment
@@ -22,7 +23,7 @@ import { backClock, KILL_EVENT, type KillDetail } from "@/motion/kill";
 import { eraCrossfade } from "@/motion/tokens";
 import { RAMP_INSET, type Rgb } from "@/theme/eras";
 import { createLadder } from "../core/ladder";
-import { createGpuTimer } from "../core/perf";
+import { createGpuTimer } from "../core/gpuTimer";
 import { linkProgram, uniformLocations } from "../core/program";
 import type { createStage, Stage, StageFrame } from "../core/stage";
 import type { QualityLevel, SceneRenderer } from "../core/types";
@@ -359,7 +360,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       /** The id of object o as the voxel pass sees it: a module's object only once its programs draw it. */
       const objectId = (o: number) => {
         const s = slotOf(o);
-        return s ? `${s.id}${s.full ? "" : ":fallback"}` : "datum";
+        return s ? `${s.id}${s.full ? (s.module?.variant ?? "") : ":fallback"}` : "datum";
       };
       const objectVoxels = (o: number, narrow: boolean): EraVoxels => {
         const key = `${objectId(o)}:${narrow}`;
@@ -645,9 +646,14 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           for (const s of slots) {
             const thrown = s.w > 0.002 ? s.module?.burst?.() : undefined;
             if (!thrown?.count) continue;
-            voxelsOn(true);
+            const pairH = thrown.h;
+            voxelsOn(pairH === undefined);
+            if (pairH === undefined) burstCubes += thrown.count;
+            else {
+              gl.uniform1f(voxels.at.uH, pairH);
+              cubes += thrown.count;
+            }
             voxels.drawBurst(thrown.data, thrown.count);
-            burstCubes += thrown.count;
             more = true;
           }
         } else {

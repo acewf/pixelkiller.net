@@ -12,7 +12,7 @@
  */
 import { site } from "@/content/site";
 import { group, LEDGER_BLOCK } from "@/components/eras/toys/logic";
-import { createTag } from "@/components/eras/props/spindle";
+import { createTag } from "@/components/eras/props/tag";
 import { ERAS } from "@/theme/eras";
 import { ss } from "./build";
 import { project } from "./camera";
