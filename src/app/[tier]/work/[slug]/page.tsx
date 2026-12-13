@@ -1,13 +1,21 @@
 import type { Metadata } from "next";
+import type { CSSProperties } from "react";
 import { notFound } from "next/navigation";
 import { Footer } from "@/components/Footer";
+import { projectChapter, nextProject } from "@/components/eras/chapters";
+import { EraDock } from "@/components/eras/EraDock";
+import { EraTitle } from "@/components/eras/EraHeader";
+import { GroundWatch } from "@/components/eras/GroundWatch";
+import { NextBand } from "@/components/eras/NextBand";
 import { ArrowRight } from "@/components/icons";
 import { Nav } from "@/components/Nav";
 import { TransitionLink } from "@/components/nav/TransitionLink";
+import { pad } from "@/components/SectionLabel";
 import { ProjectFacts, projectMeta } from "@/components/sections/ProjectFacts";
 import { baseOpenGraph } from "@/content/seo";
 import { site } from "@/content/site";
 import { TIERS } from "@/lib/tier";
+import { ERAS } from "@/theme/eras";
 
 type Params = { tier: string; slug: string };
 
@@ -31,36 +39,66 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
   };
 }
 
-/** The project panel: the whole project, on its own page. The cube's cells, the plan view and the Work rows lead here. */
+/**
+ * The project panel: the whole project, on its own page, in its era's world. The cube's cells, the plan view and the
+ * Work rows lead here, and the Next band leads on. The page wears the era's tokens (`data-era`), its ground and its title
+ * type; its scene is docked at the right (EraDock); its outcome, where it has a figure, is set large; and it ends on the
+ * next project, in the next era's ground.
+ */
 export default async function ProjectPanel({ params }: { params: Promise<Params> }) {
   const project = find((await params).slug);
   if (!project) notFound();
-  const { work } = site;
+  const { work, career } = site;
+  const ch = projectChapter(project);
+  const accent = project.title.includes(ch.accent) ? ch.accent : project.title;
+  const figure = project.outcome ? work.panel.figures[project.slug] : undefined;
   return (
     <>
       <Nav />
       <main id="main">
-        <section aria-labelledby="panel-title" className="shell pt-[168px] pb-[clamp(72px,9vw,128px)]">
-          <TransitionLink
-            href="/"
-            back
-            className="pk-link label-mono mb-10 inline-flex min-h-11 items-center gap-2.5 text-muted"
-          >
-            <ArrowRight className="pk-arrow size-3.5 -scale-x-100" />
-            {work.panel.back}
-          </TransitionLink>
-          <p className="label-mono mb-3.5 text-muted">{projectMeta(project)}</p>
-          <h1
-            id="panel-title"
-            data-panel-heading
-            className="max-w-[18ch] font-display text-statement font-[780] text-balance [font-stretch:118%]"
-          >
-            {project.title}
-          </h1>
-          <ProjectFacts project={project} />
+        <section
+          aria-labelledby="panel-title"
+          data-era={ch.id}
+          data-light={ch.light ? "" : undefined}
+          className="pk-era pk-project"
+          style={{ "--pk-era-ground": ERAS[ch.id].tint } as CSSProperties}
+        >
+          <div className="shell pk-project__grid">
+            <div className="pk-project__head">
+              <TransitionLink
+                href="/"
+                back
+                className="pk-link label-mono mb-10 inline-flex min-h-11 items-center gap-2.5 text-muted"
+              >
+                <ArrowRight className="pk-arrow size-3.5 -scale-x-100" />
+                {work.panel.back}
+              </TransitionLink>
+              <p className="pk-era__meta label-mono">
+                <span>
+                  {work.eras.meta} <b>{pad(ch.n)}</b> / {pad(career.chapters.length)}
+                </span>
+                <span>· {projectMeta(project)}</span>
+              </p>
+              <EraTitle as="h1" panel era={ch.id} text={project.title} accent={accent} id="panel-title" className="pk-project__title" />
+              {figure && (
+                <p className="pk-figure">
+                  <span className="label-mono pk-figure__label">{work.labels.outcome}</span>
+                  <span className="pk-figure__value">{figure}</span>
+                </p>
+              )}
+            </div>
+            <div className="pk-project__dock">
+              <EraDock project={project} />
+            </div>
+            <div className="pk-project__body">
+              <ProjectFacts project={project} />
+            </div>
+          </div>
         </section>
+        <NextBand from={project} to={nextProject(project)} />
       </main>
       <Footer />
+      <GroundWatch />
     </>
   );
 }

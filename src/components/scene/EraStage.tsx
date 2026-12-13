@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { ChapterId } from "@/content/career";
 import { DETECTED_EVENT } from "@/components/tier/enhance";
 import { dur } from "@/motion/tokens";
 
@@ -13,8 +14,11 @@ import { dur } from "@/motion/tokens";
  *
  * `data-drawn` says the canvas holds a frame for where the page is (or that there is no Work on screen to draw): the
  * html-in-canvas stage waits for it before it copies the page on Back.
+ *
+ * With `era` the stage is docked (a project page): the canvas and the props fill their parent box, and the director
+ * draws that era alone at its peak build, not by scroll (EraEnv `fixed`).
  */
-export function EraStage() {
+export function EraStage({ era }: { era?: ChapterId } = {}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const propsRef = useRef<HTMLDivElement>(null);
 
@@ -22,7 +26,7 @@ export function EraStage() {
     const canvas = canvasRef.current;
     const layer = propsRef.current;
     const root = document.documentElement;
-    const work = document.getElementById("work");
+    const work = era ? canvas?.parentElement : document.getElementById("work");
     if (!canvas || !layer || !work) return;
     const markDrawn = () => {
       if (canvas.dataset.drawn === undefined) canvas.dataset.drawn = "";
@@ -32,7 +36,7 @@ export function EraStage() {
       markDrawn();
       return;
     }
-    const sections = [...work.querySelectorAll<HTMLElement>("section[data-era]")];
+    const sections = era ? [] : [...work.querySelectorAll<HTMLElement>("section[data-era]")];
     // Nothing of Work on screen: there is nothing to wait for.
     const box = work.getBoundingClientRect();
     if (box.bottom <= 0 || box.top >= window.innerHeight) markDrawn();
@@ -53,7 +57,7 @@ export function EraStage() {
       }
       void Promise.all([import("./mountScene"), import("@/webgl/eras/director")]).then(([{ mountScene, createStage }, director]) => {
         if (cancelled) return;
-        const env = { work, sections, props: layer, onDrawn: markDrawn, createStage };
+        const env = { work, sections, props: layer, onDrawn: markDrawn, createStage, fixed: era };
         const controller = mountScene(canvas, () => () => director.createEraRenderer(env), {
           attributes: director.eraAttributes(),
           options: { perf: params.has("perf"), quality },
@@ -82,7 +86,7 @@ export function EraStage() {
       window.clearTimeout(giveUp);
       teardown?.();
     };
-  }, []);
+  }, [era]);
 
   return (
     <>

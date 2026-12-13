@@ -85,8 +85,12 @@ export interface SiteContent {
     /** "{n}" is replaced by the number of projects. */
     intro: string;
     labels: { why: string; how: string; stack: string; outcome: string };
-    /** The project panel at /work/<slug>. */
-    panel: { back: string };
+    /**
+     * The project panel at /work/<slug>: the Back link, the band that leads to the next project, the label over its
+     * plan cell, and the headline figure of a project whose outcome has one (its digits are the outcome's own:
+     * panel.test.ts checks).
+     */
+    panel: { back: string; next: string; cell: string; figures: Partial<Record<string, string>> };
     /** The nine eras that Work is told in. */
     eras: {
       /** The era list under the Work heading (a nav). */
@@ -210,7 +214,16 @@ export const site: SiteContent = {
     intro:
       "{n} projects from 2004 to now, one cell of the cube each, told in nine eras. Each era has its own colours and one thing to press. Jump to any of them from the plan below.",
     labels: { why: "Why", how: "How", stack: "Stack", outcome: "Outcome" },
-    panel: { back: "All work" },
+    panel: {
+      back: "All work",
+      next: "Next",
+      cell: "Cell {n} / {total}",
+      figures: {
+        "ledger-wallet": "20 s → 2 s",
+        "square-enix-game-sites": "High 90s",
+        "square-enix-design-system": "WCAG 2.1 AA",
+      },
+    },
     eras: {
       listLabel: "Eras",
       railLabel: "Eras, as a plan",

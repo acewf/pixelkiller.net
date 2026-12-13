@@ -1,6 +1,5 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment } from "react";
 import { tier } from "next/root-params";
-import type { ChapterId } from "@/content/career";
 import { site } from "@/content/site";
 import { EraStage } from "../scene/EraStage";
 import { EraCorridor } from "../eras/EraCorridor";
@@ -8,30 +7,9 @@ import { EraList } from "../eras/EraList";
 import { EraRail } from "../eras/EraRail";
 import { EraSection } from "../eras/EraSection";
 import { GridPlane } from "../eras/plates/GridPlane";
-import { GamesysPlate } from "../eras/plates/GamesysPlate";
-import { LedgerPlate } from "../eras/plates/LedgerPlate";
-import { LeoBurnettPlate } from "../eras/plates/LeoBurnettPlate";
-import { MobbitPlate } from "../eras/plates/MobbitPlate";
-import { NovabasePlate } from "../eras/plates/NovabasePlate";
-import { NutriPlate } from "../eras/plates/NutriPlate";
-import { PkagePlate } from "../eras/plates/PkagePlate";
+import { eraPlate } from "../eras/plates";
 import { PlanPlate } from "../eras/plates/PlanPlate";
-import { SquareEnixPlate } from "../eras/plates/SquareEnixPlate";
-import { UndrdPlate } from "../eras/plates/UndrdPlate";
 import { SectionLabel } from "../SectionLabel";
-
-/** The css tier's plates: each era's built state as one SVG, where the era stage does not run (the plain plan until an era has its own). */
-const PLATES: Partial<Record<ChapterId, () => ReactNode>> = {
-  undrd: () => <UndrdPlate />,
-  ledger: () => <LedgerPlate />,
-  "square-enix": () => <SquareEnixPlate />,
-  gamesys: () => <GamesysPlate />,
-  "nutri-ventures": () => <NutriPlate />,
-  mobbit: () => <MobbitPlate />,
-  "leo-burnett": () => <LeoBurnettPlate />,
-  pkage: () => <PkagePlate />,
-  novabase: () => <NovabasePlate />,
-};
 
 /**
  * Work, told in nine eras, newest first: the section heading and the era list, then each era's section
@@ -67,7 +45,7 @@ export async function Work() {
       </div>
       {chapters.map((ch, i) => (
         <Fragment key={ch.id}>
-          <EraSection ch={ch} plate={css ? (PLATES[ch.id]?.() ?? <PlanPlate />) : undefined} />
+          <EraSection ch={ch} plate={css ? eraPlate(ch.id) : undefined} />
           <EraCorridor from={ch} to={chapters[i + 1] ?? null} />
         </Fragment>
       ))}
