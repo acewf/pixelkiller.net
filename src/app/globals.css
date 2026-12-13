@@ -1927,30 +1927,7 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   }
 }
 
-/* Undrd's props: the spindle (its flutes turn until feed hold) and the live G-code tag. */
-.pk-spindle svg {
-  display: block;
-  overflow: visible;
-}
-
-.pk-spindle__flute {
-  animation: pk-flute var(--pk-dur-2) linear infinite;
-}
-
-.pk-spindle[data-hold] .pk-spindle__flute {
-  animation-play-state: paused;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pk-spindle__flute {
-    animation: none;
-  }
-}
-
-@keyframes pk-flute {
-  to { transform: translateY(8px); }
-}
-
+/* The live tag an era stands beside its object (Undrd's G-code, the other eras' readouts). */
 .pk-tag {
   padding: 5px 7px 5px 9px;
   font: 400 10px/1 var(--font-mono);
