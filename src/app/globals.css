@@ -512,7 +512,7 @@
   line-height: 1;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--chrome-bot) 42%, transparent);
+  color: color-mix(in srgb, var(--chrome-bot) 72%, transparent);
   cursor: pointer;
 }
 
