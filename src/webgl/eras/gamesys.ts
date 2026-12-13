@@ -1,19 +1,21 @@
 /**
  * 04 Gamesys: the jackpot (spec #28, 4.7). Loaded by the director when its section is near.
  *
- * - Seep: gold and pink light; bulbs come on at the grid's crossings, one after another round the plan; a sunburst
- *   grows out along the floor.
- * - Object: the nine squares land as blank tiles, then flip over into symbol tiles in a wave from the orange cell.
- * - Alive: the three columns run as reels and settle, with overshoot, on three orange pixels; scrolling inside the era
- *   nudges them, and they come back to the line. Five symbols of our own: orange pixel, diamond, star, ring, bars.
+ * - Seep: red light; bulbs come on at the grid's crossings, one after another round the plan; a sunburst grows out
+ *   along the floor.
+ * - Object: the nine squares land as blank tiles, flip over into ivory reel faces in a wave from the orange cell, and
+ *   close up into three reel strips in the cabinet's window.
+ * - Alive: the three reels run and settle, with overshoot, on three orange pixels; scrolling inside the era nudges
+ *   them, and they come back to the line. Five glossy symbols of our own: orange pixel, diamond, star, ring, bars.
  * - Pointer: bulbs near it flare.
- * - Toy: "Spin": the reels run and settle on the line; the bulbs flash; the win pays out in gold cubes (40, or 18
- *   below 900 px), thrown, bouncing once, gone in about 2 s, on their own instance buffer. The page's only reward
- *   burst; off at Q1 and under reduced motion, and only ever from the toy.
- * - The cabinet is the model's (public/models/eras/gamesys.glb): a bezel round the reels, 20 bulbs on the ring at
- *   ±2.5, and a lever that Spin pulls.
+ * - Toy: "Spin": the reels run (blurred) and settle on the line; the bulbs flash, a sheen sweeps the glass, the three
+ *   pixels are boxed in red and white, and the win pays out in red and ivory cubes (40, or 18 below 900 px), thrown, bouncing
+ *   once, gone in about 2 s, on their own instance buffer. The page's only reward burst; off at Q1 and under reduced
+ *   motion, and only ever from the toy.
+ * - The cabinet is the model's (public/models/eras/gamesys.glb): a red lacquer and chrome frame round the reels with
+ *   a button deck, 20 bulbs on the ring at ±2.5, and a lever (its housing apart) that Spin pulls.
  * - Voxels: nine raised tiles (blank as they land, turned over as they leave), the 20 bulbs (round, each a single
- *   piece that splits in the air), and the bezel and lever cut from the model.
+ *   piece that splits in the air), and the cabinet, lever and housing cut from the model.
  */
 import { site } from "@/content/site";
 import { createTag } from "@/components/eras/props/tag";
@@ -29,9 +31,10 @@ const MARKER = "pk-era-module:gamesys";
 
 const palette = ERAS.gamesys;
 const v3 = (c: readonly number[]) => `vec3(${c.map((x) => x.toFixed(4)).join(", ")})`;
-const GOLD = hexToRgb(palette.acc);
-const PINK = hexToRgb(palette.acc2);
-const PALE_GOLD = [1, 0.9, 0.6] as const;
+const RED = hexToRgb(palette.acc);
+const IVORY = hexToRgb(palette.acc2);
+/** The tag's bright text: the red lifted to read as small text on the era's ground (5.9:1). */
+const TAG_RED = "#ff4a40";
 
 /* ------------------------------------------------------------------ the reels */
 
@@ -93,7 +96,7 @@ interface Coin {
   seed: readonly number[];
 }
 
-/** The win: gold cubes thrown from the reels. */
+/** The win: red and ivory cubes thrown from the reels. */
 export const BURST = { wide: 40, narrow: 18 } as const;
 
 function throwCoins(narrow: boolean, r = Math.random): Coin[] {
@@ -106,7 +109,7 @@ function throwCoins(narrow: boolean, r = Math.random): Coin[] {
       s: 0.13 + 0.09 * r(),
       life: 1.4 + 0.7 * r(),
       t: 0,
-      c: r() < 0.5 ? GOLD : PALE_GOLD,
+      c: r() < 0.6 ? RED : IVORY,
       seed: [r(), r(), r(), r()],
     };
   });
@@ -138,85 +141,105 @@ function stepCoins(coins: Coin[], dt: number, out: Float32Array): number {
 
 /* ------------------------------------------------------------------ GLSL */
 
-/** Our own five symbols: the orange pixel, a diamond, a star, a ring, bars. */
+/**
+ * Our own five symbols, glossy: a lit top, a darker rim, a highlight and a crisp dark outline. The orange pixel, a
+ * diamond, a star, a ring and bars, on ivory reels.
+ */
 const HEAD = /* glsl */ `
-uniform vec3 uReel;
+uniform vec3 uReel, uSpd;
 uniform vec2 uWin;
-const vec3 GOLD = ${v3(GOLD)}, PINK = ${v3(PINK)}, PLUM = vec3(0.35, 0.10, 0.54), VIO = vec3(0.718, 0.612, 1.0);
+const vec3 RED = ${v3(RED)}, IVORY = ${v3(IVORY)}, DEEP = vec3(0.3, 0.03, 0.03), WARM = vec3(1.0, 0.86, 0.66);
+vec4 gsGloss(vec3 c, float d, vec2 l, float w){
+  float k = aa(d, w);
+  vec3 s = mix(c * (1.12 - 1.1 * l.y), c * 0.55, smoothstep(-0.06, 0.0, d));
+  s = mix(s, vec3(1.0), 0.75 * aa(length((l - vec2(-0.07, -0.12)) * vec2(1.0, 2.0)) - 0.07, w) * aa(d + 0.03, w));
+  return vec4(mix(vec3(0.1, 0.03, 0.03), s, k), aa(d - 0.02, w));
+}
 vec4 gsSymbol(float id, vec2 l, float w){
-  if (id < 0.5) return vec4(ACC, aa(sdBox(l, vec2(0.2)), w));
-  if (id < 1.5) return vec4(PINK, aa((abs(l.x) + abs(l.y) - 0.3) * 0.707, w));
-  if (id < 2.5) return vec4(GOLD, aa(sdStar(vec2(l.x, -l.y), 0.3, 0.45), w));
-  if (id < 3.5) return vec4(vec3(1.0, 0.957, 0.878), aa(abs(length(l) - 0.2) - 0.055, w));
-  float bars = min(min(abs(l.y + 0.17), abs(l.y)), abs(l.y - 0.17)) - 0.05;
-  return vec4(VIO, aa(max(bars, abs(l.x) - 0.25), w));
+  if (id < 0.5) return gsGloss(ACC, sdRound(l, vec2(0.21), 0.05), l, w);
+  if (id < 1.5) return gsGloss(vec3(0.16, 0.62, 1.0) * (l.y > 0.0 ? 0.78 : 1.0), (abs(l.x) + abs(l.y) * 0.8 - 0.3) * 0.75, l, w);
+  if (id < 2.5) return gsGloss(vec3(1.0, 0.77, 0.2), sdStar(vec2(l.x, -l.y), 0.31, 0.45), l, w);
+  if (id < 3.5) return gsGloss(vec3(0.12, 0.78, 0.45), abs(length(l) - 0.19) - 0.07, l, w);
+  return gsGloss(vec3(0.24, 0.25, 0.29), max(min(min(abs(l.y + 0.17), abs(l.y)), abs(l.y - 0.17)) - 0.055, abs(l.x) - 0.26), l, w);
 }
 `;
 
 /**
- * A sunburst on the floor, growing out from the plan, and bulbs at the grid's crossings: they chase round the ring,
- * twinkle beyond it, flash on a win and flare by the pointer. The ring's bulbs are the object's cubes, lit once they
- * have landed; the rest come on outward with the seep. No bulb sits bright behind text: they go beside the column
- * (from 900 px) and under a run of text (phones), as Nutri-Ventures' sprouts do.
+ * A sunburst on the floor, growing out from the plan, and bulbs at the grid's crossings: the ring's chase warm white
+ * over red, the rest twinkle red beyond it; all flash on a win and flare by the pointer. The ring's bulbs are the
+ * object's cubes, lit once they have landed; the rest come on outward with the seep. No bulb sits bright behind text:
+ * they go beside the column (from 900 px) and under a run of text (phones), as Nutri-Ventures' sprouts do.
  */
 const SEEP = /* glsl */ `
     float wedge = smoothstep(-0.2, 0.2, sin(atan(p.y, p.x) * 14.0 + uTime * 0.12));
     float reach = seep * 24.0;
-    col += mix(PLUM, PINK, 0.3) * wedge * smoothstep(2.4, 4.2, r) * (1.0 - smoothstep(reach * 0.55, reach, r)) * exp(-r * 0.05) * 0.26 * dark * deco * flr;
-    col += (GOLD * 0.08 + PINK * 0.05) * seep * exp(-r2 / 70.0) * dark * deco * flr * (1.0 + 0.6 * uWin.x);
+    col += mix(DEEP, RED, 0.35) * wedge * smoothstep(2.4, 4.2, r) * (1.0 - smoothstep(reach * 0.55, reach, r)) * exp(-r * 0.05) * 0.3 * dark * deco * flr;
+    col += (RED * 0.07 + WARM * 0.02) * seep * exp(-r2 / 70.0) * dark * deco * flr * (1.0 + 0.6 * uWin.x);
     vec2 node = round(p - 0.5) + 0.5, dn = p - node; float nb = max(abs(node.x), abs(node.y));
     float per = node.y <= -2.49 ? node.x + 2.5 : node.x >= 2.49 ? 5.0 + node.y + 2.5 : node.y >= 2.49 ? 10.0 + 2.5 - node.x : 15.0 + 2.5 - node.y;
     float onRing = step(abs(nb - 2.5), 0.01);
     float far = step(0.5, onRing + step(abs(mod(node.x - 1.5, 3.0)), 0.01) * step(abs(mod(node.y - 1.5, 3.0)), 0.01) * step(3.0, nb));
     float chase = step(0.5, fract(per * 0.5 + floor(uTime * 2.6) * 0.5));
-    float tw = mix(0.3 + 0.7 * step(0.6, fract(hash(node) * 7.0 + uTime * 0.7)), mix(0.4, 1.0, chase), onRing);
+    float tw = mix(0.3 + 0.7 * step(0.6, fract(hash(node) * 7.0 + uTime * 0.7)), mix(0.45, 1.0, chase), onRing);
     tw = mix(tw, 0.5 + 0.5 * step(0.5, fract(uTime * 6.0)), uWin.x);
     tw = max(tw, exp(-dot(node - uPtr.xy, node - uPtr.xy) / 2.5) * uPtr.z);
     float lit = onRing > 0.5 ? pkPresent(node, uVin, uVout) : smoothstep(0.0, 0.25, seep * 26.0 - length(node));
     float dnl = length(dn);
     float bdeco = deco * (1.0 - 0.85 * textSide) * (1.0 - under);
-    vec3 bulbC = mix(PINK, GOLD, max(onRing, uWin.x));
+    vec3 bulbC = mix(RED, WARM, max(onRing * chase, uWin.x));
     float bfog = exp(-vd * 0.03);
-    pkPaint(mix(bulbC, vec3(1.0), 0.55 * tw), aa(dnl - 0.085, px) * far * (1.0 - onRing) * lit * bfog * bdeco * flr);
+    pkPaint(mix(bulbC, vec3(1.0), 0.45 * tw), aa(dnl - 0.085, px) * far * (1.0 - onRing) * lit * bfog * bdeco * flr);
     col += bulbC * exp(-dnl * dnl / 0.035) * 0.55 * tw * far * lit * bfog * dark * bdeco * flr;
 `;
 
 /**
- * The nine squares land as blank tiles (the plan's squares as they were), then flip over into symbols in a wave from
- * the orange cell; alive, the three columns run as reels. The window's frame, and the pay line once the reels rest.
+ * The nine squares land as blank tiles (the plan's squares as they were), then flip over into ivory reel faces in a
+ * wave from the orange cell, and close up into three reel strips in the cabinet's window: a drum's shading, the
+ * dividers' shade at the sides, symbols blurred while they run, a sheen across the glass that sweeps on a win and now
+ * and then. Once the reels rest on the line, the three pixels on it are boxed in a dark line, red and white in a win.
  */
 const OBJECT = /* glsl */ `
     float hT = 0.06 * step(0.0005, rest);
-    vec2 gp = pkPlaneAt(rf, hT), gq = abs(fract(gp + 1.5) - 0.5), fq = abs(f - 0.5);
-    float gTop = step(max(abs(gp.x), abs(gp.y)), 1.5) * step(max(gq.x, gq.y), 0.42) * step(0.001, hT);
-    float gWall = (1.0 - gTop) * step(box, 1.5) * step(max(fq.x, fq.y), 0.42) * step(0.001, hT) * pkPresent(p, uVin, uVout);
-    if (gTop > 0.5) { p = gp; ci = clamp(floor(gp + 1.5), 0.0, 2.0); f = fract(gp + 1.5); box = max(abs(gp.x), abs(gp.y)); isAcc = step(ci.x, 0.5) * step(1.5, ci.y); if (pkPresent(gp, uVin, uVout) > 0.5) zHit = dot(vec3(gp.x, hT, gp.y) - uCam, uF); }
-    col = mix(col, mix(vec3(0.16, 0.08, 0.2), ACC * 0.55, isAcc) * (fq.x > fq.y ? 0.63 : 0.42), gWall * deco);
-    float fk = clamp(smoothstep(0.72, 0.88, uW) * 2.5 - (ci.x + 2.0 - ci.y) * 0.36, 0.0, 1.0);
-    if (box < 1.5 && pkPresent(p, uVin, uVout) > 0.5) {
+    vec2 gp = pkPlaneAt(rf, hT), gc = clamp(floor(gp + 1.5), 0.0, 2.0);
+    float fk = clamp(smoothstep(0.72, 0.88, uW) * 2.5 - (gc.x + 2.0 - gc.y) * 0.36, 0.0, 1.0);
+    float fm = smoothstep(0.9, 0.97, uW) * step(0.999, fk), cr = 0.07 * (1.0 - fm);
+    vec2 hs = vec2(mix(0.42, 0.47, fm), mix(0.42, 0.5, fm));
+    float gTop = step(max(abs(gp.x), abs(gp.y)), 1.5) * step(sdRound(gp + 1.5 - gc - 0.5, hs, cr), 0.0) * step(0.001, hT);
+    float gWall = (1.0 - gTop) * step(box, 1.5) * step(sdRound(f - 0.5, hs, cr), 0.0) * step(0.001, hT) * pkPresent(p, uVin, uVout);
+    if (gTop > 0.5) { p = gp; ci = gc; f = gp + 1.5 - gc; box = max(abs(gp.x), abs(gp.y)); isAcc = step(ci.x, 0.5) * step(1.5, ci.y); if (pkPresent(gp, uVin, uVout) > 0.5) zHit = dot(vec3(gp.x, hT, gp.y) - uCam, uF); }
+    col = mix(col, mix(vec3(0.12, 0.03, 0.03), ACC * 0.55, isAcc) * (abs(f.x - 0.5) > abs(f.y - 0.5) ? 0.63 : 0.42), gWall * deco);
+    if (gTop > 0.5 && pkPresent(p, uVin, uVout) > 0.5) {
       float off = ci.x < 0.5 ? uReel.x : ci.x < 1.5 ? uReel.y : uReel.z;
-      vec2 l; float row, cs = -1.0;
-      if (fk < 0.999) { cs = cos(fk * PI); row = ci.y + floor(off + 0.5); l = f - 0.5; l.y /= max(abs(cs), 0.05); }
-      else { float vv = p.y + 1.5 + off; row = floor(vv); l = vec2(f.x - 0.5, fract(vv) - 0.5); }
+      float spd = ci.x < 0.5 ? uSpd.x : ci.x < 1.5 ? uSpd.y : uSpd.z;
+      vec2 l0 = f - 0.5, l = l0; float row, cs = -1.0, w = px * 1.2;
+      if (fk < 0.999) { cs = cos(fk * PI); row = ci.y + floor(off + 0.5); l.y /= max(abs(cs), 0.05); }
+      else { float vv = p.y + 1.5 + off; row = floor(vv); l = vec2(l0.x, fract(vv) - 0.5); }
+      float td = fm > 0.0 ? -1.0 : sdRound(l, vec2(0.42), 0.07);
+      vec3 c = col;
       if (abs(l.y) < 0.5) {
-        float td = sdRound(l, vec2(0.42), 0.07), w = px * 1.2;
-        vec3 c;
+        float drum = 0.6 + 0.4 * cos(clamp(p.y / 1.5, -1.0, 1.0) * 1.2);
         if (cs > 0.0) {
           float mm = 0.5 - max(abs(l.x), abs(l.y)); float s_ = smoothstep(0.06, 0.06 + w, mm), o_ = s_ * (1.0 - smoothstep(0.10, 0.10 + w, mm));
-          c = mix(col, ink, s_ * occ * 0.16 + o_ * 0.3); c = mix(c, ACC, s_ * isAcc * 0.66);
+          c = mix(col, ink, s_ * occ * 0.16 + o_ * 0.3); c = mix(c, ACC, s_ * isAcc * 0.8);
         } else {
           float r5 = mod(row - 1.0, 5.0), id = r5 < 0.5 ? 0.0 : 1.0 + mod(r5 + ci.x, 4.0);
-          float payRow = step(abs(p.y), 0.5) * uWin.y;
-          c = mix(col, vec3(0.085, 0.028, 0.13) + GOLD * 0.07 * payRow, aa(td, w));
-          c = mix(c, mix(GOLD * 0.55, GOLD, max(payRow, uWin.x)), aa(abs(td) - w, w));
-          vec4 s = gsSymbol(id, l, w); c = mix(c, s.rgb, s.a);
-          c += s.rgb * s.a * 0.25 * uWin.x * step(id, 0.5);
+          float bl = min(abs(spd) * 0.09, 2.5);
+          vec3 face = IVORY * drum * mix(0.7, 1.0, smoothstep(0.0, 0.09, hs.x - abs(l0.x)));
+          vec4 s = gsSymbol(id, vec2(l.x, l.y / (1.0 + bl)), w * (1.0 + 1.5 * bl));
+          face = mix(face, s.rgb * (0.45 + 0.55 * drum), s.a / (1.0 + bl));
+          float pay = step(abs(p.y), 0.5) * uWin.y * fm;
+          float bx = sdRound(l0, vec2(0.43, 0.45), 0.08);
+          float fl = uWin.x * (0.6 + 0.4 * step(0.5, fract(uTime * 6.0)));
+          face += RED * exp(-bx * bx / 0.005) * 0.8 * pay * fl;
+          face = mix(face, mix(vec3(0.3, 0.05, 0.04), mix(RED, vec3(1.0), 0.5 * fl), min(1.0, uWin.x * 3.0)), aa(abs(bx + 0.02) - 0.014 - 0.01 * uWin.x, w) * pay);
+          float sw = p.x * 0.55 + p.y, sweep = mix(-3.2, 3.2, clamp(fract(uTime / 9.0) * 6.0, 0.0, 1.0));
+          face += vec3(0.1) * (1.0 - smoothstep(0.0, 0.3, abs(sw + 1.1))) + vec3(0.3) * (1.0 - smoothstep(0.0, 0.22, abs(sw - sweep))) + vec3(0.35) * (1.0 - smoothstep(0.0, 0.3, abs(sw - mix(3.2, -3.2, uWin.x)))) * step(0.001, uWin.x);
+          c = mix(col, face, aa(td, w));
         }
         c += INK * (1.0 - abs(cs)) * 0.22 * aa(td, w);
-        col = mix(col, c, deco);
       }
+      col = mix(col, c, deco);
     }
-    col = mix(col, GOLD, aa(abs(p.y) - px * 1.5, px) * step(abs(abs(p.x) - 1.78), 0.2) * uWin.y * deco * flr);
 `;
 
 /**
@@ -228,11 +251,11 @@ export function gamesysVoxels(narrow: boolean, cut?: readonly EraPiece[][]): { i
   const fly = rgbs(palette.flight);
   const nodes: [number, number][] = [];
   for (let a = -2.5; a <= 2.5; a++) for (let b = -2.5; b <= 2.5; b++) if (Math.max(Math.abs(a), Math.abs(b)) === 2.5) nodes.push([a, b]);
-  const bulbs = nodes.map(([x, z]): Vox => ({ p: [x, 0.1, z], s: [0.18, 0.2, 0.18], c: [1, 0.9, 0.6], f: kit.pick(fly), part: "bulb", k: "blob", at: [x, z] }));
+  const bulbs = nodes.map(([x, z]): Vox => ({ p: [x, 0.07, z], s: [0.18, 0.14, 0.18], c: [1, 0.95, 0.87], f: kit.pick(fly), part: "bulb", k: "blob", at: [x, z] }));
   const model = cut ? [...toVox(cut[0], kit, fly), ...toVox(cut[1], kit, fly)] : [];
-  // The tiles land blank, as the plan's squares were, and leave turned over, on their symbols' plum.
+  // The tiles land blank, as the plan's squares were, and leave turned over, as the reels' ivory.
   const tiles = (c: V3) => planPieces(kit, 0.84, 0.06, 0.03, () => c, fly).map((v) => ({ ...v, part: "tile" }));
-  return { inn: [...tiles([0.22, 0.22, 0.24]), ...bulbs, ...model], out: [...tiles([0.14, 0.06, 0.19]), ...bulbs, ...model] };
+  return { inn: [...tiles([0.22, 0.22, 0.24]), ...bulbs, ...model], out: [...tiles([...IVORY]), ...bulbs, ...model] };
 }
 
 /** The lever's pivot: it turns about x through it, and is gated there as a whole. */
@@ -241,8 +264,8 @@ const LEVER: [number, number, number] = [3.15, 0.3, 0];
 /** Its model: what the mesh pass draws, and what is cut into pieces (types.ts `EraModel`). */
 export const MODEL: EraModel = {
   name: "gamesys",
-  draw: ["bezel", "bulbs", "lever"],
-  cut: [{ parts: ["bezel"], count: [190, 32] }, { parts: ["lever"], count: [6, 2] }],
+  draw: ["bezel", "bulbs", "lever", "housing"],
+  cut: [{ parts: ["bezel"], count: [184, 30] }, { parts: ["lever", "housing"], count: [12, 4] }],
   gates: { bulbs: "crossing", lever: [LEVER[0], LEVER[2]] },
 };
 
@@ -250,6 +273,8 @@ export const createEra: EraFactory = () => {
   performance.mark(MARKER);
   const copy = site.work.eras.stage.gamesys;
   let reel: [number, number, number] = [0, 0, 0];
+  /** Each reel's speed, rows a second: the symbols blur while they run. */
+  let spd: [number, number, number] = [0, 0, 0];
   /** Seconds since Spin (wall clock), or -1. */
   let spin = -1;
   /** The win's flash, 1 to 0 over 2.6 s. */
@@ -265,14 +290,14 @@ export const createEra: EraFactory = () => {
   let narrow = false;
   let burstOn = true;
   const burst = new Float32Array(BURST.wide * STRIDE);
-  const pose = new Float32Array(48).map((_, i) => ((i % 16) % 5 === 0 ? 1 : 0));
+  const pose = new Float32Array(64).map((_, i) => ((i % 16) % 5 === 0 ? 1 : 0));
 
   const era: EraModule = {
     id: "gamesys",
     pose: { yaw: -12, pitch: 46, zoom: 1.06, tz: 0 },
     tail: 0.8,
     glsl: { head: HEAD, seep: SEEP, object: OBJECT, alive: "", take: "step(box, 1.5) * pkPresent(p, uVin, uVout)" },
-    uniforms: ["uReel", "uWin"],
+    uniforms: ["uReel", "uSpd", "uWin"],
     update(f: EraFrame) {
       let more = false;
       narrow = f.narrow;
@@ -298,7 +323,9 @@ export const createEra: EraFactory = () => {
         if (nudge !== 0) more = true;
       } else nudge = 0;
       const settle = f.still ? 1 : ss(0.86, 1, f.w);
-      reel = reelOffsets(settle, spin, nudge);
+      const next = reelOffsets(settle, spin, nudge);
+      spd = f.real > 0 && !f.still ? (next.map((o, i) => (o - reel[i]) / f.real) as typeof spd) : [0, 0, 0];
+      reel = next;
       pay = settle > 0.985 && spin < 0 && nudge === 0 ? 1 : 0;
       alive = f.stages[2];
       // The win runs on the wall clock: gone in about two seconds, however the frames fall.
@@ -311,6 +338,7 @@ export const createEra: EraFactory = () => {
     },
     upload(gl, at) {
       gl.uniform3f(at.uReel, reel[0], reel[1], reel[2]);
+      gl.uniform3f(at.uSpd, spd[0], spd[1], spd[2]);
       gl.uniform2f(at.uWin, win, pay);
     },
     voxels: gamesysVoxels,
@@ -337,7 +365,7 @@ export const createEra: EraFactory = () => {
     burst: () => ({ data: burst, count: thrown }),
     debug: () => ({ reel, line: reel.map((o, i) => onLine(o, i)), spin, pay, wins, burst: thrown, coins: coins.length }),
     props(layer) {
-      const tag = createTag(layer, palette.acc, { bright: "#fff4e0", ground: palette.tint });
+      const tag = createTag(layer, palette.acc2, { bright: TAG_RED, ground: palette.tint });
       return {
         place(cam, view, f, a, clear) {
           const p = project(cam, view, 1.56, 0, 0);

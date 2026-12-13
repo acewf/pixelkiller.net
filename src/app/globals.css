@@ -1490,7 +1490,7 @@ html[data-tier="css"] {
 [data-era="undrd"] { --acc: #39d0c0; --acc2: #ff5b37; --pk-muted: #9fb1b7; }
 [data-era="ledger"] { --acc: #b79cff; --acc2: #5cf2b8; --pk-muted: #aba3c9; }
 [data-era="square-enix"] { --acc: #ffc857; --acc2: #4fd1c5; --pk-muted: #a3abcd; }
-[data-era="gamesys"] { --acc: #ffd23f; --acc2: #ff6fa0; --pk-muted: #c9a8d6; }
+[data-era="gamesys"] { --acc: #e43229; --acc2: #f6ece4; --pk-muted: #d4a7a2; }
 [data-era="nutri-ventures"] {
   color-scheme: light;
   --pk-ground: #fff3d6;
@@ -2403,7 +2403,7 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   --on-acc: #0a1230;
 }
 
-/* 04 Gamesys: the heaviest, widest type with stacked offsets and a glow, a chasing-bulb rule, a fat pill. */
+/* 04 Gamesys: the heaviest, widest type in lacquer red with a lit edge, stacked offsets and a glow, a chasing-bulb rule, a fat pill. */
 .pk-era[data-era="gamesys"] .pk-era__title {
   font-weight: calc(800 + var(--w) * 100);
   font-stretch: calc(118% + var(--w) * 7%);
@@ -2411,9 +2411,10 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 
 .pk-era[data-era="gamesys"] .pk-era__title .a {
   text-shadow:
-    calc(var(--w) * 3px) calc(var(--w) * 3px) 0 #e0336f,
-    calc(var(--w) * 6px) calc(var(--w) * 6px) 0 #5a1a8a,
-    0 0 calc(var(--w) * 44px) rgb(255 210 63 / 0.3);
+    0 calc(var(--w) * -1px) 0 rgb(255 236 228 / calc(var(--w) * 0.55)),
+    calc(var(--w) * 3px) calc(var(--w) * 3px) 0 #9c1c18,
+    calc(var(--w) * 6px) calc(var(--w) * 6px) 0 #3d0607,
+    0 0 calc(var(--w) * 44px) rgb(228 50 41 / 0.32);
 }
 
 /* The chasing-bulb rule sits on the row's own rule (the li), clear of the meta line under it. */
@@ -2429,11 +2430,11 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 }
 
 .pk-era[data-era="gamesys"] .pk-toy {
-  --on-acc: #1a0626;
+  --on-acc: #120303;
   border-radius: 999px;
   padding: 0 28px;
   font-weight: 700;
-  box-shadow: 0 calc(var(--w) * 4px) 0 color-mix(in srgb, #b3540a calc(var(--w) * 100%), transparent);
+  box-shadow: 0 calc(var(--w) * 4px) 0 color-mix(in srgb, #7a1210 calc(var(--w) * 100%), transparent);
 }
 
 .pk-era[data-era="gamesys"] .pk-toy i {
@@ -2443,7 +2444,7 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 .pk-era[data-era="gamesys"] .pk-toy:not(:disabled):active {
   scale: 1;
   translate: 0 3px;
-  box-shadow: 0 1px 0 #b3540a;
+  box-shadow: 0 1px 0 #7a1210;
 }
 
 /* 05 Nutri-Ventures: the heaviest type in navy, every letter wobbling; rows as sticker cards. */

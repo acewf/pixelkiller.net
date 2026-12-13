@@ -35,7 +35,7 @@ const FOCUS = {
   pkage: [["artist 06", "artist 13", "artist 14"], ["player", "progress"]],
   novabase: [["monitor", "screen", "progress", "back", "next"], ["coins", "chart"]],
 };
-const GROUND = { undrd: "#0b1114", ledger: "#0e0b1a", "square-enix": "#0a1230", gamesys: "#1a0626", "nutri-ventures": "#fff3d6", mobbit: "#06272b", "leo-burnett": "#0d0d0d", pkage: "#1b0033", novabase: "#eef2f7" };
+const GROUND = { undrd: "#0b1114", ledger: "#0e0b1a", "square-enix": "#0a1230", gamesys: "#1c0607", "nutri-ventures": "#fff3d6", mobbit: "#06272b", "leo-burnett": "#0d0d0d", pkage: "#1b0033", novabase: "#eef2f7" };
 
 /** Pieces as boxes (12 triangles each, slightly shrunk so the cuts show). */
 function boxesOf(pieces) {
