@@ -1,7 +1,7 @@
 import { isTier, type Tier } from "@/lib/tier";
 
 /** Reader-facing tier names, as the Practices copy uses them. */
-export const TIER_NAME: Record<Tier, string> = { hic: "html-in-canvas", overlay: "overlay", css: "css" };
+export const TIER_NAME: Record<Tier, string> = { hic: "html-in-canvas", overlay: "overlay", css: "CSS" };
 
 type Timing = { name: string; description: string };
 
@@ -38,8 +38,8 @@ export function formatReceipt(input: { timing: readonly Timing[]; htmlTier: stri
   if (!served) return null;
   const why = timing.find((t) => t.name === "why")?.description;
   const corrected = isTier(run) && run !== served ? run : null;
-  const parts = [`Served as ${TIER_NAME[served]}`, "static", reason(why, major)];
-  if (corrected) parts.push(`corrected in your browser to ${TIER_NAME[corrected]}`);
+  const parts = [`Served the ${TIER_NAME[served]} version`, "static", reason(why, major)];
+  if (corrected) parts.push(`corrected in your browser to the ${TIER_NAME[corrected]} version`);
   parts.push("0 KB of fallback code");
   return parts.join(" · ");
 }

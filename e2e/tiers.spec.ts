@@ -173,8 +173,8 @@ test.describe("pinned tiers", () => {
 test("the receipt names the served tier", async ({ page }) => {
   test.skip(project() !== "chrome-hic" && project() !== "css", "the other projects may be corrected");
   await page.goto(path());
-  const name = { hic: "html-in-canvas", overlay: "overlay", css: "css" }[served()];
-  await expect(page.locator("footer p.label-mono")).toContainText(`Served as ${name} · static · chosen on the server`);
+  const name = { hic: "html-in-canvas", overlay: "overlay", css: "CSS" }[served()];
+  await expect(page.locator("footer p.label-mono")).toContainText(`Served the ${name} version · static · chosen on the server`);
   await expect(page.locator("footer p.label-mono")).toContainText("0 KB of fallback code");
 });
 
