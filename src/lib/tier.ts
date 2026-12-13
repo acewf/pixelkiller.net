@@ -30,7 +30,8 @@ export function parseChUa(header: string | null | undefined): number | null {
   return null;
 }
 
-const CRAWLER = /bot|crawl|spider|slurp|facebookexternalhit|embedly|lighthouse/i;
+// Lighthouse is deliberately absent: it should measure the tier a real browser gets.
+const CRAWLER = /bot|crawl|spider|slurp|facebookexternalhit|embedly/i;
 
 /** UA-only fallback for browsers that send no client hints (Safari, Firefox, iOS Chrome, bots). */
 export function parseUa(ua: string | null | undefined): Tier | "crawler" | null {
@@ -40,10 +41,13 @@ export function parseUa(ua: string | null | undefined): Tier | "crawler" | null 
   return null;
 }
 
+// Built from TIERS and DETECT_VERSION so the writer and the reader cannot drift apart.
+const COOKIE_PATTERN = new RegExp(`^(${TIERS.join("|")})\\.${DETECT_VERSION}\\.c(\\d{1,4})$`);
+
 /** Cookie value `<tier>.v1.c<major>`; null unless tier and version are valid. */
 export function readTierCookie(value: string | null | undefined): { tier: Tier; major: number } | null {
   if (!value) return null;
-  const m = /^(hic|overlay|css)\.v1\.c(\d{1,4})$/.exec(value);
+  const m = COOKIE_PATTERN.exec(value);
   return m ? { tier: m[1] as Tier, major: Number(m[2]) } : null;
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseTier, formatTierCookie, parseChUa, readTierCookie } from "./tier";
+import { chooseTier, formatTierCookie, parseChUa, readTierCookie, TIERS } from "./tier";
 
 const CHROME_158 = '"Chromium";v="158", "Google Chrome";v="158", "Not?A_Brand";v="99"';
 const EDGE_158 = '"Chromium";v="158", "Microsoft Edge";v="158", "Not?A_Brand";v="99"';
@@ -76,6 +76,13 @@ describe("chooseTier", () => {
 describe("cookie and header helpers", () => {
   it("round-trips the cookie", () => {
     expect(readTierCookie(formatTierCookie("hic", 158))).toEqual({ tier: "hic", major: 158 });
+  });
+  it("round-trips every tier", () => {
+    for (const tier of TIERS) expect(readTierCookie(formatTierCookie(tier, 0))).toEqual({ tier, major: 0 });
+  });
+  it("does not treat Lighthouse as a crawler", () => {
+    const ua = "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 Chrome/158.0.0.0 Mobile Safari/537.36 Chrome-Lighthouse";
+    expect(run({ name: "lighthouse", headers: { "user-agent": ua } }).reason).not.toBe("crawler");
   });
   it("rejects malformed cookies", () => {
     for (const v of ["", "hic", "hic.v1", "hic.v1.158", "hic.v1.cx", "hic.v1.c158.x", "hic.v1.c12345", undefined]) expect(readTierCookie(v)).toBeNull();

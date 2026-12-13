@@ -140,3 +140,65 @@ avoids Umami's `data-umami-event`, which holds same-tab links (in-page jumps,
 mailto) until its request finishes. Current events: `cta-see-ventures`,
 `cta-get-in-touch`, `cta-pitch-problem`, `contact-email`, `outbound-undrd`,
 `outbound-linkedin`, `outbound-github`.
+
+## Deploying
+
+Self-hosted: one `next start` process behind nginx.
+
+```
+internet -> nginx (TLS, compression, cache headers) -> next start :3000
+```
+
+Every page is prerendered at build time in three tier variants. `src/proxy.ts`
+picks the variant on each request (from the `pk-tier` cookie, `Sec-CH-UA`,
+`User-Agent` and `Save-Data`) and rewrites to it, so the public URL is the
+same for everyone and the HTML must never be cached by that URL.
+
+1. **Build** on the server (Node 20.9 or newer), with the git SHA as the
+   deployment id so an open page notices a new deploy and reloads instead of
+   mixing old and new assets:
+
+   ```bash
+   npm ci
+   DEPLOYMENT_ID=$(git rev-parse --short HEAD) npm run build
+   ```
+
+2. **Run** `next start` on a persistent disk (`.next/` must survive restarts),
+   with the same `DEPLOYMENT_ID` in its environment. One instance is enough.
+
+   systemd (`/etc/systemd/system/pixelkiller.service`):
+
+   ```ini
+   [Service]
+   WorkingDirectory=/srv/pixelkiller.net
+   Environment=NODE_ENV=production
+   Environment=DEPLOYMENT_ID=<git sha>
+   ExecStart=/usr/bin/npm run start -- -p 3000
+   Restart=always
+   User=pixelkiller
+   ```
+
+   or Docker: a `node:20` image that copies the repo, runs the build above and
+   starts with `npm run start -- -p 3000`, publishing the port to the host's
+   `127.0.0.1` only (`-p 127.0.0.1:3000:3000`).
+
+   Do not start Next with `-H 127.0.0.1` (or `HOSTNAME=127.0.0.1`): the proxy's
+   rewrite to the tier build then reads as another origin and fails. Keep the
+   default bind and keep port 3000 closed to the outside with the firewall
+   (systemd) or the `127.0.0.1` publish above (Docker); only nginx talks to it.
+
+3. **nginx**: copy `deploy/nginx.conf.example`, fill in the certificate paths,
+   and reload. It sets `Cache-Control: private, no-cache` and
+   `Vary: Cookie, Sec-CH-UA, User-Agent, Save-Data` on HTML and RSC responses
+   (Next marks prerendered pages shared-cacheable and overwrites a `Vary` set
+   in the proxy, so nginx owns both), and `public, max-age=31536000, immutable`
+   on `/_next/static/`. It forwards the tier headers and leaves the `rsc`
+   header and the `_rsc` query parameter alone.
+
+Nothing needs purging: HTML is never cached by a shared cache, and the hashed
+`/_next/static/` files change name when their content changes. To redeploy,
+build, then restart the service.
+
+If a CDN is ever put in front of nginx, it may cache only `/_next/static/*`; it
+must bypass HTML and RSC, forward `Cookie`, `Sec-CH-UA`, `User-Agent` and
+`Save-Data`, and keep `rsc` and `_rsc`.
