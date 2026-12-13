@@ -85,8 +85,8 @@ float lbS(vec3 l, int s, int e, out float c){
 }
 float lbD(vec3 q, out float c){
   c = -2.0;
-  float rl = length(q.xz), ra = (floor(fract(atan(q.z, q.x) / TAU) * uRim) + 0.5) / uRim * TAU;
-  float rim = pkPresent(2.165 * vec2(cos(ra), sin(ra)), uVin, uVout) > 0.5 ? max(abs(rl - 2.165) - 0.085, abs(q.y - 0.04) - 0.04) : 9.0;
+  float rl = length(q.xz), rim = max(abs(rl - 2.165) - 0.085, abs(q.y - 0.04) - 0.04);
+  if (uVin < 1.0 || uVout > 0.0) { float ra = (floor(fract(atan(q.z, q.x) / TAU) * uRim) + 0.5) / uRim * TAU; if (pkPresent(2.165 * vec2(cos(ra), sin(ra)), uVin, uVout) < 0.5) rim = 9.0; }
   if (pkPresent(q.xz, uVin, uVout) < 0.5) return min(rim, 0.05);
   c = -1.0;
   vec2 lx = rot2(uAng) * q.xz, sc = clamp(floor(lx + 1.5), 0.0, 2.0);
