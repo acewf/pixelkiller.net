@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { headingIsVisible } from "./occlusion";
 
 type Tier = "hic" | "overlay" | "css";
 const MARKER = (tier: Tier) => `pk-tier-module:${tier}`;
@@ -230,23 +231,8 @@ test("back and forward show the page, not a blank canvas", async ({ page }) => {
   const text = await main();
   expect(text).toContain("pixels");
 
-  // Nothing may cover the headline. The stage canvas sits above the page (z-index 5, pointer-events: none,
-  // so elementFromPoint cannot see it): compare a crop of the h1 with the stage shown and with it hidden.
-  // The scene may add faint pixels there, so the PNGs are not byte-equal; but an opaque (blank) canvas
-  // would flatten the text, and a flat image compresses to a fraction of the size.
-  const topmostIsHeading = async () => {
-    const h1 = page.locator("main h1").first();
-    const shown = await h1.screenshot({ animations: "disabled" });
-    await page.evaluate(() => {
-      const style = document.createElement("style");
-      style.id = "pk-hide";
-      style.textContent = "canvas.pk-stage { visibility: hidden !important; }";
-      document.head.append(style);
-    });
-    const hidden = await h1.screenshot({ animations: "disabled" });
-    await page.evaluate(() => document.getElementById("pk-hide")?.remove());
-    return hidden.length > 1000 && shown.length > hidden.length * 0.8;
-  };
+  // Nothing may cover the headline: count bright pixels with every canvas shown and hidden (e2e/occlusion.ts).
+  const topmostIsHeading = () => headingIsVisible(page);
   await expect.poll(topmostIsHeading).toBe(true);
 
   // history.back() rather than page.goBack(): a bfcache restore fires no load event, which goBack waits for.

@@ -26,6 +26,10 @@ describe("shouldRemember", () => {
     expect(shouldRemember({ ...base, served: "css", detected: "hic", cookie })).toBe(false);
     expect(shouldRemember({ ...base, served: "css", detected: "hic", cookie: "pk-tier=overlay.v1.c158" })).toBe(true);
   });
+  it("never writes an upward finding when the server says the tier was pinned, even with an empty URL and cookie", () => {
+    expect(shouldRemember({ ...base, why: "cookie", search: "", cookie: "" })).toBe(false);
+    expect(shouldRemember({ ...base, why: "query", search: "", cookie: "" })).toBe(false);
+  });
   it("ignores an unknown ?tier=", () => {
     expect(shouldRemember({ ...base, search: "?tier=bogus" })).toBe(true);
   });

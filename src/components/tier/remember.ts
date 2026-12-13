@@ -1,6 +1,4 @@
-import { isTier, readTierCookie, type Tier } from "../../lib/tier";
-
-const RANK: Record<Tier, number> = { css: 0, overlay: 1, hic: 2 };
+import { isTier, RANK, readTierCookie, type Tier } from "../../lib/tier";
 
 /**
  * Whether the probe may write pk-tier. Lower findings are about capability and
@@ -8,8 +6,9 @@ const RANK: Record<Tier, number> = { css: 0, overlay: 1, hic: 2 };
  * `remember`), which must leave no cookie. Higher findings are only a better
  * guess: they never overwrite a tier the visitor or a cookie pinned.
  *
- * `why` is the server's reason from Server-Timing; it is "unknown" when the header is
- * missing (a proxy stripped it), so the URL and the cookie are checked as well.
+ * `why` is the server's reason from Server-Timing. It is "unknown" when the header is missing:
+ * a proxy stripped it, or the browser has no `serverTiming` on navigation entries. The URL
+ * (`?tier=`) and the cookie are therefore checked as well, and they alone decide in that case.
  */
 export function shouldRemember(input: {
   served: Tier;

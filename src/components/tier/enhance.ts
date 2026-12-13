@@ -1,9 +1,8 @@
-import type { Tier } from "@/lib/tier";
+import { RANK, type Tier } from "@/lib/tier";
 import { dur } from "@/motion/tokens";
 import { detectTier, rememberTier } from "./probe";
 import { shouldRemember } from "./remember";
 
-const RANK: Record<Tier, number> = { css: 0, overlay: 1, hic: 2 };
 const SENT_KEY = "pk-render-tier-sent";
 /** Fired on window once <html data-detected> says what the browser can run. */
 export const DETECTED_EVENT = "pk-tier-detected";
@@ -19,6 +18,10 @@ type Stage = () => Promise<{ activate: () => () => void }>;
  * - higher: remember it and keep running this page's own stage. The page is not
  *   switched mid-visit; the next request is.
  * Nothing here touches layout, so a correction cannot shift the page.
+ *
+ * The server's reason comes from Server-Timing. A browser without `serverTiming` on navigation
+ * entries (or a proxy that strips the header) yields "unknown"; shouldRemember then falls back to
+ * reading the URL and the cookie, so a pinned tier is still respected.
  */
 export function settle(served: Tier, stages: Partial<Record<Tier, Stage>>): () => void {
   let stop: (() => void) | undefined;

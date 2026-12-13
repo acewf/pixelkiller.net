@@ -7,6 +7,8 @@
 
 export const TIERS = ["hic", "overlay", "css"] as const;
 export type Tier = (typeof TIERS)[number];
+/** Capability order: a higher rank can run everything a lower one can. */
+export const RANK: Record<Tier, number> = { css: 0, overlay: 1, hic: 2 };
 
 /** First Chromium major that ships html-in-canvas. */
 export const HIC_MIN_CHROMIUM = 157;
