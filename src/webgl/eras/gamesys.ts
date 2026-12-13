@@ -267,6 +267,7 @@ export const MODEL: EraModel = {
   draw: ["bezel", "bulbs", "lever", "housing"],
   cut: [{ parts: ["bezel"], count: [184, 30] }, { parts: ["lever", "housing"], count: [12, 4] }],
   gates: { bulbs: "crossing", lever: [LEVER[0], LEVER[2]] },
+  glow: { bulbs: 1 },
 };
 
 export const createEra: EraFactory = () => {
@@ -352,6 +353,11 @@ export const createEra: EraFactory = () => {
       pose.set([1, 0, 0, 0, 0, c, sn, 0, 0, -sn, c, 0, 0, py - c * py + sn * pz, pz - sn * py - c * pz, 1], 32);
       return pose;
     },
+    meshPulse() {
+      // The ring's chase (the floor's, 2.6 beats a second) dims and lifts the bulbs; a win's flash fills them.
+      const beat = Math.floor((performance.now() / 1000) * 2.6) % 2;
+      return Math.min(1, 0.72 + 0.28 * beat + win * 0.5);
+    },
     toy(action) {
       if (action === "spin") spin = 0;
       else if (action === "win") {
@@ -371,8 +377,11 @@ export const createEra: EraFactory = () => {
           const p = project(cam, view, 1.56, 0, 0);
           const credits = String(CREDITS_START + wins * CREDITS_WIN).padStart(3, "0");
           tag.set(pay ? copy.paid.replace("{credits}", credits) : spin >= 0 ? copy.spinning : copy.reels.replace("{p}", String(Math.round(alive * 100))));
-          const y = p.y - 10;
-          tag.place(p.x + 18, y, a * ss(0.3, 1, f.stages[1]) * clear(y + 10), view.width, view.width < 900);
+          // On a phone the machine fills the width: the tag stands in front of the ring, left-aligned, clear of the reels.
+          const phone = view.width < 500;
+          const front = phone ? project(cam, view, 0, 0, 3.3) : p;
+          const y = front.y - (phone ? 0 : 10);
+          tag.place(phone ? 12 : p.x + 18, y, a * ss(0.3, 1, f.stages[1]) * clear(y + 10), view.width, view.width < 900);
         },
         hide: () => tag.hide(),
         dispose: () => tag.dispose(),

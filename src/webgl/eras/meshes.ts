@@ -72,7 +72,7 @@ ${PRESENCE_GLSL}
 uniform vec3 uTint;
 uniform vec2 uGate[${MESH_PARTS}];
 uniform vec4 uAt[${MESH_PARTS}];
-uniform float uVin, uVout, uLight;
+uniform float uVin, uVout, uLight, uPulse, uGlow[${MESH_PARTS}];
 float pkSoftTone(vec3 n){
   vec3 w = n * n;
   return w.x * mix(0.30, 0.63, smoothstep(0.45, -0.45, n.x)) + w.y * mix(0.16, 0.92, smoothstep(-0.45, 0.45, n.y)) + w.z * mix(0.24, 0.39, smoothstep(-0.45, 0.45, n.z));
@@ -85,6 +85,10 @@ void main(){
   if (pkPresent(at, min(uVin, g.x), max(uVout, g.y)) < 0.5) discard;
   vec3 n = normalize(gl_FrontFacing ? vN : -vN);
   vec3 col = vCol * (pkSoftTone(n) + 0.06) + vCol * pow(1.0 - max(dot(n, normalize(uCam - vW)), 0.0), 3.0) * 0.3;
+  // A glowing part is unlit: its own colour at full strength, lifted toward white at its middle (a soft halo, no bloom),
+  // scaled by the era's pulse.
+  float e = uGlow[pi] * uPulse;
+  if (e > 0.0) col = mix(col, vCol * 1.2 + (0.1 + 0.25 * max(dot(n, normalize(uCam - vW)), 0.0)) * e, min(e, 1.0));
   vec2 fc = gl_FragCoord.xy;
   float k = max(0.82 * pkTextSide(fc), pkUnderText(fc)), lite;
   if (k > 0.0 || uLight < 1.0) {
@@ -94,7 +98,7 @@ void main(){
   o = vec4(col, 1.0);
 }`;
 
-const UNIFORMS = ["uCam", "uR", "uU", "uF", "uShift", "uRes", "uPose", "uGate", "uAt", "uTint", "uVin", "uVout", "uLight", "uSafe", "uText", "uPx", "uBand", "uRamp"] as const;
+const UNIFORMS = ["uCam", "uR", "uU", "uF", "uShift", "uRes", "uPose", "uGate", "uAt", "uTint", "uVin", "uVout", "uLight", "uPulse", "uGlow", "uSafe", "uText", "uPx", "uBand", "uRamp"] as const;
 export type MeshUniform = (typeof UNIFORMS)[number];
 
 const IDENTITY = new Float32Array(MESH_PARTS * 16).map((_, i) => ((i % 16) % 5 === 0 ? 1 : 0));
@@ -104,7 +108,7 @@ const OPEN = new Float32Array(MESH_PARTS * 2).map((_, i) => (i % 2 ? 0 : 1));
 const padded = (v: Float32Array, rest: Float32Array) => (v.length === rest.length ? v : Float32Array.from(rest, (x, i) => (i < v.length ? v[i] : x)));
 
 export interface MeshSet {
-  draw(i: number, pose: Float32Array | null, gate: Float32Array | null): void;
+  draw(i: number, pose: Float32Array | null, gate: Float32Array | null, pulse?: number): void;
   readonly count: number;
   dispose(): void;
 }
@@ -116,7 +120,7 @@ export interface MeshPass {
    * Uploads an era's meshes, with each part's gate (`EraModel.gates`, in draw order): per fragment by default, at a
    * point, or at the floor's nearest grid crossing.
    */
-  load(meshes: readonly EraMesh[], gates?: readonly (readonly [number, number] | "crossing" | undefined)[]): MeshSet;
+  load(meshes: readonly EraMesh[], gates?: readonly (readonly [number, number] | "crossing" | undefined)[], glow?: readonly (number | undefined)[]): MeshSet;
   dispose(): void;
 }
 
@@ -128,7 +132,8 @@ export async function createMeshPass(gl: WebGL2RenderingContext, signal?: AbortS
   return {
     program,
     at,
-    load(meshes, gates = []) {
+    load(meshes, gates = [], glow = []) {
+      const glows = Float32Array.from({ length: MESH_PARTS }, (_, i) => glow[i] ?? 0);
       const ats = new Float32Array(MESH_PARTS * 4);
       gates.forEach((g, i) => ats.set(g === "crossing" ? [0, 0, 2, 0] : g ? [g[0], g[1], 1, 0] : [0, 0, 0, 0], i * 4));
       const sets = meshes.map((m) => {
@@ -154,11 +159,13 @@ export async function createMeshPass(gl: WebGL2RenderingContext, signal?: AbortS
       });
       return {
         count: sets.length,
-        draw(i, pose, gate) {
+        draw(i, pose, gate, pulse = 1) {
           const s = sets[i];
           gl.uniformMatrix4fv(at.uPose, false, pose ? padded(pose, IDENTITY) : IDENTITY);
           gl.uniform2fv(at.uGate, gate ? padded(gate, OPEN) : OPEN);
           gl.uniform4fv(at.uAt, ats);
+          gl.uniform1fv(at.uGlow, glows);
+          gl.uniform1f(at.uPulse, pulse);
           gl.bindVertexArray(s.vao);
           gl.drawArrays(gl.TRIANGLES, 0, s.n);
           gl.bindVertexArray(null);
