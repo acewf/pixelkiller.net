@@ -33,7 +33,7 @@ const FOCUS = {
   mobbit: [["kiosk"], ["desk", "seats"]],
   "leo-burnett": [["trainer"], ["car", "wheel fl", "wheel fr", "wheel rl", "wheel rr"]],
 };
-const GROUND = { undrd: "#0b1114", ledger: "#0e0b1a", "square-enix": "#0a1230", gamesys: "#1a0626", "nutri-ventures": "#fff3d6", mobbit: "#06272b", "leo-burnett": "#0d0d0d" };
+const GROUND = { undrd: "#0b1114", ledger: "#0e0b1a", "square-enix": "#0a1230", gamesys: "#1c0607", "nutri-ventures": "#fff3d6", mobbit: "#06272b", "leo-burnett": "#0d0d0d" };
 
 /** Pieces as boxes (12 triangles each, slightly shrunk so the cuts show). */
 function boxesOf(pieces) {

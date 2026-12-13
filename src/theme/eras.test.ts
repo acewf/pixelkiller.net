@@ -68,7 +68,7 @@ describe("contrast (WCAG 2.x)", () => {
       undrd: [16.2, 8.6],
       ledger: [16.6, 8.1],
       "square-enix": [15.7, 8.1],
-      gamesys: [16.3, 9.2],
+      gamesys: [16.6, 9.1],
       "nutri-ventures": [14.6, 7.2],
       mobbit: [13.4, 8.3],
       "leo-burnett": [16.6, 8.2],
@@ -105,7 +105,7 @@ describe("ramps", () => {
   it("puts a corridor's stops between 10% and 90%, dawns downwards and dusks upwards", () => {
     const stops = ERAS["nutri-ventures"].ramps!.dawn;
     expect(corridorGradient(stops, "dawn")).toBe(
-      "linear-gradient(to bottom, #07080a 10%, #2a0f33 34%, #8f2d56 50%, #f0774a 64.4%, #ffc98b 77.2%, #fff3d6 90%)",
+      "linear-gradient(to bottom, #07080a 10%, #2c0a0b 34%, #9a221d 50%, #f0643f 64.4%, #ffc98b 77.2%, #fff3d6 90%)",
     );
     expect(corridorGradient(stops, "dusk").startsWith("linear-gradient(to top, #07080a 10%")).toBe(true);
   });
