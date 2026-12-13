@@ -9,7 +9,8 @@ const copy = site.chrome.readout;
 const initial = readoutParts(copy, chromeState.get());
 
 /**
- * Bottom-right mono readout: `X 0412 Y 0233 · 27 CELLS · 03 KILLED`. The pointer
+ * Bottom-right mono readout: `X 0412 Y 0233 · 27 CELLS · 03 KILLED`, and in Work
+ * `X 0412 Y 0233 · ERA 04 / 09 · GAMESYS`. The pointer
  * position follows the pointer, the intro counts `LOAD 12 / 27`, and over a solid
  * cell of the cube it scrambles to `CELL 05 LEDGER WALLET` over dur-3. All words
  * come from `site.chrome.readout`; the values come from `chromeState`. It writes the
@@ -20,12 +21,22 @@ export function Readout() {
   const main = useRef<HTMLSpanElement>(null);
   const cells = useRef<HTMLSpanElement>(null);
   const killed = useRef<HTMLSpanElement>(null);
+  const era = useRef<HTMLSpanElement>(null);
+  const eraName = useRef<HTMLSpanElement>(null);
   const live = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    const el = { root: root.current, main: main.current, cells: cells.current, killed: killed.current, live: live.current };
-    if (!el.root || !el.main || !el.cells || !el.killed || !el.live) return;
-    const { root: rootEl, main: mainEl, cells: cellsEl, killed: killedEl, live: liveEl } = el;
+    const el = {
+      root: root.current,
+      main: main.current,
+      cells: cells.current,
+      killed: killed.current,
+      era: era.current,
+      eraName: eraName.current,
+      live: live.current,
+    };
+    if (!el.root || !el.main || !el.cells || !el.killed || !el.era || !el.eraName || !el.live) return;
+    const { root: rootEl, main: mainEl, cells: cellsEl, killed: killedEl, era: eraEl, eraName: eraNameEl, live: liveEl } = el;
     let cancelScramble = () => {};
     /** The cell the readout is showing (its index), or null for the idle line. */
     let shown: number | null = null;
@@ -62,6 +73,11 @@ export function Readout() {
         if (mainEl.textContent !== idle.main) mainEl.textContent = idle.main;
         if (cellsEl.textContent !== idle.cells) cellsEl.textContent = idle.cells;
         if (killedEl.textContent !== idle.killed) killedEl.textContent = idle.killed;
+        if (eraEl.textContent !== idle.era) eraEl.textContent = idle.era;
+        if (eraNameEl.textContent !== idle.eraName) eraNameEl.textContent = idle.eraName;
+        // In Work the era replaces the cell and kill counts (CSS hides the empty parts by this flag).
+        if (idle.era) rootEl.dataset.inEra = "";
+        else delete rootEl.dataset.inEra;
       }
       if (s.loading === null) delete rootEl.dataset.loading;
       else rootEl.dataset.loading = "";
@@ -96,6 +112,8 @@ export function Readout() {
       <span ref={main} className="pk-readout__main">{initial.main}</span>
       <span ref={cells} className="pk-readout__cells">{initial.cells}</span>
       <span ref={killed} className="pk-readout__killed">{initial.killed}</span>
+      <span ref={era} className="pk-readout__era">{initial.era}</span>
+      <span ref={eraName} className="pk-readout__era-name">{initial.eraName}</span>
       <span ref={live} className="pk-readout__live" />
     </p>
   );

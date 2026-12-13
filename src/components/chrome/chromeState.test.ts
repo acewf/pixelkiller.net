@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { site } from "../../content/site";
-import { cellLine, cellNumber, chromeState, cursorLabel, readoutLine } from "./chromeState";
+import { cellLine, cellNumber, chromeState, cursorLabel, readoutLine, readoutParts } from "./chromeState";
 
 const copy = site.chrome;
 
@@ -12,6 +12,20 @@ describe("readout text", () => {
 
   it("counts the fill while the intro loads", () => {
     expect(readoutLine(copy.readout, { pointer: { x: 0, y: 0 }, killed: new Set(), loading: 5 })).toBe("Load 05 / 27");
+  });
+
+  it("in Work, names the era instead of the cell and kill counts", () => {
+    const s = { pointer: { x: 412, y: 233 }, killed: new Set([1]), loading: null, era: { n: 4, name: "Gamesys", build: 1 } };
+    expect(readoutLine(copy.readout, s)).toBe("X 0412 Y 0233 · Era 04 / 09 · Gamesys");
+    const parts = readoutParts(copy.readout, s);
+    // The narrow layout keeps only `ERA 04 / 09`.
+    expect([parts.era, parts.cells, parts.killed]).toEqual(["Era 04 / 09", "", ""]);
+    expect(readoutLine(copy.readout, { ...s, era: { n: 0, name: copy.readout.datum, build: 0 } })).toBe("X 0412 Y 0233 · Era 00 / 09 · Datum");
+  });
+
+  it("is unchanged outside Work", () => {
+    const s = { pointer: { x: 1, y: 2 }, killed: new Set<number>(), loading: null, era: null };
+    expect(readoutLine(copy.readout, s)).toBe("X 0001 Y 0002 · 27 cells · 00 killed");
   });
 
   it("names a hovered cell by number and project", () => {
@@ -40,6 +54,19 @@ describe("store", () => {
     expect(seen).toEqual([2]);
     expect(chromeState.get().killed.has(2)).toBe(true);
     chromeState.setKilled([]);
+  });
+  it("tells subscribers when the era or the ground changes, and only then", () => {
+    let calls = 0;
+    const off = chromeState.subscribe(() => calls++);
+    chromeState.setEra({ n: 2, name: "Ledger", build: 1 });
+    chromeState.setEra({ n: 2, name: "Ledger", build: 1 });
+    chromeState.setGround({ top: "a", mid: "b", bot: "c" });
+    chromeState.setGround({ top: "a", mid: "b", bot: "c" });
+    off();
+    expect(calls).toBe(2);
+    expect(chromeState.get().era?.n).toBe(2);
+    chromeState.setEra(null);
+    chromeState.setGround(null);
   });
   it("pads cell numbers", () => {
     expect(cellNumber(7)).toBe("07");

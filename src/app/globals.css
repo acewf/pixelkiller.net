@@ -106,6 +106,18 @@
 
   /* Grain steps at 12 fps: eight frames. */
   --pk-grain-cycle: 667ms;
+
+  /* One beat at 124 BPM: the Pkage era's type steps on it. */
+  --pk-beat: 484ms;
+}
+
+/* The chrome's ground and ink, the Signal values until components/eras/ground.ts writes others. */
+:root {
+  --chrome-top: var(--pk-ink);
+  --chrome-mid: var(--pk-ink);
+  --chrome-bot: var(--pk-ink);
+  --hdr-ground: var(--pk-ground);
+  --hdr-ink: var(--pk-ink);
 }
 
 /* -------------------------------------------------------------------- base -- */
@@ -342,6 +354,18 @@
 .pk-reg--bl { bottom: 18px; left: 18px; --i: 2; }
 .pk-reg--br { bottom: 18px; right: 18px; --i: 3; }
 
+/* The chrome's ink follows the ground under it (components/eras/ground.ts writes the three tones over the
+   light eras and their corridors; elsewhere they are the Signal ink). */
+.pk-reg--tl,
+.pk-reg--tr {
+  color: color-mix(in srgb, var(--chrome-top) 42%, transparent);
+}
+
+.pk-reg--bl,
+.pk-reg--br {
+  color: color-mix(in srgb, var(--chrome-bot) 42%, transparent);
+}
+
 .pk-reg path {
   fill: none;
   stroke: currentColor;
@@ -367,6 +391,7 @@
   left: 18px;
   width: 22px;
   container-type: size;
+  color: color-mix(in srgb, var(--chrome-mid) 42%, transparent);
   background:
     repeating-linear-gradient(to bottom, currentColor 0 1px, transparent 1px 12px) 0 0 / 6px 100% no-repeat,
     repeating-linear-gradient(to bottom, currentColor 0 1px, transparent 1px 60px) 0 0 / 14px 100% no-repeat;
@@ -410,13 +435,24 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   white-space: nowrap;
-  color: var(--pk-muted);
+  /* Over a light era or a ramp, ground.ts gives the readout a plate (the box-shadow widens it without moving the text). */
+  color: var(--ro-ink, var(--pk-muted));
+  background: var(--ro-ground, transparent);
+  box-shadow: 0 0 0 4px var(--ro-ground, transparent);
 }
 
 .pk-readout__cells::before,
-.pk-readout__killed::before {
+.pk-readout__killed::before,
+.pk-readout__era::before,
+.pk-readout__era-name::before {
   content: "·";
   margin-right: 14px;
+}
+
+/* In Work the era takes the place of the cell and kill counts. */
+.pk-readout[data-in-era] :is(.pk-readout__cells, .pk-readout__killed),
+.pk-readout:not([data-in-era]) :is(.pk-readout__era, .pk-readout__era-name) {
+  display: none;
 }
 
 /* The idle line is compact and in flow: every part is a fixed size and none can shrink. The hovered cell
@@ -475,7 +511,7 @@
   line-height: 1;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--pk-ink) 42%, transparent);
+  color: color-mix(in srgb, var(--chrome-bot) 42%, transparent);
   cursor: pointer;
 }
 
@@ -484,11 +520,11 @@
 }
 
 .pk-snd:hover {
-  color: var(--pk-ink);
+  color: var(--chrome-bot);
 }
 
 .pk-snd:focus-visible {
-  outline: 1px solid var(--pk-ink);
+  outline: 1px solid var(--chrome-bot);
   outline-offset: 2px;
 }
 
@@ -522,9 +558,14 @@
     padding-right: 0;
   }
 
-  /* Corners and the kill count only: no separator in front of it. */
-  .pk-readout__killed::before {
+  /* Corners and the kill count only (in Work, the era's number only): no separator in front of it. */
+  .pk-readout__killed::before,
+  .pk-readout__era::before {
     content: none;
+  }
+
+  .pk-readout__era-name {
+    display: none !important;
   }
 
 
@@ -615,8 +656,14 @@
 }
 
 /* ------------------------------------------------------------------- header --
-   Fixed. Gains a hairline and a veil once the page has scrolled 40px. */
+   Fixed. Gains a hairline and a veil once the page has scrolled 40px. Over Work's light eras and their
+   corridors the veil and the ink follow the ground (ground.ts writes --hdr-ground and --hdr-ink; the
+   veil skips the ramp tones on which neither ink reads). */
 .pk-header {
+  --pk-ground: var(--hdr-ground);
+  --pk-ink: var(--hdr-ink);
+  --pk-hairline: color-mix(in srgb, var(--hdr-ink) 10%, transparent);
+  color: var(--pk-ink);
   transition: background-color var(--pk-dur-3) var(--pk-ease-out);
 }
 
@@ -1410,4 +1457,958 @@ html[data-cursor="on"] .pk-cursor {
 /* Focus lands on a heading after a transition; it is a landing point, not a control. */
 main h1:focus {
   outline: none;
+}
+
+/* ===================================================================== eras ==
+   Work is told in nine eras (src/components/eras). Each era section re-scopes a few tokens: a dark era
+   only --acc, --acc2 and --pk-muted (it stays on the Signal ground and ink), a light era the full set, as
+   a theme does. src/theme/eras.ts is the source; eras.test.ts fails if these blocks drift from it.
+   --w is an era's build, 0..1: 1 here, so without the era stage every type accent shows in full. */
+:root {
+  /* An empty corridor between two eras. The era stage lengthens it where it runs. */
+  --pk-corridor: 16svh;
+}
+
+[data-era="undrd"] { --acc: #39d0c0; --acc2: #ff5b37; --pk-muted: #9fb1b7; }
+[data-era="ledger"] { --acc: #b79cff; --acc2: #5cf2b8; --pk-muted: #aba3c9; }
+[data-era="square-enix"] { --acc: #ffc857; --acc2: #4fd1c5; --pk-muted: #a3abcd; }
+[data-era="gamesys"] { --acc: #ffd23f; --acc2: #ff6fa0; --pk-muted: #c9a8d6; }
+[data-era="nutri-ventures"] {
+  color-scheme: light;
+  --pk-ground: #fff3d6;
+  --pk-ink: #1b1f3b;
+  --pk-ink-soft: #2e3357;
+  --pk-ink-quiet: #2e3357;
+  --pk-muted: #4a4f73;
+  --pk-faint: #4a4f73;
+  --pk-line: #1b1f3b;
+  --pk-accent: #a82c0b;
+  --pk-on-accent: #fff3d6;
+  --acc: #17703a;
+  --acc2: #a82c0b;
+}
+[data-era="mobbit"] { --acc: #ffb000; --acc2: #ff8a7a; --pk-muted: #9cc4bb; }
+[data-era="leo-burnett"] { --acc: #ffe600; --acc2: #ff5c8a; --pk-muted: #a8a8a8; }
+[data-era="pkage"] { --acc: #ff6fe0; --acc2: #c6ff00; --pk-muted: #c2a6da; }
+[data-era="novabase"] {
+  color-scheme: light;
+  --pk-ground: #eef2f7;
+  --pk-ink: #10233f;
+  --pk-ink-soft: #23385a;
+  --pk-ink-quiet: #23385a;
+  --pk-muted: #4a5b78;
+  --pk-faint: #4a5b78;
+  --pk-line: #10233f;
+  --pk-accent: #b23a12;
+  --pk-on-accent: #eef2f7;
+  --acc: #0b4fb8;
+  --acc2: #8a4600;
+}
+
+.pk-era {
+  --w: 1;
+  --on-acc: var(--pk-ground);
+  position: relative;
+  padding-bottom: clamp(56px, 7vw, 104px);
+}
+
+/* A light era stands on its own ground (until the era stage draws it there). */
+.pk-era[data-light] {
+  --pk-hairline: color-mix(in srgb, var(--pk-line) 14%, transparent);
+  background: var(--pk-ground);
+  color: var(--pk-ink);
+}
+
+.pk-era__col {
+  max-width: min(640px, 100%);
+}
+
+/* From 900px the column keeps to the left: the right of the screen is the era stage's. */
+@media (min-width: 900px) {
+  .pk-era__col {
+    max-width: min(640px, 52vw);
+  }
+}
+
+/* The era's first screen: at least a screen tall, its content centred. */
+.pk-era__head {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 120px 0 56px;
+}
+
+.pk-era__head .reveal {
+  animation-range: entry 0px entry 90px;
+}
+
+.pk-era__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.9em;
+  align-items: center;
+  color: var(--pk-muted);
+}
+
+/* The Signal's orange pixel opens every era, whatever its palette. */
+.pk-era__meta::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: #ff5b37;
+}
+
+.pk-era__meta b {
+  font-weight: 400;
+  color: var(--pk-accent);
+}
+
+.pk-era__title {
+  margin: 18px 0 10px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 118%;
+  font-size: clamp(44px, 6.2vw, 96px);
+  line-height: 0.92;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.pk-era__title .a {
+  color: color-mix(in srgb, var(--pk-ink), var(--acc) calc(var(--w) * 100%));
+}
+
+.pk-era__role {
+  margin: 12px 0 6px;
+  font-size: clamp(18px, 1.6vw, 22px);
+  font-weight: 700;
+  font-stretch: 110%;
+  line-height: 1.15;
+}
+
+.pk-era__role span {
+  display: block;
+  margin-top: 4px;
+  font-size: 16px;
+  font-weight: 500;
+  font-stretch: 100%;
+  color: var(--pk-ink-soft);
+}
+
+.pk-era__remit {
+  margin-top: 12px;
+  max-width: 34em;
+  font-size: 19px;
+  line-height: 1.5;
+  color: var(--pk-ink-soft);
+  text-wrap: pretty;
+}
+
+.pk-era__also {
+  margin-top: 14px;
+  max-width: 44em;
+  color: var(--pk-muted);
+  line-height: 1.7;
+}
+
+.pk-era__also b {
+  font-weight: 400;
+  color: var(--pk-ink-soft);
+}
+
+.pk-era__rows {
+  display: grid;
+  gap: 56px;
+}
+
+/* ---- the toy: one real button and the status line that says what it did */
+.pk-toy-row {
+  margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+}
+
+.pk-toy {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 22px;
+  font: 500 12px/1 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--pk-ink);
+  background: color-mix(in srgb, var(--pk-ground) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pk-line) 30%, var(--acc) calc(var(--w) * 70%));
+  cursor: pointer;
+}
+
+/* Disabled only until the page is hydrated: it looks the same, it just does not take the press yet. */
+.pk-toy:disabled {
+  cursor: default;
+}
+
+.pk-toy::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--acc);
+  clip-path: inset(0 100% 0 0);
+}
+
+.pk-toy i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--acc);
+}
+
+.pk-toy:not(:disabled):is(:hover, :focus-visible) {
+  color: var(--on-acc);
+}
+
+.pk-toy:not(:disabled):is(:hover, :focus-visible)::before {
+  clip-path: inset(0);
+}
+
+.pk-toy:not(:disabled):is(:hover, :focus-visible) i {
+  background: var(--on-acc);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-toy {
+    transition:
+      color var(--pk-dur-3) var(--pk-ease-in),
+      scale var(--pk-dur-1) var(--pk-ease-out),
+      border-color var(--pk-dur-3) var(--pk-ease-out);
+  }
+
+  .pk-toy::before {
+    transition: clip-path var(--pk-dur-3) var(--pk-ease-out);
+  }
+
+  .pk-toy:not(:disabled):active {
+    scale: 0.98;
+  }
+}
+
+.pk-toy__status {
+  min-height: 1.5em;
+  color: var(--pk-muted);
+}
+
+/* ---- the era list: the nine eras as the plan, under the Work heading */
+.pk-era-list {
+  margin-top: clamp(40px, 5vw, 64px);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 640px;
+  border-top: 1px solid color-mix(in srgb, var(--pk-line) 16%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--pk-line) 16%, transparent);
+}
+
+.pk-era-list li {
+  border-right: 1px solid color-mix(in srgb, var(--pk-line) 16%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--pk-line) 16%, transparent);
+}
+
+.pk-era-list a {
+  position: relative;
+  display: grid;
+  align-content: space-between;
+  gap: 18px;
+  min-height: 96px;
+  padding: 12px 12px 10px;
+  color: var(--pk-muted);
+}
+
+.pk-era-list a::before {
+  content: "";
+  position: absolute;
+  right: 10px;
+  top: 12px;
+  width: 8px;
+  height: 8px;
+  background: var(--dot, var(--pk-accent));
+}
+
+.pk-era-list b {
+  font-weight: 400;
+  color: var(--pk-accent);
+}
+
+.pk-era-list strong {
+  display: block;
+  font: 700 16px/1.1 var(--font-sans);
+  font-stretch: 110%;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--pk-ink);
+}
+
+.pk-era-list a:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--dot, var(--pk-accent)) 16%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-era-list a {
+    transition: background-color var(--pk-dur-3) var(--pk-ease-out);
+  }
+}
+
+/* ---- the rail: the eras as a 3x3 plan at the right edge, while Work is on screen (900px and up) */
+.pk-rail {
+  position: fixed;
+  z-index: 8;
+  right: 18px;
+  top: 50%;
+  translate: 0 -50%;
+  display: grid;
+  grid-template-columns: repeat(3, 10px);
+  gap: 8px;
+  color: var(--chrome-mid);
+  visibility: hidden;
+  opacity: 0;
+}
+
+.pk-rail[data-on] {
+  visibility: visible;
+  opacity: 1;
+}
+
+.pk-rail a {
+  position: relative;
+  display: block;
+  width: 10px;
+  height: 10px;
+  border: 1px solid color-mix(in srgb, currentColor 52%, transparent);
+}
+
+/* A 24px target around each 10px square. */
+.pk-rail a::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+
+.pk-rail a:hover {
+  border-color: var(--dot);
+}
+
+.pk-rail a[aria-current="true"] {
+  background: #ff5b37;
+  border-color: #ff5b37;
+  scale: 1.25;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-rail {
+    transition:
+      opacity var(--pk-dur-3) var(--pk-ease-out),
+      visibility var(--pk-dur-3) var(--pk-ease-out);
+  }
+
+  .pk-rail a {
+    transition:
+      border-color var(--pk-dur-2) var(--pk-ease-out),
+      scale var(--pk-dur-3) var(--pk-ease-snap);
+  }
+}
+
+@media (max-width: 899.98px) {
+  .pk-rail {
+    display: none;
+  }
+}
+
+/* ---- corridors: no text, only distance (and the dawn and dusk ramps, written inline from eras.ts) */
+.pk-corridor {
+  height: var(--pk-corridor);
+}
+
+/* ---- roles, compact: one line per job, each pointing at its era */
+.pk-roles {
+  margin-top: clamp(40px, 5vw, 64px);
+  max-width: 720px;
+}
+
+.pk-roles li {
+  display: grid;
+  grid-template-columns: 168px 1fr auto;
+  gap: 4px 28px;
+  align-items: baseline;
+  padding: 14px 0;
+  border-top: 1px solid color-mix(in srgb, var(--pk-line) 16%, transparent);
+}
+
+.pk-roles li[data-now] {
+  border-top-color: var(--pk-accent);
+}
+
+.pk-roles li[data-fold] {
+  padding-left: 22px;
+  border-top-style: dashed;
+}
+
+.pk-roles__when {
+  color: var(--pk-muted);
+}
+
+.pk-roles li[data-now] .pk-roles__when {
+  color: var(--pk-accent);
+}
+
+.pk-roles__title {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+  font-stretch: 110%;
+  line-height: 1.2;
+}
+
+.pk-roles__title span {
+  display: block;
+  font-size: 15px;
+  font-weight: 500;
+  font-stretch: 100%;
+  color: var(--pk-ink-soft);
+}
+
+.pk-roles li[data-fold] .pk-roles__title {
+  font-size: 16px;
+}
+
+.pk-roles__to {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--pk-ink);
+}
+
+.pk-roles__to::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: var(--dot, currentColor);
+}
+
+.pk-roles li[data-fold] .pk-roles__to::before {
+  background: none;
+  border: 1px solid var(--dot, currentColor);
+}
+
+.pk-roles__to:hover {
+  color: var(--pk-accent);
+}
+
+@media (max-width: 719.98px) {
+  /* The era list's cells are narrow: the years go under the number, in smaller type. */
+  .pk-era-list a {
+    min-height: 84px;
+    padding: 10px 8px 8px;
+    font-size: 10px;
+  }
+
+  .pk-era-list strong {
+    font-size: 14px;
+  }
+
+  .pk-era-list__sep {
+    display: none;
+  }
+
+  .pk-era-list__years {
+    display: block;
+  }
+
+  .pk-roles li {
+    grid-template-columns: 1fr auto;
+  }
+
+  .pk-roles__when {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---- the eras' type accents, each scaled by --w */
+
+/* 01 Undrd: a cyan accent word, a dimension line under the title, dashed row rules with corner ticks. */
+.pk-era[data-era="undrd"] .pk-era__title::after {
+  content: "";
+  display: block;
+  height: 7px;
+  margin-top: 16px;
+  width: calc(var(--w) * min(100%, 420px));
+  border: solid var(--acc);
+  border-width: 0 1px 1px;
+  opacity: calc(var(--w) * 0.9);
+}
+
+.pk-era[data-era="undrd"] .pk-row {
+  border-top-style: dashed;
+  border-top-color: color-mix(in srgb, var(--pk-line) 16%, var(--acc) calc(var(--w) * 40%));
+}
+
+.pk-era[data-era="undrd"] .pk-row > article::before,
+.pk-era[data-era="undrd"] .pk-row > article::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--acc);
+  border-bottom: 0;
+  opacity: var(--w);
+}
+
+.pk-era[data-era="undrd"] .pk-row > article::before {
+  left: 0;
+  border-right: 0;
+}
+
+.pk-era[data-era="undrd"] .pk-row > article::after {
+  right: 0;
+  border-left: 0;
+}
+
+.pk-era[data-era="undrd"] .pk-toy[aria-pressed="true"] {
+  --acc: #f5b841;
+}
+
+/* 02 Ledger: the title's tracking opens, an address chip, a block on the chain at each row, a round button with a ring. */
+.pk-era[data-era="ledger"] .pk-era__title {
+  letter-spacing: calc(-0.03em + var(--w) * 0.035em);
+}
+
+.pk-era__chip {
+  align-self: flex-start;
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 4px;
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, var(--acc) calc(var(--w) * 60%), transparent);
+  color: color-mix(in srgb, var(--pk-muted), var(--acc) calc(var(--w) * 100%));
+}
+
+.pk-era__chip::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--acc2);
+  opacity: var(--w);
+}
+
+.pk-era[data-era="ledger"] .pk-row {
+  border-top-color: color-mix(in srgb, var(--pk-line) 16%, var(--acc) calc(var(--w) * 36%));
+}
+
+.pk-era[data-era="ledger"] .pk-row > article::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -5px;
+  width: 9px;
+  height: 9px;
+  background: var(--pk-ground);
+  border: 1px solid var(--acc);
+  opacity: var(--w);
+}
+
+@property --pk-ring {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+.pk-era[data-era="ledger"] .pk-toy {
+  border-radius: 999px;
+  padding-left: 14px;
+}
+
+.pk-era[data-era="ledger"] .pk-toy i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: conic-gradient(var(--acc2) calc(var(--pk-ring) * 360deg), color-mix(in srgb, var(--acc) 35%, transparent) 0);
+  mask: radial-gradient(circle, transparent 0 6.5px, #000 7px);
+}
+
+.pk-era[data-era="ledger"] .pk-toy[data-state="confirmed"] i {
+  --pk-ring: 1;
+}
+
+.pk-era[data-era="ledger"] .pk-toy[data-state="confirming"] i {
+  animation: pk-ring var(--pk-dur-5) linear both;
+}
+
+@keyframes pk-ring {
+  from { --pk-ring: 0; }
+  to { --pk-ring: 1; }
+}
+
+/* 03 Square Enix: narrow capitals with open tracking and a gold word; rows as a quest log, each ticked as it reveals. */
+.pk-era[data-era="square-enix"] .pk-era__title {
+  text-transform: uppercase;
+  font-stretch: calc(118% - var(--w) * 43%);
+  letter-spacing: calc(-0.03em + var(--w) * 0.23em);
+}
+
+/* The box and its "Quest 1 / 3" sit just above the row's rule, at the right. */
+.pk-era[data-era="square-enix"] .pk-row > article::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: -30px;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--acc);
+  background: var(--acc);
+  box-shadow: inset 0 0 0 3px var(--pk-ground);
+  opacity: var(--w);
+}
+
+.pk-era[data-era="square-enix"] .pk-row > article[data-tag]::after {
+  content: attr(data-tag);
+  position: absolute;
+  right: 24px;
+  top: -29px;
+  font: 400 12px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--acc);
+  opacity: var(--w);
+}
+
+.pk-era[data-era="square-enix"] .pk-toy {
+  --on-acc: #0a1230;
+}
+
+/* 04 Gamesys: the heaviest, widest type with stacked offsets and a glow, a chasing-bulb rule, a fat pill. */
+.pk-era[data-era="gamesys"] .pk-era__title {
+  font-weight: calc(800 + var(--w) * 100);
+  font-stretch: calc(118% + var(--w) * 7%);
+}
+
+.pk-era[data-era="gamesys"] .pk-era__title .a {
+  text-shadow:
+    calc(var(--w) * 3px) calc(var(--w) * 3px) 0 #e0336f,
+    calc(var(--w) * 6px) calc(var(--w) * 6px) 0 #5a1a8a,
+    0 0 calc(var(--w) * 44px) rgb(255 210 63 / 0.3);
+}
+
+.pk-era[data-era="gamesys"] .pk-row > article::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -3.5px;
+  height: 6px;
+  opacity: var(--w);
+  background: radial-gradient(circle, var(--acc) 0 2.2px, transparent 2.8px) 0 0 / 16px 6px repeat-x;
+}
+
+.pk-era[data-era="gamesys"] .pk-toy {
+  --on-acc: #1a0626;
+  border-radius: 999px;
+  padding: 0 28px;
+  font-weight: 700;
+  box-shadow: 0 calc(var(--w) * 4px) 0 color-mix(in srgb, #b3540a calc(var(--w) * 100%), transparent);
+}
+
+.pk-era[data-era="gamesys"] .pk-toy i {
+  border-radius: 50%;
+}
+
+.pk-era[data-era="gamesys"] .pk-toy:not(:disabled):active {
+  scale: 1;
+  translate: 0 3px;
+  box-shadow: 0 1px 0 #b3540a;
+}
+
+/* 05 Nutri-Ventures: the heaviest type in navy, every letter wobbling; rows as sticker cards. */
+.pk-era[data-era="nutri-ventures"] .pk-era__title {
+  font-weight: calc(800 + var(--w) * 100);
+  letter-spacing: -0.02em;
+}
+
+.pk-era[data-era="nutri-ventures"] .pk-era__title .a {
+  color: var(--pk-ink);
+}
+
+.pk-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.pk-l {
+  display: inline-block;
+  font-style: normal;
+}
+
+.pk-era[data-era="nutri-ventures"] .pk-row {
+  padding: 20px 22px 24px;
+  border: 3px solid rgb(27 31 59 / var(--w));
+  border-radius: 18px;
+  background: rgb(255 253 246 / calc(0.55 + var(--w) * 0.45));
+  box-shadow: calc(var(--w) * 6px) calc(var(--w) * 6px) 0 rgb(27 31 59 / var(--w));
+}
+
+.pk-era[data-era="nutri-ventures"] .pk-row::before {
+  display: none;
+}
+
+.pk-era[data-era="nutri-ventures"] .pk-toy {
+  --on-acc: #fffdf6;
+  color: #1b1f3b;
+  background: #fffdf6;
+  border: 3px solid #1b1f3b;
+  border-radius: 14px;
+  font-weight: 700;
+  box-shadow: calc(var(--w) * 4px) calc(var(--w) * 4px) 0 #1b1f3b;
+}
+
+.pk-era[data-era="nutri-ventures"] .pk-toy i {
+  border-radius: 50%;
+}
+
+/* 06 Mobbit: the accent word as amber dot-matrix over its own text (still selectable); tickets in mono. */
+.pk-era[data-era="mobbit"] .pk-era__title .a {
+  color: color-mix(in srgb, var(--acc), transparent calc(var(--w) * 100%));
+  background: radial-gradient(circle, var(--acc) 0 1.15px, transparent 1.45px) 0 0 / 3.2px 3.2px;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.pk-era[data-era="mobbit"] .pk-toy {
+  --on-acc: #06272b;
+}
+
+.pk-tickets {
+  display: flex;
+  align-items: flex-end;
+}
+
+.pk-ticket {
+  display: grid;
+  gap: 4px;
+  margin-left: -6px;
+  padding: 8px 10px 10px;
+  font: 400 11px/1 var(--font-mono);
+  letter-spacing: 0.06em;
+  color: #1d2426;
+  background: #f4f1e8;
+  border-bottom: 2px dashed #b9b4a6;
+  box-shadow: 0 2px 0 rgb(0 0 0 / 0.35);
+  rotate: calc((var(--k, 0) - 2) * 3deg);
+}
+
+.pk-ticket:first-child {
+  margin-left: 0;
+}
+
+.pk-ticket:nth-child(2) { --k: 1; }
+.pk-ticket:nth-child(3) { --k: 2; }
+.pk-ticket:nth-child(4) { --k: 3; }
+.pk-ticket:nth-child(5) { --k: 4; }
+
+.pk-ticket b {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+/* 07 Leo Burnett: giant white capitals with a faux slant; a strip of ad-speak runs under the title as the page scrolls. */
+.pk-era[data-era="leo-burnett"] .pk-era__title {
+  text-transform: uppercase;
+  font-weight: 900;
+  font-size: clamp(48px, 7vw, 112px);
+}
+
+/* The slant is on the inner line, so the title's reveal (a transform on the h3) leaves it alone. */
+.pk-era__t {
+  display: block;
+}
+
+.pk-era[data-era="leo-burnett"] .pk-era__t {
+  transform: skewX(calc(var(--w) * -9deg));
+  transform-origin: 0 100%;
+}
+
+.pk-era[data-era="leo-burnett"] .pk-era__title .a {
+  color: var(--pk-ink);
+}
+
+.pk-adstrip {
+  margin: 6px 0 4px;
+  overflow: hidden;
+  padding: 6px 0;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  color: #0d0d0d;
+  background: var(--acc);
+  opacity: var(--w);
+}
+
+.pk-adstrip span {
+  display: inline-block;
+}
+
+.pk-era[data-era="leo-burnett"] .pk-toy {
+  --on-acc: #0d0d0d;
+}
+
+/* 08 Pkage: the type steps between Archivo's narrowest and widest on the beat, with a neon glow; a Flash preloader. */
+.pk-era[data-era="pkage"] .pk-era__title {
+  font-stretch: 125%;
+  text-shadow: 0 0 calc(var(--w) * 22px) color-mix(in srgb, var(--acc) 55%, transparent);
+}
+
+.pk-era[data-era="pkage"] .pk-toy {
+  --on-acc: #1b0033;
+}
+
+.pk-preload {
+  display: inline-grid;
+  gap: 6px;
+  width: 160px;
+  color: var(--acc2);
+}
+
+.pk-preload__bar {
+  height: 4px;
+  background: linear-gradient(var(--acc2), var(--acc2)) 0 0 / calc(var(--p, 0) * 100%) 100% no-repeat,
+    color-mix(in srgb, var(--acc2) 18%, transparent);
+}
+
+/* 09 Novabase: a mid-2000s course player: Verdana labels, a bevelled grey button, module ticks, a certificate. */
+.pk-era[data-era="novabase"] :is(.pk-toy, .pk-toy__status, .pk-cert) {
+  font: 700 11px/1.4 Verdana, Geneva, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.pk-era[data-era="novabase"] .pk-toy {
+  --on-acc: #eef2f7;
+  min-height: 44px;
+  padding: 0 16px;
+  color: #10233f;
+  background: linear-gradient(#ffffff, #d5dbe4);
+  border: 1px solid;
+  border-color: #ffffff #8a9bb5 #8a9bb5 #ffffff;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px #4a5b78;
+}
+
+.pk-era[data-era="novabase"] .pk-toy i {
+  background: var(--acc);
+}
+
+.pk-course {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.pk-course i {
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--pk-muted);
+  background: #ffffff;
+}
+
+.pk-course i[data-on] {
+  border-color: var(--acc);
+  background: var(--acc);
+}
+
+.pk-cert {
+  padding: 6px 10px;
+  border: 2px solid var(--pk-accent);
+  color: var(--pk-accent);
+  rotate: -6deg;
+}
+
+/* ---- the eras' motion: none of it under reduced motion, where every accent rests at its settled frame */
+@media (prefers-reduced-motion: no-preference) {
+  .pk-era[data-era="gamesys"] .pk-row > article::before {
+    animation: pk-bulbs calc(var(--pk-dur-3) * 2) steps(2) infinite;
+  }
+
+  .pk-era[data-era="nutri-ventures"] .pk-l {
+    animation: pk-wobble calc(var(--pk-dur-6) + var(--pk-dur-3)) var(--pk-ease-inout) infinite alternate;
+    animation-delay: calc(var(--i) * var(--pk-stagger) * -4);
+  }
+
+  .pk-era[data-era="pkage"] .pk-era__title .a {
+    animation: pk-beat calc(var(--pk-beat) * 2) steps(1, end) infinite;
+  }
+
+  .pk-ticket {
+    animation: pk-print var(--pk-dur-4) var(--pk-ease-out) both;
+  }
+
+  .pk-cert {
+    animation: pk-stamp var(--pk-dur-3) var(--pk-ease-snap) both;
+  }
+
+  .pk-preload__bar {
+    transition: background-size var(--pk-dur-3) var(--pk-ease-out);
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /* The quest box ticks as its row reveals. */
+    .pk-era[data-era="square-enix"] .pk-row > article::before {
+      animation: pk-tick linear both;
+      animation-timeline: view();
+      animation-range: entry 60% cover 30%;
+    }
+
+    /* Ad-speak runs with the scroll. */
+    .pk-adstrip span {
+      animation: pk-strip linear both;
+      animation-timeline: view();
+    }
+  }
+}
+
+@keyframes pk-bulbs {
+  to { background-position: 16px 0; }
+}
+
+@keyframes pk-wobble {
+  from { translate: 0 calc(var(--w) * -4px); rotate: calc(var(--w) * -3.5deg); }
+  to { translate: 0 calc(var(--w) * 4px); rotate: calc(var(--w) * 3.5deg); }
+}
+
+@keyframes pk-beat {
+  0% { font-stretch: 62%; }
+  50% { font-stretch: 125%; }
+}
+
+@keyframes pk-print {
+  from { translate: 0 -14px; opacity: 0; }
+}
+
+@keyframes pk-stamp {
+  from { scale: 1.6; opacity: 0; }
+}
+
+@keyframes pk-tick {
+  from { background-color: transparent; }
+}
+
+@keyframes pk-strip {
+  from { translate: 0 0; }
+  to { translate: -25% 0; }
 }

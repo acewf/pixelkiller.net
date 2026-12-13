@@ -1,12 +1,19 @@
-import { formatRange } from "@/content/format";
+import { Fragment } from "react";
 import { site } from "@/content/site";
-import { TransitionLink } from "../nav/TransitionLink";
-import { pad, SectionLabel } from "../SectionLabel";
-import { ProjectFacts } from "./ProjectFacts";
+import { EraCorridor } from "../eras/EraCorridor";
+import { EraList } from "../eras/EraList";
+import { EraRail } from "../eras/EraRail";
+import { EraSection } from "../eras/EraSection";
+import { SectionLabel } from "../SectionLabel";
 
+/**
+ * Work, told in nine eras, newest first: the section heading and the era list, then each era's section
+ * with a corridor after it, and the rail. Every tier renders the same DOM; the era stage (#30) draws
+ * under it where WebGL runs.
+ */
 export function Work() {
-  const { work, roles, career, months } = site;
-  const roleById = new Map(career.roles.map((r) => [r.id, r]));
+  const { work, career } = site;
+  const { chapters } = career;
   return (
     <section id={work.id} aria-labelledby="work-title">
       <div className="shell section-y">
@@ -17,35 +24,18 @@ export function Work() {
         >
           {work.title}
         </h2>
-        <p className="mb-[clamp(48px,6vw,88px)] max-w-[60ch] text-[19px] leading-[1.5] text-pretty text-ink-soft">
+        <p className="max-w-[60ch] text-[19px] leading-[1.5] text-pretty text-ink-soft">
           {work.intro.replace("{n}", String(career.projects.length))}
         </p>
-        <ol className="grid gap-y-14">
-          {career.projects.map((p, i) => {
-            const role = roleById.get(p.role)!;
-            return (
-              <li key={p.slug} id={`project-${p.slug}`} className="pk-row scroll-mt-24 border-t border-line/16 pt-[22px]">
-                <article className="reveal" aria-labelledby={`project-${p.slug}-title`}>
-                  <p className="label-mono mb-3.5 text-muted">
-                    <i aria-hidden="true" className="pk-sq" />
-                    <span className="text-accent">{pad(i + 1)}</span> · {role.org} ·{" "}
-                    {formatRange(p.start, p.end, months, roles.present)}
-                  </p>
-                  <h3
-                    id={`project-${p.slug}-title`}
-                    className="pk-row-title font-display text-row font-bold text-balance [font-stretch:112%]"
-                  >
-                    <TransitionLink href={`/work/${p.slug}`} slug={p.slug} ret="row" className="block">
-                      {p.title}
-                    </TransitionLink>
-                  </h3>
-                  <ProjectFacts project={p} />
-                </article>
-              </li>
-            );
-          })}
-        </ol>
+        <EraList />
       </div>
+      {chapters.map((ch, i) => (
+        <Fragment key={ch.id}>
+          <EraSection ch={ch} />
+          <EraCorridor from={ch} to={chapters[i + 1] ?? null} />
+        </Fragment>
+      ))}
+      <EraRail />
     </section>
   );
 }

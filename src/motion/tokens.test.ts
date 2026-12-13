@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { bezier, dur, ease, grainCycle, kill, scrambleAt, stagger, staggerLine } from "./tokens";
+import { beat, bezier, dur, ease, grainCycle, kill, scrambleAt, stagger, staggerLine } from "./tokens";
 
 const css = readFileSync(join(__dirname, "../app/globals.css"), "utf8");
 const token = (name: string) => new RegExp(`--pk-${name}:\\s*([^;]+);`).exec(css)?.[1].trim();
@@ -19,6 +19,10 @@ describe("CSS and TypeScript tokens agree", () => {
   });
   it("grain cycle", () => {
     expect(token("grain-cycle")).toBe(`${grainCycle}ms`);
+  });
+  it("beat", () => {
+    expect(token("beat")).toBe(`${beat}ms`);
+    expect(Math.round(60_000 / 124)).toBe(beat);
   });
 });
 

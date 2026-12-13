@@ -1,4 +1,4 @@
-import { career, type Career } from "./career";
+import { career, type Career, type ChapterId } from "./career";
 import type { CraftFactKey } from "./facts";
 import { assertContent } from "./validate";
 
@@ -34,6 +34,21 @@ export interface CraftItem {
 }
 
 export type { CraftFactKey };
+
+/** Each era's toy: a button label (and its other label, where it toggles) and the lines its status shows. */
+export interface ToyCopy {
+  undrd: { label: string; alt: string; idle: string; held: string };
+  ledger: { label: string; busy: string; idle: string; confirming: string; confirmed: string; chip: string };
+  "square-enix": { label: string; alt: string; idle: string; raised: string; reset: string };
+  gamesys: { label: string; idle: string; spinning: string; won: string };
+  "nutri-ventures": { label: string; idle: string; jumped: string };
+  mobbit: { label: string; idle: string; taken: string; ticket: string };
+  "leo-burnett": { label: string; idle: string; car: string; trainer: string };
+  pkage: { label: string; alt: string; idle: string; skipped: string; replayed: string; loading: string };
+  novabase: { label: string; alt: string; progress: string; complete: string; restarted: string; certificate: string };
+}
+
+export type { ChapterId };
 
 export interface SiteContent {
   url: string;
@@ -72,15 +87,30 @@ export interface SiteContent {
     labels: { why: string; how: string; stack: string; outcome: string };
     /** The project panel at /work/<slug>. */
     panel: { back: string };
+    /** The nine eras that Work is told in. */
+    eras: {
+      /** The era list under the Work heading (a nav). */
+      listLabel: string;
+      /** The 3×3 rail fixed at the right edge (a second nav). */
+      railLabel: string;
+      /** `Era 04 / 09` on each era's meta line. */
+      meta: string;
+      /** The line that names the short roles folded into an era. */
+      also: string;
+      toys: ToyCopy;
+      /** Decorative text (aria-hidden): Leo Burnett's ad-speak strip, and a tag on each row where an era has one. */
+      decor: { adSpeak: string; rowTag: Partial<Record<ChapterId, string>> };
+    };
   };
   roles: SectionMeta & {
     title: string;
     intro: string;
     /** Label for a role with `end: null`. */
     present: string;
-    /** Link to a role's projects; "{n}" is the count. */
-    projectsOne: string;
-    projectsOther: string;
+    /** Link from a role to its era; "{n}" is the era's number. */
+    eraLink: string;
+    /** The same for a short role folded into an era. */
+    foldedLink: string;
   };
   practices: SectionMeta & {
     title: string;
@@ -107,6 +137,10 @@ export interface SiteContent {
       cell: string;
       /** `LOAD 12 / 27`, while the intro fills the plan. */
       loading: string;
+      /** `ERA 04 / 09 · GAMESYS`, while Work is under the viewport's centre. */
+      era: string;
+      /** The era's name on the bare floor, before the first era. */
+      datum: string;
     };
     cursor: { kill: string; open: string; drag: string };
     /** The sound toggle beside the readout: `SND OFF` / `SND ON`. */
@@ -152,12 +186,57 @@ export const site: SiteContent = {
     id: "work",
     index: "02",
     label: "Work",
-    aside: "Selected, newest first",
+    aside: "Nine eras, newest first",
     title: "Things I’ve built.",
     intro:
-      "{n} projects from 2004 to now, one cell of the cube each. Each says what it was, why it mattered, how it was built and with what.",
+      "{n} projects from 2004 to now, one cell of the cube each, told in nine eras. Each era has its own colours and one thing to press. Jump to any of them from the plan below.",
     labels: { why: "Why", how: "How", stack: "Stack", outcome: "Outcome" },
     panel: { back: "All work" },
+    eras: {
+      listLabel: "Eras",
+      railLabel: "Eras, as a plan",
+      meta: "Era",
+      also: "Also in these years",
+      decor: { adSpeak: "New. Now. Faster. Only today.", rowTag: { "square-enix": "Quest {n} / {total}" } },
+      toys: {
+        undrd: { label: "Feed hold", alt: "Cycle start", idle: "Spindle running", held: "Feed hold: spindle stopped" },
+        ledger: {
+          label: "Confirm on device",
+          busy: "Confirming",
+          idle: "Waiting for the device",
+          confirming: "Confirming on the device",
+          confirmed: "Confirmed. Block {block} linked.",
+          chip: "0x3f…a91c · block {block}",
+        },
+        "square-enix": {
+          label: "Raise the relic",
+          alt: "Reset the plates",
+          idle: "The relic is sealed",
+          raised: "Relic raised. +120 XP. Level 7.",
+          reset: "Plates reset. Level 6.",
+        },
+        gamesys: { label: "Spin", idle: "Credits {credits}", spinning: "Spinning", won: "Three pixels on the line. Credits {credits}." },
+        "nutri-ventures": { label: "Make them jump", idle: "Five of nine are awake", jumped: "They jumped. Jump {n}." },
+        mobbit: { label: "Take a ticket", idle: "Now serving {ticket}", taken: "Your number is {ticket}. {ahead} ahead of you.", ticket: "A {n}" },
+        "leo-burnett": { label: "Next product", idle: "Now showing: the trainer.", car: "Now showing: the car.", trainer: "Now showing: the trainer." },
+        pkage: {
+          label: "Skip intro",
+          alt: "Replay intro",
+          idle: "Intro loading",
+          skipped: "Intro skipped. 124 BPM.",
+          replayed: "Intro replaying",
+          loading: "Loading {p}%",
+        },
+        novabase: {
+          label: "Next lesson",
+          alt: "Start again",
+          progress: "Module {n} of {total} complete",
+          complete: "Module {n} of {total} complete. Course complete.",
+          restarted: "Course restarted. Module {n} of {total} complete",
+          certificate: "Course complete",
+        },
+      },
+    },
   },
   roles: {
     id: "roles",
@@ -165,10 +244,11 @@ export const site: SiteContent = {
     label: "Roles",
     aside: "2004 → now",
     title: "Where I’ve worked.",
-    intro: "The jobs behind the work, newest first. One line each. The projects above say what came out of them.",
+    intro:
+      "The jobs behind the work, newest first, one line each. Every job’s detail lives in its era above; the short ones are folded into the era they overlap.",
     present: "Now",
-    projectsOne: "{n} project ↑",
-    projectsOther: "{n} projects ↑",
+    eraLink: "Era {n}",
+    foldedLink: "In era {n}",
   },
   practices: {
     id: "practices",
@@ -300,7 +380,7 @@ export const site: SiteContent = {
     ],
   },
   chrome: {
-    readout: { x: "X", y: "Y", cells: "cells", killed: "killed", cell: "Cell", loading: "Load" },
+    readout: { x: "X", y: "Y", cells: "cells", killed: "killed", cell: "Cell", loading: "Load", era: "Era", datum: "Datum" },
     cursor: { kill: "Kill", open: "Open", drag: "Drag" },
     sound: { label: "Snd", on: "on", off: "off" },
   },

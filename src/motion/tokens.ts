@@ -31,6 +31,9 @@ export const dur = {
 export const stagger = 45;
 export const staggerLine = 90;
 
+/** One beat at 124 BPM (60 000 / 124, rounded): the Pkage era's type steps on it. `--pk-beat` in CSS. */
+export const beat = 484;
+
 /**
  * The intro's schedule, in milliseconds. `min` and `cap` bound the loader (the cells
  * fill no faster than `min`, and the intro gives up waiting at `cap`); the rest are

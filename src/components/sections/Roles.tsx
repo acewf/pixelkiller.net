@@ -1,9 +1,20 @@
+import type { CSSProperties } from "react";
 import { formatRange } from "@/content/format";
 import { site } from "@/content/site";
-import { SectionLabel } from "../SectionLabel";
+import { ERAS } from "@/theme/eras";
+import { pad, SectionLabel } from "../SectionLabel";
 
+/**
+ * Roles as a compact index: one line per job, era by era, newest first, each linking to the era that holds
+ * it. A short role folded into an era follows the era's own role, marked.
+ */
 export function Roles() {
   const { roles, career, months } = site;
+  const byId = new Map(career.roles.map((r) => [r.id, r]));
+  const lines = career.chapters.flatMap((ch) => [
+    ...ch.roles.map((id) => ({ role: byId.get(id)!, ch, folded: false })),
+    ...ch.also.map((id) => ({ role: byId.get(id)!, ch, folded: true })),
+  ]);
   return (
     <section id={roles.id} aria-labelledby="roles-title">
       <div className="shell section-y">
@@ -14,43 +25,23 @@ export function Roles() {
         >
           {roles.title}
         </h2>
-        <p className="mb-[clamp(48px,6vw,88px)] max-w-[60ch] text-[19px] leading-[1.5] text-pretty text-ink-soft">
-          {roles.intro}
-        </p>
-        <ol className="grid">
-          {career.roles.map((role) => {
-            const projects = career.projects.filter((p) => p.role === role.id);
-            const current = role.end === null;
+        <p className="max-w-[60ch] text-[19px] leading-[1.5] text-pretty text-ink-soft">{roles.intro}</p>
+        <ol className="pk-roles">
+          {lines.map(({ role, ch, folded }) => {
             return (
-              <li
-                key={role.id}
-                className={`reveal grid gap-x-10 gap-y-2 border-t py-6 min-[900px]:grid-cols-[240px_1fr] ${current ? "border-accent" : "border-line/16"}`}
-              >
-                <p className="label-mono text-muted">
-                  <span className={current ? "text-accent" : ""}>
-                    {formatRange(role.start, role.end, months, roles.present)}
-                  </span>
-                  {role.place && <span className="block">{role.place}</span>}
-                </p>
-                <div>
-                  <h3 className="font-display text-[22px] leading-[1.15] font-bold [font-stretch:110%]">
-                    {role.org}{" "}
-                    <span className="block text-[16px] font-medium text-ink-soft [font-stretch:100%]">{role.title}</span>
-                  </h3>
-                  <p className="mt-3 max-w-[64ch] text-[16px] leading-[1.55] text-ink-soft">{role.remit}</p>
-                  {projects.length > 0 && (
-                    <a
-                      href={`#project-${projects[0].slug}`}
-                      aria-label={`${role.org}: ${(projects.length === 1 ? roles.projectsOne : roles.projectsOther).replace("{n}", String(projects.length)).replace(" ↑", "")}`}
-                      className="pk-link label-mono mt-3 inline-flex min-h-11 items-center text-ink"
-                    >
-                      {(projects.length === 1 ? roles.projectsOne : roles.projectsOther)
-                        .replace("{n}", String(projects.length))
-                        .replace(" ↑", "")}
-                      <span aria-hidden="true">{" ↑"}</span>
-                    </a>
-                  )}
-                </div>
+              <li key={role.id} data-now={role.end === null ? "" : undefined} data-fold={folded ? "" : undefined}>
+                <p className="pk-roles__when label-mono">{formatRange(role.start, role.end, months, roles.present)}</p>
+                <h3 className="pk-roles__title">
+                  {role.org} <span>{role.title}</span>
+                </h3>
+                <a
+                  href={`#era-${ch.id}`}
+                  className="pk-roles__to label-mono"
+                  style={{ "--dot": ERAS[ch.id].dot } as CSSProperties}
+                >
+                  {(folded ? roles.foldedLink : roles.eraLink).replace("{n}", pad(ch.n))}
+                  <span className="sr-only">, {ch.name}</span>
+                </a>
               </li>
             );
           })}

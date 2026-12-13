@@ -4,9 +4,10 @@
  * readout and the cursor write to the DOM directly, because these values change
  * every pointer move and nothing here should re-render the page.
  *
- * The scene feeds it (CubeStage); the kill work (#23) calls `setKilled`.
+ * The scene feeds it (CubeStage); the kill work (#23) calls `setKilled`; the era rail
+ * (components/eras) sets the era under the viewport's centre and the ground under the chrome.
  */
-import { CELL_COUNT } from "../../content/career";
+import { CELL_COUNT, career } from "../../content/career";
 import type { SiteContent } from "../../content/site";
 
 export interface HoveredCell {
@@ -23,6 +24,25 @@ export interface ChromeSnapshot {
   killed: ReadonlySet<number>;
   /** Cells filled while the intro loads (0..CELL_COUNT), or null once it is over. */
   loading: number | null;
+  /** The era under the viewport's centre while Work is: `n = 0` on the bare floor before the first era; null outside Work. */
+  era: ChromeEra | null;
+  /** The ground under the chrome's top, middle and bottom (CSS colours), or null where the page sets none. */
+  ground: ChromeGround | null;
+}
+
+export interface ChromeEra {
+  /** 1..9, or 0 on the bare floor. */
+  n: number;
+  /** The era's name, or the bare floor's. */
+  name: string;
+  /** How far its build is, 0..1 (1 until the era stage drives it). */
+  build: number;
+}
+
+export interface ChromeGround {
+  top: string;
+  mid: string;
+  bot: string;
 }
 
 type Listener = (snapshot: ChromeSnapshot) => void;
@@ -39,22 +59,31 @@ export interface ReadoutParts {
   cells: string;
   /** `03 KILLED`, empty while loading. */
   killed: string;
+  /** `ERA 04 / 09` in Work (it replaces the cell and kill counts there), else empty. */
+  era: string;
+  /** `GAMESYS` in Work, else empty. */
+  eraName: string;
 }
 
-/** The readout's idle text, in parts so the narrow layout can keep just the kill count. */
-export function readoutParts(copy: SiteContent["chrome"]["readout"], s: Pick<ChromeSnapshot, "pointer" | "killed" | "loading">): ReadoutParts {
-  if (s.loading !== null) return { main: `${copy.loading} ${pad(s.loading, 2)} / ${CELL_COUNT}`, cells: "", killed: "" };
+type ReadoutState = Pick<ChromeSnapshot, "pointer" | "killed" | "loading"> & { era?: ChromeEra | null };
+
+/** The readout's idle text, in parts so the narrow layout can keep just the kill count, or in Work just the era. */
+export function readoutParts(copy: SiteContent["chrome"]["readout"], s: ReadoutState): ReadoutParts {
+  if (s.loading !== null) return { main: `${copy.loading} ${pad(s.loading, 2)} / ${CELL_COUNT}`, cells: "", killed: "", era: "", eraName: "" };
+  const era = s.era ?? null;
   return {
     main: `${copy.x} ${pad(s.pointer.x, 4)} ${copy.y} ${pad(s.pointer.y, 4)}`,
-    cells: `${CELL_COUNT} ${copy.cells}`,
-    killed: `${pad(s.killed.size, 2)} ${copy.killed}`,
+    cells: era ? "" : `${CELL_COUNT} ${copy.cells}`,
+    killed: era ? "" : `${pad(s.killed.size, 2)} ${copy.killed}`,
+    era: era ? `${copy.era} ${pad(era.n, 2)} / ${pad(career.chapters.length, 2)}` : "",
+    eraName: era ? era.name : "",
   };
 }
 
-/** The idle line as one string: `X 0412 Y 0233 · 27 CELLS · 03 KILLED`. */
-export function readoutLine(copy: SiteContent["chrome"]["readout"], s: Pick<ChromeSnapshot, "pointer" | "killed" | "loading">): string {
-  const { main, cells, killed } = readoutParts(copy, s);
-  return [main, cells, killed].filter(Boolean).join(" · ");
+/** The idle line as one string: `X 0412 Y 0233 · 27 CELLS · 03 KILLED`, or in Work `X 0412 Y 0233 · ERA 04 / 09 · GAMESYS`. */
+export function readoutLine(copy: SiteContent["chrome"]["readout"], s: ReadoutState): string {
+  const { main, cells, killed, era, eraName } = readoutParts(copy, s);
+  return [main, cells, killed, era, eraName].filter(Boolean).join(" · ");
 }
 
 /** The readout while a solid cell is hovered: `CELL 05 LEDGER WALLET`. */
@@ -78,6 +107,8 @@ function createChromeState() {
     dragging: false,
     killed: new Set(),
     loading: null,
+    era: null,
+    ground: null,
   };
   const listeners = new Set<Listener>();
   const set = (next: Partial<ChromeSnapshot>) => {
@@ -97,6 +128,18 @@ function createChromeState() {
     setKilled: (indices: Iterable<number>) => set({ killed: new Set(indices) }),
     /** Intro fill count while loading; null when the intro is over. */
     setLoading: (filled: number | null) => set({ loading: filled }),
+    /** The era under the viewport's centre (the era rail calls this), or null outside Work. */
+    setEra: (era: ChromeEra | null) => {
+      const now = snapshot.era;
+      if (now === era || (now && era && now.n === era.n && now.name === era.name && now.build === era.build)) return;
+      set({ era });
+    },
+    /** The ground under the chrome (components/eras/ground.ts calls this), or null where the page sets none. */
+    setGround: (ground: ChromeGround | null) => {
+      const now = snapshot.ground;
+      if (now === ground || (now && ground && now.top === ground.top && now.mid === ground.mid && now.bot === ground.bot)) return;
+      set({ ground });
+    },
   };
 }
 
