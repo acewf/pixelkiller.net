@@ -198,8 +198,12 @@ test.describe("toys", () => {
     await expect(page.locator(".pk-cert")).toBeVisible();
     await expect(nova).toHaveText(site.work.eras.toys.novabase.alt);
 
-    await page.locator("#toy-pkage").click();
-    await expect(page.locator(".pk-preload__text")).toHaveText("Loading 100%");
+    const pkage = page.locator("#toy-pkage");
+    await expect(pkage).toHaveAttribute("aria-pressed", "false");
+    await pkage.click();
+    await expect(pkage).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#toy-pkage-status")).toHaveText(site.work.eras.toys.pkage.playing);
+    await expect(page.locator(".pk-preload__text")).toHaveText(/^Loop 01 · 0:0[0-9] \/ 0:48$/);
   });
 
   test("each press fires pk:era-toy for the era stage", async ({ page }) => {

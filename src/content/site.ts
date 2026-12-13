@@ -44,7 +44,7 @@ export interface ToyCopy {
   "nutri-ventures": { label: string; idle: string; jumped: string };
   mobbit: { label: string; idle: string; taken: string; ticket: string };
   "leo-burnett": { label: string; idle: string; car: string; trainer: string };
-  pkage: { label: string; alt: string; idle: string; skipped: string; replayed: string; loading: string };
+  pkage: { label: string; alt: string; idle: string; playing: string; paused: string; track: string };
   novabase: { label: string; alt: string; progress: string; complete: string; restarted: string; certificate: string };
 }
 
@@ -114,6 +114,8 @@ export interface SiteContent {
         quest: { up: string };
         mobbit: { board: string };
         leo: { table: string; stickers: [string, string] };
+        pkage: { deck: string; playing: string };
+        novabase: { course: string };
       };
     };
   };
@@ -223,6 +225,8 @@ export const site: SiteContent = {
         quest: { up: "Level up" },
         mobbit: { board: "Desk 3 · <b>Now serving A {n}</b>" },
         leo: { table: "Take {n} · <b>Table {deg}°</b>", stickers: ["New!", "Now!"] },
+        pkage: { deck: "Deck A · <b>124 BPM</b>", playing: "Now playing · <b>Artist {n}</b>" },
+        novabase: { course: "Module {n} of {total} · <b>{p}%</b>" },
       },
       toys: {
         undrd: { label: "Feed hold", alt: "Cycle start", idle: "Spindle running", held: "Feed hold: spindle stopped" },
@@ -246,12 +250,12 @@ export const site: SiteContent = {
         mobbit: { label: "Take a ticket", idle: "Now serving {ticket}", taken: "Your number is {ticket}. {ahead} ahead of you.", ticket: "A {n}" },
         "leo-burnett": { label: "Next product", idle: "Now showing: the trainer.", car: "Now showing: the car.", trainer: "Now showing: the trainer." },
         pkage: {
-          label: "Skip intro",
-          alt: "Replay intro",
-          idle: "Intro loading",
-          skipped: "Intro skipped. 124 BPM.",
-          replayed: "Intro replaying",
-          loading: "Loading {p}%",
+          label: "Play",
+          alt: "Pause",
+          idle: "Player stopped. 124 BPM.",
+          playing: "Playing at 124 BPM. The artists turn round.",
+          paused: "Paused. 124 BPM.",
+          track: "Loop 01 · {time} / {total}",
         },
         novabase: {
           label: "Next lesson",

@@ -7,14 +7,16 @@ import { dur } from "@/motion/tokens";
 import {
   announceToy,
   CREDITS_START,
+  clock,
+  CLOCK_TICK_MS,
   CREDITS_WIN,
   fill,
   group,
   LEDGER_BLOCK,
+  LOOP_SECONDS,
   MODULES,
   MODULES_DONE,
   nextLesson,
-  PRELOAD_AT,
   SERVING,
   takeTicket,
   ticketNumber,
@@ -195,20 +197,26 @@ function LeoBurnett() {
 
 function Pkage() {
   const c = copy.pkage;
-  const [skipped, setSkipped] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const [pressed, setPressed] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  // The loop's clock, a second at a time on the wall clock, while it plays (its text is aria-hidden: no announcements).
+  useEffect(() => {
+    if (!playing) return;
+    const id = setInterval(() => setElapsed((s) => (s + 1) % LOOP_SECONDS), CLOCK_TICK_MS);
+    return () => clearInterval(id);
+  }, [playing]);
   const press = () => {
-    setSkipped(!skipped);
+    setPlaying(!playing);
     setPressed(true);
-    announceToy({ era: "pkage", action: skipped ? "replay" : "skip" });
+    announceToy({ era: "pkage", action: playing ? "pause" : "play" });
   };
-  const p = skipped ? 100 : PRELOAD_AT;
-  const status = skipped ? c.skipped : pressed ? c.replayed : c.idle;
+  const status = playing ? c.playing : pressed ? c.paused : c.idle;
   return (
-    <Shell era="pkage" label={skipped ? c.alt : c.label} status={status} state={skipped ? "skipped" : undefined} onPress={press}>
-      <span className="pk-preload label-mono" aria-hidden="true" style={{ "--p": p / 100 } as CSSProperties}>
+    <Shell era="pkage" label={playing ? c.alt : c.label} status={status} pressed={playing} state={playing ? "playing" : undefined} onPress={press}>
+      <span className="pk-preload label-mono" aria-hidden="true" style={{ "--p": elapsed / LOOP_SECONDS } as CSSProperties}>
         <span className="pk-preload__bar" />
-        <span className="pk-preload__text">{fill(c.loading, { p })}</span>
+        <span className="pk-preload__text">{fill(c.track, { time: clock(elapsed), total: clock(LOOP_SECONDS) })}</span>
       </span>
     </Shell>
   );
