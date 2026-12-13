@@ -1308,6 +1308,19 @@ html[data-cursor="on"] .pk-cursor {
   }
 }
 
+/* Dual-tone: an ivory face with a dark halo (four 1px offsets), so it reads on the light eras, the bright
+   scene and the era ramps alike. The ticks keep the accent only in the label. */
+.pk-cursor {
+  --cur-face: #fbf6ee;
+  --cur-halo: #0b0c0e;
+}
+
+.pk-cursor__dot,
+.pk-cursor__box {
+  filter: drop-shadow(1px 0 0 var(--cur-halo)) drop-shadow(-1px 0 0 var(--cur-halo)) drop-shadow(0 1px 0 var(--cur-halo))
+    drop-shadow(0 -1px 0 var(--cur-halo));
+}
+
 .pk-cursor__dot {
   position: absolute;
   left: -2px;
@@ -1315,7 +1328,7 @@ html[data-cursor="on"] .pk-cursor {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--cur-face);
   will-change: transform;
 }
 
@@ -1331,42 +1344,37 @@ html[data-cursor="on"] .pk-cursor {
   transition: color var(--pk-dur-2) var(--pk-ease-out);
 }
 
-.pk-cursor[data-mode="cell"] .pk-cursor__box,
-.pk-cursor[data-mode="link"] .pk-cursor__box {
-  color: var(--pk-accent);
-}
-
 .pk-cursor__tick {
   position: absolute;
   left: 0;
   top: 0;
   width: 5px;
   height: 5px;
-  border: 0 solid currentColor;
+  border: 0 solid var(--cur-face);
 }
 
 .pk-cursor__tick--tl {
   translate: calc(var(--w) / -2) calc(var(--h) / -2);
-  border-top-width: 1px;
-  border-left-width: 1px;
+  border-top-width: 2px;
+  border-left-width: 2px;
 }
 
 .pk-cursor__tick--tr {
   translate: calc(var(--w) / 2 - 5px) calc(var(--h) / -2);
-  border-top-width: 1px;
-  border-right-width: 1px;
+  border-top-width: 2px;
+  border-right-width: 2px;
 }
 
 .pk-cursor__tick--bl {
   translate: calc(var(--w) / -2) calc(var(--h) / 2 - 5px);
-  border-bottom-width: 1px;
-  border-left-width: 1px;
+  border-bottom-width: 2px;
+  border-left-width: 2px;
 }
 
 .pk-cursor__tick--br {
   translate: calc(var(--w) / 2 - 5px) calc(var(--h) / 2 - 5px);
-  border-bottom-width: 1px;
-  border-right-width: 1px;
+  border-bottom-width: 2px;
+  border-right-width: 2px;
 }
 
 .pk-cursor__label {
@@ -1380,8 +1388,8 @@ html[data-cursor="on"] .pk-cursor {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   white-space: nowrap;
-  color: var(--pk-accent);
-  background: color-mix(in srgb, var(--pk-ground) 82%, transparent);
+  color: var(--cur-face);
+  background: var(--cur-halo);
   will-change: transform;
 }
 
@@ -2410,11 +2418,20 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 }
 
 .pk-era[data-era="gamesys"] .pk-era__title .a {
+  /* An ivory face on a stacked lacquer-red extrude (the era's #e43229 in the first layers, darker beneath), with a
+     near-black keyline (the stroke) round the face, so the letters lift off the red floor rays. */
+  color: #f6ece4;
+  paint-order: stroke fill;
+  -webkit-text-stroke: calc(var(--w) * 3px) #120203;
   text-shadow:
-    0 calc(var(--w) * -1px) 0 rgb(255 236 228 / calc(var(--w) * 0.55)),
-    calc(var(--w) * 3px) calc(var(--w) * 3px) 0 #9c1c18,
+    calc(var(--w) * 1px) calc(var(--w) * 1px) 0 #e43229,
+    calc(var(--w) * 2px) calc(var(--w) * 2px) 0 #e43229,
+    calc(var(--w) * 3px) calc(var(--w) * 3px) 0 #c02720,
+    calc(var(--w) * 4px) calc(var(--w) * 4px) 0 #9c1c18,
+    calc(var(--w) * 5px) calc(var(--w) * 5px) 0 #6e1210,
     calc(var(--w) * 6px) calc(var(--w) * 6px) 0 #3d0607,
-    0 0 calc(var(--w) * 44px) rgb(228 50 41 / 0.32);
+    calc(var(--w) * 7px) calc(var(--w) * 7px) 0 #120203,
+    0 0 calc(var(--w) * 40px) rgb(10 1 2 / calc(var(--w) * 0.55));
 }
 
 /* The chasing-bulb rule sits on the row's own rule (the li), clear of the meta line under it. */
