@@ -4,8 +4,8 @@ import { hSpan, type Extent } from "../src/webgl/eras/build";
 import { allScripts, collectScripts, ERA_MODULE, ERA_STAGE, path, project } from "./helpers";
 
 /**
- * The era stage (#30, #31): the canvas under Work, its director, the voxel hand-over, and the era modules (Undrd,
- * Ledger, Gamesys, Nutri-Ventures). Under `?perf` the director exposes `window.__pkEra` (builds, `h`, cubes drawn last
+ * The era stage (#30, #31, #32): the canvas under Work, its director, the voxel hand-over, and the era modules (Undrd,
+ * Ledger, Square Enix, Gamesys, Nutri-Ventures, Mobbit, Leo Burnett). Under `?perf` the director exposes `window.__pkEra` (builds, `h`, cubes drawn last
  * frame, the Gamesys win's cubes, frames drawn, each module's own state). The WebGL checks run in the chrome-hic
  * project; the css project checks that none of this is ever downloaded.
  */
@@ -36,7 +36,27 @@ const BURST = { wide: 40, narrow: 18 };
 const UNDRD_ROW = "undrd-control";
 const NUTRI_ROW = "nutri-ventures";
 /** Eras by their place in Work (0-based), as the hand-overs count them. */
-const ERA = { undrd: 0, ledger: 1, gamesys: 3, nutri: 4 } as const;
+const ERA = { undrd: 0, ledger: 1, squareEnix: 2, gamesys: 3, nutri: 4, mobbit: 5, leo: 6 } as const;
+/** The eras with a module of their own. */
+const MODULES = ["undrd", "ledger", "square-enix", "gamesys", "nutri-ventures", "mobbit", "leo-burnett"];
+interface Quest {
+  plates: number[];
+  relic: number;
+  raised: boolean;
+  rows: number;
+}
+interface Board {
+  serving: number;
+  shown: number;
+  taken: number;
+}
+interface Table {
+  morph: number;
+  target: number;
+  angle: number;
+  product: string;
+  stickers: number;
+}
 /** The eras that bend their build (their modules' `lead` and `tail`): the hand-overs are measured with them. */
 const BENDS: Record<string, Partial<Extent>> = { gamesys: { tail: 0.8 }, "nutri-ventures": { lead: 0.9 } };
 
@@ -52,16 +72,24 @@ async function boot(page: Page, url = "/?perf") {
   await expect.poll(() => page.evaluate(() => !!(window as unknown as { __pkEra?: unknown }).__pkEra), { timeout: 8000 }).toBe(true);
 }
 
-/** Scrolls without a glide and waits for the builds and hand-overs to settle on the position. */
+/**
+ * Scrolls without a glide and waits for the builds and hand-overs to settle on the position: once the stage has drawn
+ * a frame there (where the page moved), and two readings in a row agree.
+ */
 async function scrollTo(page: Page, y: number) {
-  await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), Math.round(y));
+  const before = await page.evaluate((top) => {
+    const moved = Math.round(scrollY) !== top;
+    const frames = (window as unknown as { __pkEra: EraHook }).__pkEra.frames;
+    window.scrollTo({ top, behavior: "instant" });
+    return moved ? frames : -1;
+  }, Math.round(y));
   let last = "";
   await expect
     .poll(
       async () => {
         const s = await hook(page);
         const now = JSON.stringify([s?.builds, s?.h, s?.loaded]);
-        const same = now === last;
+        const same = now === last && (s?.frames ?? 0) > before;
         last = now;
         return same;
       },
@@ -101,7 +129,7 @@ test.describe("css tier", () => {
     const read = collectScripts(page);
     await page.goto(path("/"));
     await page.waitForLoadState("networkidle");
-    for (const id of ["era-undrd", "era-ledger", "era-gamesys", "roles"]) {
+    for (const id of ["era-undrd", "era-ledger", "era-square-enix", "era-gamesys", "era-mobbit", "era-leo-burnett", "roles"]) {
       await page.locator(`#${id}`).evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
       await page.waitForTimeout(250);
     }
@@ -110,12 +138,12 @@ test.describe("css tier", () => {
     expect(scripts.length).toBeGreaterThan(0);
     for (const { url, body } of scripts) {
       expect(body, `era stage in ${url}`).not.toContain(ERA_STAGE);
-      for (const id of ["undrd", "ledger", "gamesys", "nutri-ventures"]) expect(body, `era module ${id} in ${url}`).not.toContain(ERA_MODULE(id));
+      for (const id of MODULES) expect(body, `era module ${id} in ${url}`).not.toContain(ERA_MODULE(id));
     }
     await expect(page.locator("canvas.pk-era-stage")).toBeHidden();
     // The css tier's own floor: the grid plane and each built era's plate.
     await expect(page.locator(".pk-grid-plane")).toHaveCount(1);
-    for (const id of ["undrd", "ledger", "gamesys", "nutri-ventures"]) {
+    for (const id of MODULES) {
       await expect(page.locator(`#era-${id} .pk-plate svg`), id).toHaveCount(1);
       // A plate is inline SVG of at most 6 kB.
       expect((await page.locator(`#era-${id} .pk-plate`).innerHTML()).length, id).toBeLessThanOrEqual(6000);
@@ -232,9 +260,10 @@ test.describe("era stage", () => {
         }
         await scrollTo(page, eras[0].top - 1.5 * vh);
         expect((await hook(page))!.cubes).toBe(0);
-        // Floor to Undrd, Undrd to Ledger, Ledger to Square Enix (the fallback), Square Enix to Gamesys, Gamesys to
-        // Nutri-Ventures (in the dawn), Nutri-Ventures to Mobbit (in the dusk), Novabase to the floor.
-        for (const j of [0, 1, 2, 3, 4, 5, 9]) {
+        // All ten: floor to Undrd, Undrd to Ledger, Ledger to Square Enix, Square Enix to Gamesys, Gamesys to
+        // Nutri-Ventures (in the dawn), Nutri-Ventures to Mobbit (in the dusk), Mobbit to Leo Burnett, Leo Burnett to
+        // Pkage, Pkage to Novabase (both still the fallback), Novabase to the floor.
+        for (let j = 0; j < 10; j++) {
           await scrollTo(page, await handOver(page, j));
           s = (await hook(page))!;
           expect(s.h[j], `hand-over ${j}`).toBeGreaterThan(0.3);
@@ -246,10 +275,11 @@ test.describe("era stage", () => {
       });
 
       test("h is the same at the same position, scrolled to from above and from below", async ({ page }) => {
+        test.setTimeout(90_000);
         await boot(page);
         const eras = await extents(page);
         const vh = size.viewport.height;
-        for (const j of [0, 1, 4, 5]) {
+        for (const j of [0, 1, 2, 3, 4, 5, 6, 7]) {
           const at = await handOver(page, j, 0.4);
           await scrollTo(page, at - 1.2 * vh);
           await scrollTo(page, at);
@@ -270,7 +300,7 @@ test.describe("era stage", () => {
         const eras = await extents(page);
         const vh = size.viewport.height;
         const peaks = Object.values(ERA).map((i) => (eras[i].top + eras[i].bot) / 2 - vh / 2);
-        for (const y of [...peaks, await handOver(page, 1), await handOver(page, 2), await handOver(page, 4), await handOver(page, 5)]) {
+        for (const y of [...peaks, ...(await Promise.all([1, 2, 3, 4, 5, 6, 7].map((j) => handOver(page, j))))]) {
           await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), Math.round(y));
           await page.waitForTimeout(900);
           const canvas = page.locator("canvas.pk-era-stage");
@@ -291,6 +321,17 @@ test.describe("era stage", () => {
         await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).wins).toBe(1);
         expect((await stateOf<Reels>(page, "gamesys")).line).toEqual([0, 0, 0]);
         expect((await hook(page))!.burst).toBe(0);
+        // The relic rises at once; the car replaces the trainer at once, with no morph.
+        await page.locator("#era-square-enix").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+        await expect.poll(async () => (await hook(page))!.loaded).toContain("square-enix");
+        await page.locator("#toy-square-enix").click();
+        await expect.poll(async () => (await stateOf<Quest>(page, "square-enix")).relic).toBe(1);
+        await page.locator("#era-leo-burnett").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+        await expect.poll(async () => (await hook(page))!.loaded).toContain("leo-burnett");
+        await page.locator("#toy-leo-burnett").click();
+        await expect.poll(async () => (await stateOf<Table>(page, "leo-burnett")).product).toBe("car");
+        expect((await stateOf<Table>(page, "leo-burnett")).morph).toBe(1);
+        expect((await hook(page))!.cubes).toBe(0);
       });
 
       test("Gamesys: the reels always settle on three orange pixels, from scroll and from Spin", async ({ page }) => {
@@ -374,6 +415,124 @@ test.describe("era stage", () => {
     expect((await stateOf<Reels>(page, "gamesys")).line).toEqual([0, 0, 0]);
   });
 
+  for (const size of SIZES) {
+    test.describe(`${size.name}, the new eras`, () => {
+      test.use({ viewport: size.viewport });
+
+      test("Square Enix: the plates press in order through the section, the relic rises as the third row enters, the bar levels up", async ({ page }) => {
+        await boot(page);
+        const vh = size.viewport.height;
+        const q = (await extents(page))[ERA.squareEnix];
+        await scrollTo(page, q.top - 0.1 * vh);
+        await expect.poll(async () => (await hook(page))!.loaded).toContain("square-enix");
+        await scrollTo(page, q.top - 0.1 * vh);
+        const start = await stateOf<Quest>(page, "square-enix");
+        expect(start.relic).toBe(0);
+        expect(start.plates[6]).toBe(0);
+        // The third row's top at the bottom of the screen: every plate down; a little further, the relic up.
+        const third = await page.locator("#era-square-enix .pk-row").nth(2).evaluate((el) => el.getBoundingClientRect().top + scrollY);
+        await scrollTo(page, third - vh + 4);
+        const entered = await stateOf<Quest>(page, "square-enix");
+        expect(entered.plates.every((v) => v === 1), `${entered.plates}`).toBe(true);
+        expect(entered.rows).toBe(3);
+        await scrollTo(page, q.bot - 0.6 * vh);
+        expect((await stateOf<Quest>(page, "square-enix")).relic).toBe(1);
+        // The experience bar in the header: three quests of four, the relic the fourth.
+        expect(await page.locator(".pk-header .pk-xp i").evaluate((el) => el.style.width)).toBe("75%");
+        // Built by scroll: back at the top, the plates are up again.
+        await scrollTo(page, q.top - 0.1 * vh);
+        expect((await stateOf<Quest>(page, "square-enix")).plates[6]).toBe(0);
+      });
+
+      test("Mobbit: the board calls A 027 at the top of the section and A 031 as the row enters", async ({ page }) => {
+        await boot(page);
+        const vh = size.viewport.height;
+        const m = (await extents(page))[ERA.mobbit];
+        await scrollTo(page, m.top - 0.4 * vh);
+        await expect.poll(async () => (await hook(page))!.loaded).toContain("mobbit");
+        await scrollTo(page, m.top - 0.4 * vh);
+        expect((await stateOf<Board>(page, "mobbit")).serving).toBe(27);
+        const row = await page.locator("#era-mobbit .pk-row").first().evaluate((el) => el.getBoundingClientRect().top + scrollY);
+        await scrollTo(page, row - vh + 4);
+        expect((await stateOf<Board>(page, "mobbit")).serving).toBe(31);
+        await scrollTo(page, row - vh - 0.2 * vh);
+        expect((await stateOf<Board>(page, "mobbit")).serving).toBeLessThan(31);
+      });
+
+      test("Leo Burnett: the table is square at every let-go and landing; the morph runs on the clock, runs back, and never in a hand-over", async ({ page }) => {
+        await boot(page);
+        const vh = size.viewport.height;
+        const l = (await extents(page))[ERA.leo];
+        await scrollTo(page, l.top - 0.8 * vh);
+        await expect.poll(async () => (await hook(page))!.loaded).toContain("leo-burnett");
+        // At the first and last cells' let-go and landing of both hand-overs touching the era: angle 0.
+        for (const j of [ERA.leo, ERA.leo + 1])
+          for (const at of [0.02, 0.3, 0.7, 0.98]) {
+            await scrollTo(page, await handOver(page, j, at));
+            expect((await hook(page))!.h[j]).toBeGreaterThan(0);
+            expect((await hook(page))!.h[j]).toBeLessThan(1);
+            expect((await stateOf<Table>(page, "leo-burnett")).angle, `hand-over ${j} at ${at}`).toBe(0);
+          }
+        // Mid hand-over the toy changes nothing on the stage: the pool flies, the product waits.
+        await scrollTo(page, await handOver(page, ERA.leo, 0.5));
+        await page.locator("#toy-leo-burnett").evaluate((el) => (el as HTMLButtonElement).click());
+        await expect.poll(async () => (await stateOf<Table>(page, "leo-burnett")).target).toBe(1);
+        for (let i = 0; i < 5; i++) {
+          expect((await stateOf<Table>(page, "leo-burnett")).morph).toBe(0);
+          expect((await hook(page))!.cubes).toBe(size.pool);
+          await page.waitForTimeout(100);
+        }
+        // Landed and built, it runs: about 1.2 s on the page's clock, the product's cubes flying, none at rest.
+        await scrollTo(page, l.top);
+        await expect.poll(async () => (await stateOf<Table>(page, "leo-burnett")).morph, { timeout: 4000 }).toBe(1);
+        await page.locator("#toy-leo-burnett").evaluate((el) => (el as HTMLButtonElement).click());
+        const run = await page.evaluate(
+          () =>
+            new Promise<{ ms: number; cubes: number }>((resolve) => {
+              const era = (window as unknown as { __pkEra: { cubes: number; state(id: string): { morph: number } } }).__pkEra;
+              const t0 = performance.now();
+              let cubes = 0;
+              const tick = () => {
+                cubes = Math.max(cubes, era.cubes);
+                if (era.state("leo-burnett").morph <= 0 || performance.now() - t0 > 5000) resolve({ ms: performance.now() - t0, cubes });
+                else requestAnimationFrame(tick);
+              };
+              tick();
+            }),
+        );
+        expect(run.ms, `ran ${Math.round(run.ms)} ms`).toBeGreaterThan(1000);
+        expect(run.ms).toBeLessThan(1700);
+        expect(run.cubes).toBeGreaterThan(size.pool / 3);
+        expect((await hook(page))!.cubes).toBe(0);
+        // Pressed again mid-way, it runs back.
+        await page.locator("#toy-leo-burnett").evaluate((el) => (el as HTMLButtonElement).click());
+        await expect.poll(async () => (await stateOf<Table>(page, "leo-burnett")).morph).toBeGreaterThan(0.2);
+        await page.locator("#toy-leo-burnett").evaluate((el) => (el as HTMLButtonElement).click());
+        const peak = (await stateOf<Table>(page, "leo-burnett")).morph;
+        await expect.poll(async () => (await stateOf<Table>(page, "leo-burnett")).morph, { timeout: 3000 }).toBe(0);
+        expect(peak).toBeLessThan(1);
+        expect((await stateOf<Table>(page, "leo-burnett")).product).toBe("trainer");
+      });
+
+      test("what stands on the floor is gone while a hand-over touching its era is in flight", async ({ page }) => {
+        await boot(page);
+        const visible = (sel: string) => page.locator(sel).evaluateAll((els) => els.filter((el) => getComputedStyle(el).visibility === "visible").length);
+        // Square Enix's party is traced with the dais, and climbs on only once it is built.
+        for (const j of [ERA.squareEnix, ERA.squareEnix + 1]) {
+          await scrollTo(page, await handOver(page, j, 0.5));
+          expect((await stateOf<{ heroes: number }>(page, "square-enix")).heroes, `heroes mid hand-over ${j}`).toBe(0);
+        }
+        for (const j of [ERA.leo, ERA.leo + 1]) {
+          await scrollTo(page, await handOver(page, j, 0.5));
+          expect(await visible(".pk-sticker"), `stickers mid hand-over ${j}`).toBe(0);
+        }
+        const q = (await extents(page))[ERA.squareEnix];
+        await scrollTo(page, q.top);
+        expect((await stateOf<{ heroes: number }>(page, "square-enix")).heroes).toBe(1);
+      });
+    });
+  }
+
   test("the toys' stage visuals answer Enter, Space, click and tap", async ({ browser }) => {
     test.setTimeout(120_000);
     for (const touch of [false, true]) {
@@ -410,6 +569,37 @@ test.describe("era stage", () => {
       for (const how of ways) {
         await press("gamesys", how);
         await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).wins, { message: `gamesys ${how}`, timeout: 4000 }).toBe(++wins);
+      }
+      // Square Enix: the plates press in order and the relic rises; pressed again, the plates reset.
+      await page.locator("#era-square-enix").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+      await expect.poll(async () => (await hook(page))!.loaded).toContain("square-enix");
+      let raised = false;
+      for (const how of ways) {
+        await press("square-enix", how);
+        raised = !raised;
+        await expect.poll(async () => (await stateOf<Quest>(page, "square-enix")).raised, { message: `square-enix ${how}` }).toBe(raised);
+        if (raised) await expect.poll(async () => (await stateOf<Quest>(page, "square-enix")).relic, { message: `relic ${how}`, timeout: 4000 }).toBe(1);
+        else await expect.poll(async () => Math.min(...(await stateOf<Quest>(page, "square-enix")).plates), { timeout: 4000 }).toBeLessThan(1);
+      }
+      // Gamesys again is above; Mobbit: the kiosk prints and the board calls the new number.
+      await page.locator("#era-mobbit").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+      await expect.poll(async () => (await hook(page))!.loaded).toContain("mobbit");
+      let taken = 0;
+      for (const how of ways) {
+        await press("mobbit", how);
+        taken++;
+        await expect.poll(async () => (await stateOf<Board>(page, "mobbit")).taken, { message: `mobbit ${how}` }).toBe(taken);
+        await expect.poll(async () => (await stateOf<Board>(page, "mobbit")).shown, { message: `mobbit board ${how}` }).toBe(31 + taken);
+      }
+      // Leo Burnett: the product morphs, trainer to car and back.
+      await page.locator("#era-leo-burnett").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+      await expect.poll(async () => (await hook(page))!.loaded).toContain("leo-burnett");
+      let car = false;
+      for (const how of ways) {
+        await press("leo-burnett", how);
+        car = !car;
+        await expect.poll(async () => (await stateOf<Table>(page, "leo-burnett")).morph, { message: `leo-burnett ${how}`, timeout: 4000 }).toBe(car ? 1 : 0);
+        expect((await stateOf<Table>(page, "leo-burnett")).product).toBe(car ? "car" : "trainer");
       }
       // Nutri-Ventures: they jump.
       await page.locator("#era-nutri-ventures").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
@@ -527,10 +717,14 @@ test.describe("era stage", () => {
   const STRETCHES = [
     { name: "the hero join, Undrd and its two hand-overs", from: (work: number, _: Extent[], vh: number) => work - 0.6 * vh, to: (_: number, e: Extent[]) => e[ERA.ledger].top },
     {
-      name: "Ledger, Gamesys and Nutri-Ventures, with the dawn and the dusk",
+      name: "Ledger, Square Enix, Gamesys and Nutri-Ventures, with the dawn and the dusk",
       from: (_: number, e: Extent[]) => e[ERA.ledger].top,
-      // To the end of the hand-over into Mobbit: Mobbit itself (still the fallback) is #32's.
-      to: (_: number, e: Extent[], vh: number) => hSpan(e[ERA.nutri], e[ERA.nutri + 1], vh)[1] - vh / 2,
+      to: (_: number, e: Extent[]) => e[ERA.mobbit].top,
+    },
+    {
+      name: "Mobbit, Leo Burnett, Pkage and Novabase, to the end of Work",
+      from: (_: number, e: Extent[]) => e[ERA.mobbit].top,
+      to: (_: number, __: Extent[], vh: number, end: number) => end - vh,
     },
   ];
   for (const size of SIZES) for (const stretch of STRETCHES) {
@@ -539,10 +733,10 @@ test.describe("era stage", () => {
       await page.setViewportSize(size.viewport);
       await boot(page);
       const vh = size.viewport.height;
-      const work = await page.locator("#work").evaluate((el) => el.getBoundingClientRect().top + scrollY);
+      const [work, end] = await page.locator("#work").evaluate((el) => [el.getBoundingClientRect().top + scrollY, el.getBoundingClientRect().bottom + scrollY]);
       const eras = await extents(page);
       const from = stretch.from(work, eras, vh);
-      const to = stretch.to(work, eras, vh);
+      const to = stretch.to(work, eras, vh, end);
       // Colours are read off the page and then hidden for the capture: nothing may be mid-transition between the two.
       await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
       const worst: { ratio: number; at: number; text: string }[] = [];
