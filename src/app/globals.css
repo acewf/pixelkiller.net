@@ -772,7 +772,7 @@
   display: none;
 }
 
-[data-tier="css"] .css-hero {
+html:is([data-tier="css"], [data-gl="off"]) .css-hero {
   display: block;
   position: absolute;
   inset: 0;
@@ -792,7 +792,7 @@
 }
 
 @media (max-width: 719.98px) {
-  [data-tier="css"] .css-hero {
+  html:is([data-tier="css"], [data-gl="off"]) .css-hero {
     --cube-w: 52vw;
     --cube-h: calc(var(--cube-w) / 0.8710);
   }
@@ -877,14 +877,14 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  [data-tier="css"] .css-hero__cube {
+  html:is([data-tier="css"], [data-gl="off"]) .css-hero__cube {
     animation: pk-settle var(--pk-dur-5) var(--pk-ease-out) calc(var(--pk-stagger) * 4) both;
   }
 
-  [data-tier="css"] .css-hero__floor,
-  [data-tier="css"] .css-hero__pool,
-  [data-tier="css"] .css-hero__shadow,
-  [data-tier="css"] .css-hero__glow {
+  html:is([data-tier="css"], [data-gl="off"]) .css-hero__floor,
+  html:is([data-tier="css"], [data-gl="off"]) .css-hero__pool,
+  html:is([data-tier="css"], [data-gl="off"]) .css-hero__shadow,
+  html:is([data-tier="css"], [data-gl="off"]) .css-hero__glow {
     animation: pk-fade var(--pk-dur-5) var(--pk-ease-out) calc(var(--pk-stagger) * 10) both;
   }
 }
@@ -897,7 +897,7 @@
 /* Half-speed scroll with a fade, as the whole hero stage leaves. */
 @supports (animation-timeline: scroll()) {
   @media (prefers-reduced-motion: no-preference) {
-    [data-tier="css"] .css-hero {
+    html:is([data-tier="css"], [data-gl="off"]) .css-hero {
       animation: pk-hero-leave linear both;
       animation-timeline: scroll(root);
       animation-range: 0 100svh;
@@ -923,7 +923,7 @@
   pointer-events: none;
 }
 
-[data-tier="css"] .pk-stage {
+html:is([data-tier="css"], [data-gl="off"]) .pk-stage {
   display: none;
 }
 

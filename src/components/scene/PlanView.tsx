@@ -16,7 +16,7 @@ export function PlanView() {
   const byCell = new Map(career.projects.map((p) => [p.cell.join(","), p]));
   const layers = [...career.eras].sort((a, b) => b.layer - a.layer);
   return (
-    <nav aria-label={hero.plan.label} className="pk-plan">
+    <nav aria-label={hero.plan.label} data-hero-safe className="pk-plan">
       <ol className="pk-plan__layers">
         {layers.map((era) => (
           <li key={era.id} className="pk-plan__layer">

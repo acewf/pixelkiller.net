@@ -71,7 +71,8 @@ const glslBezier = (b: readonly number[]) => `vec4(${b.map(glslFloat).join(", ")
  * `pkEaseOut`, `pkEaseIn`, `pkEaseInOut` and `pkEaseSnap`, each taking a
  * progress in [0, 1], and `pkBezier(vec4, float)` for any other curve. The
  * curve constants are generated from the TypeScript tokens, so they cannot
- * drift (chunks.test.ts checks the solver against `bezier()`).
+ * drift (chunks.test.ts checks the constants; the solver is the same Newton
+ * iteration as `bezier()` in tokens.ts, but no test runs it on a GPU).
  */
 export const EASING = /* glsl */ `
 const vec4 PK_EASE_OUT = ${glslBezier(ease.out)};
@@ -103,7 +104,7 @@ float pkEaseSnap(float x){ return pkBezier(PK_EASE_SNAP, x); }
  */
 export const GRAIN = /* glsl */ `
 float pkHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float pkGrain(vec2 fragCoord, float time){ return pkHash(fragCoord + floor(time * 12.0) * 7.13); }
+float pkGrain(vec2 fragCoord, float time){ return pkHash(fragCoord + mod(floor(time * 12.0), 256.0) * 7.13); }
 `;
 
 /**
@@ -119,15 +120,20 @@ float pkGridLine(vec2 q){
 `;
 
 /**
- * Soft rectangular mask for a safe zone in NDC (x0, y0, x1, y1): 1 inside the
- * rectangle, easing to 0 over a few percent of the viewport outside it.
- * `pkSafeMask(ndc, rect)`.
+ * Soft rectangular mask for up to four safe zones in NDC (x0, y0, x1, y1): 1
+ * inside any rectangle, easing to 0 over a few percent of the viewport outside
+ * it. `pkSafeMask(ndc, uSafe)` with `uniform vec4 uSafe[4]`; unused slots sit off-screen.
  */
 export const SAFE_ZONE = /* glsl */ `
-float pkSafeMask(vec2 ndc, vec4 r){
+float pkSafeMask(vec2 ndc, vec4 zones[4]){
   vec2 e = vec2(0.07, 0.09);
-  float sx = smoothstep(r.x - e.x, r.x + e.x, ndc.x) * (1.0 - smoothstep(r.z - e.x, r.z + e.x, ndc.x));
-  float sy = smoothstep(r.y - e.y, r.y + e.y, ndc.y) * (1.0 - smoothstep(r.w - e.y, r.w + e.y, ndc.y));
-  return sx * sy;
+  float m = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 r = zones[i];
+    float sx = smoothstep(r.x - e.x, r.x + e.x, ndc.x) * (1.0 - smoothstep(r.z - e.x, r.z + e.x, ndc.x));
+    float sy = smoothstep(r.y - e.y, r.y + e.y, ndc.y) * (1.0 - smoothstep(r.w - e.y, r.w + e.y, ndc.y));
+    m = max(m, sx * sy);
+  }
+  return m;
 }
 `;

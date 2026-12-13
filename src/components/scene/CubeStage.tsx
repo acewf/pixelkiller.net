@@ -40,6 +40,9 @@ export function CubeStage() {
     ) => {
       const root = document.documentElement;
       const safeElements = [...document.querySelectorAll<HTMLElement>("[data-hero-safe]")];
+      const hero = document.getElementById("top");
+      /** Under 10% of the hero on screen: the scene is done for now (the loop parks at progress 1). */
+      let heroGone = false;
       let live: SceneRenderer | null = null;
       let box = canvas.getBoundingClientRect();
       let pointer: { x: number; y: number; type: string } | null = null;
@@ -57,7 +60,7 @@ export function CubeStage() {
         const { index } = event.cell;
         if (event.kind === "enter") {
           hot = index;
-          root.dataset.cellHover = "";
+          if (event.cell.slug) root.dataset.cellHover = "";
           const plan = document.querySelector(`[data-plan-cell="${index}"]`);
           if (plan) {
             plan.setAttribute("data-hot", "");
@@ -76,32 +79,32 @@ export function CubeStage() {
         }
       };
 
-      // The headline and lead stay quiet: the union of their boxes, in the canvas's NDC.
+      const toRect = (e: DOMRect, offsetY: number): NdcRect => {
+        const [x0, y1] = ndc(e.left, e.top + offsetY);
+        const [x1, y0] = ndc(e.right, e.bottom + offsetY);
+        return { x0, y0, x1, y1 };
+      };
+      const boxes = () =>
+        safeElements.map((el) => el.getBoundingClientRect()).filter((e) => e.width > 0 && e.height > 0);
+
+      // The eyebrow, headline, lead and plan view stay quiet: one zone each, in the canvas's NDC.
       const updateSafeZone = (hidden: boolean) => {
-        if (!live?.setSafeZone) return;
-        let rect: NdcRect | null = null;
-        if (!hidden) {
-          let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
-          for (const el of safeElements) {
-            const e = el.getBoundingClientRect();
-            if (!e.width || !e.height) continue;
-            l = Math.min(l, e.left); t = Math.min(t, e.top); r = Math.max(r, e.right); b = Math.max(b, e.bottom);
-          }
-          if (r > l && box.width && box.height) {
-            const [x0, y1] = ndc(l, t);
-            const [x1, y0] = ndc(r, b);
-            rect = { x0, y0, x1, y1 };
-          }
-        }
-        live.setSafeZone(rect);
+        if (!live?.setSafeZone || !box.width || !box.height) return;
+        live.setSafeZone(hidden ? null : boxes().map((e) => toRect(e, 0)));
+      };
+      // Where the same boxes sit with the page at the top, for the scene's framing choice.
+      const updateFraming = () => {
+        if (!live?.setFraming || !box.width || !box.height) return;
+        live.setFraming(boxes().map((e) => toRect(e, window.scrollY)));
       };
 
-      // One viewport of scroll is the whole scroll response; past it the scene parks.
+      // The scroll response runs over the hero's own height; past it, or once under 10%
+      // of the hero is on screen, the scene is at its end state and the loop parks.
       const onScroll = () => {
-        const progress = box.height > 0 ? Math.min(1, Math.max(0, window.scrollY / box.height)) : 0;
+        const height = hero?.offsetHeight || box.height;
+        const progress = heroGone ? 1 : height > 0 ? Math.min(1, Math.max(0, window.scrollY / height)) : 0;
         live?.setScroll?.(progress);
         updateSafeZone(progress >= 1);
-        // A resting pointer is no longer over the same cell once the page moves under it.
       };
 
       const interactive = (target: EventTarget | null) =>
@@ -139,6 +142,14 @@ export function CubeStage() {
         if (hot !== null) {
           press = { x: event.clientX, y: event.clientY, dragging: false };
           event.preventDefault(); // no text selection while orbiting
+          // Keep the move and up events coming even if the pointer leaves the window mid-drag.
+          if (event.target instanceof Element) {
+            try {
+              event.target.setPointerCapture(event.pointerId);
+            } catch {
+              /* a pointer that has already gone: the leave and blur handlers release the press */
+            }
+          }
         }
       };
 
@@ -157,8 +168,17 @@ export function CubeStage() {
       const onPointerUp = (event: PointerEvent) => endPress(event, false);
       const onPointerCancel = (event: PointerEvent) => endPress(event, true);
 
+      /** Ends a press without pressing the cell: the pointer left, or the window lost focus. */
+      const releasePress = () => {
+        if (press?.dragging) {
+          live?.drag?.("end");
+          delete root.dataset.cellDrag;
+        }
+        press = null;
+      };
       const onPointerLeave = () => {
         pointer = null;
+        releasePress();
         live?.setPointer?.(0, 0, false);
       };
 
@@ -179,8 +199,17 @@ export function CubeStage() {
 
       const resizeObserver = new ResizeObserver(() => {
         box = canvas.getBoundingClientRect();
+        updateFraming();
         onScroll();
       });
+      const heroObserver = new IntersectionObserver(
+        ([entry]) => {
+          heroGone = entry.intersectionRatio < 0.1;
+          onScroll();
+        },
+        { threshold: [0, 0.1] },
+      );
+      if (hero) heroObserver.observe(hero);
       resizeObserver.observe(canvas);
       for (const el of safeElements) resizeObserver.observe(el);
 
@@ -205,8 +234,12 @@ export function CubeStage() {
           hot = null;
           delete root.dataset.cellHover;
           canvas.dataset.stage = status;
+          // WebGL is gone for good: the page falls back to the css tier's hero.
+          if (status === "off") root.dataset.gl = "off";
+          else delete root.dataset.gl;
           if (renderer) {
             box = canvas.getBoundingClientRect();
+            updateFraming();
             onScroll();
             if (pointer) {
               const [x, y] = ndc(pointer.x, pointer.y);
@@ -230,6 +263,7 @@ export function CubeStage() {
         document.removeEventListener("focusout", onPlanOut);
         document.removeEventListener("visibilitychange", onVisibility);
         resizeObserver.disconnect();
+        heroObserver.disconnect();
         for (const el of lit) el.removeAttribute("data-hot");
         delete root.dataset.cellHover;
         delete root.dataset.cellDrag;

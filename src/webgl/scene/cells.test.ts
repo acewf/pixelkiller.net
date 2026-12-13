@@ -122,14 +122,14 @@ describe("picking", () => {
   const cam = rig.update(1440 / 900, 1440, 0);
   const centres = cells.map((c) => cellCentre(c, 0, 0));
 
-  it("picks the cell under the pointer, projected from its own centre", () => {
-    for (const c of cells.filter((x) => x.solid)) {
-      const [x, y] = projectToNdc(cam, centres[c.index]);
-      const hit = pickCell(cells, centres, rayThrough(cam, x, y));
-      // Cells hide each other from this side, so what is under the centre of c is c or a nearer cell.
-      expect(hit).not.toBeNull();
-      const nearer = cells[hit!];
-      expect(Math.hypot(...nearer.rest.map((v, i) => v - cells[c.index].rest[i]))).toBeLessThanOrEqual(PITCH * 2);
+  it("picks exactly the cell under the pointer on every visible top face", () => {
+    // Nothing sits above the top layer, so a point just inside the middle of a top face is under no other cell.
+    const tops = cells.filter((c) => c.solid && c.y === 2);
+    expect(tops.length).toBeGreaterThan(3);
+    for (const c of tops) {
+      const centre = centres[c.index];
+      const [x, y] = projectToNdc(cam, [centre[0], centre[1] + 0.49, centre[2]]);
+      expect(pickCell(cells, centres, rayThrough(cam, x, y))).toBe(c.index);
     }
   });
 

@@ -13,7 +13,8 @@
  */
 import { career } from "../../content/career";
 import { dur } from "../../motion/tokens";
-import { createFrameSampler, type FrameSampler } from "../core/perf";
+import { createLadder } from "../core/ladder";
+import { createFrameSampler, createGpuTimer, type FrameSampler } from "../core/perf";
 import { linkProgram, uniformLocations } from "../core/program";
 import { createStage, SCENE_ATTRIBUTES, type Stage } from "../core/stage";
 import type { CellEvent, NdcRect, QualityLevel, RendererOptions, SceneRenderer } from "../core/types";
@@ -40,11 +41,10 @@ const DPR_CAP = 2;
 const DPR_CAP_MOBILE = 1.5;
 /** Device-pixel-ratio cap per quality level, never above the device cap. */
 const DPR_AT_QUALITY: Record<QualityLevel, number> = { 2: Infinity, 1: 1.25, 0: 1 };
-/** Quality drops a level when the mean frame takes longer than this (ms) over LADDER_FRAMES. */
-const LADDER_MS = 20;
-const LADDER_FRAMES = 30;
-/** A gap longer than this between frames (s) is a pause, not a slow frame. */
-const PAUSE_GAP = 0.1;
+/** Height of the fixed header (CSS px): dust is kept out from behind it. */
+const HEADER_PX = 80;
+/** Clearance (NDC) between the side-framed cube and the type before the stacked framing takes over. */
+const FRAMING_MARGIN = 0.03;
 const SEED = 20040611;
 const FLOATS_PER_INSTANCE = 12;
 
@@ -61,11 +61,12 @@ const BACKGROUND_FRAGMENT = `${HEAD}
 uniform vec2 uRes, uCube;
 uniform float uTime, uHalo, uBeam, uScroll;
 uniform vec3 uInk, uAcc;
-uniform vec4 uSafe;
+uniform vec4 uSafe[4];
 out vec4 o;
 ${EASING}${GRAIN}${SAFE_ZONE}
 void main(){
-  float L = mix(1.0, 0.25, pkEaseInOut(uScroll));
+  // The halo and the shaft are gone by the end of the hero.
+  float L = 1.0 - pkEaseInOut(uScroll);
   vec2 ndc = gl_FragCoord.xy / uRes * 2.0 - 1.0;
   float asp = uRes.x / uRes.y;
   vec2 d = (ndc - uCube) * vec2(asp, 1.0);
@@ -96,7 +97,8 @@ const FLOOR_FRAGMENT = `${HEAD}
 in vec3 vW;
 out vec4 o;
 uniform vec3 uCam, uInk, uAcc, uAccPos;
-uniform vec4 uCur, uSafe, uHot;
+uniform vec4 uCur, uHot;
+uniform vec4 uSafe[4];
 uniform vec2 uRes, uAccColumn;
 uniform float uPitch, uBob, uScroll, uFog, uAccOn, uTime;
 uniform float uOcc[9];
@@ -134,9 +136,10 @@ void main(){
   plan += uAcc * column(ci, uHot.xy) * uHot.z * (sq * 0.22 + ol * 0.9);
   col += plan * inside * L;
 
-  col *= 1.0 - 0.8 * pkSafeMask(gl_FragCoord.xy / uRes * 2.0 - 1.0, uSafe);
+  float zone = pkSafeMask(gl_FragCoord.xy / uRes * 2.0 - 1.0, uSafe);
+  col *= 1.0 - 0.8 * zone;
   col *= 1.0 + (pkGrain(gl_FragCoord.xy, uTime) - 0.5) * 0.3;
-  o = vec4(col, shade * 0.55 * exp(-vd * uFog));
+  o = vec4(col, shade * 0.55 * exp(-vd * uFog) * (1.0 - zone));
 }`;
 
 const CUBE_VERTEX = `${HEAD}
@@ -171,8 +174,8 @@ in vec2 vUv;
 in vec4 vS;
 in float vWire;
 out vec4 o;
-uniform vec3 uCam, uGround, uInk, uAcc, uAccPos, uAccPos2;
-uniform vec4 uSafe;
+uniform vec3 uCam, uGround, uInk, uAcc, uAccPos;
+uniform vec4 uSafe[4];
 uniform vec2 uRes;
 uniform float uAccOn, uMirror, uFloor, uFogK, uFogStart, uCubeY, uAlpha, uScroll;
 ${EASING}${SAFE_ZONE}
@@ -199,7 +202,7 @@ void main(){
     col += uAcc * max(dot(n, normalize(toA)), 0.0) * 1.5 / (1.0 + d2 * 1.1) * uAccOn * (1.0 - vS.y);
     if (vS.y > 0.5) col = uAcc * (0.72 + 0.5 * lam) * (0.9 + 0.1 * L);
     col += uInk * (1.0 - smoothstep(1.0, 2.2, ep)) * 0.10 * step(0.5, n.y);
-    col = mix(col, uAcc, (1.0 - smoothstep(1.2, 2.6, ep)) * vS.x);
+    col = mix(col, vS.y > 0.5 ? uInk : uAcc, (1.0 - smoothstep(1.2, 2.6, ep)) * vS.x);
   }
   float vd = length(uCam - vW);
   col = mix(col, uGround, 1.0 - exp(-max(vd - uFogStart, 0.0) * uFogK));
@@ -214,9 +217,9 @@ void main(){
 const DUST_VERTEX = `${HEAD}
 layout(location=0) in vec4 aP;
 uniform mat4 uVP;
-uniform float uTime, uDpr, uH, uScroll;
+uniform float uTime, uDpr, uH, uScroll, uHeader;
 uniform vec3 uCam;
-uniform vec4 uSafe;
+uniform vec4 uSafe[4];
 out float vA;
 ${EASING}${SAFE_ZONE}
 void main(){
@@ -229,9 +232,11 @@ void main(){
   float d = length(uCam - p);
   gl_PointSize = uDpr * uH * (0.6 + aP.w * 1.6) * 0.0032 / d * 30.0;
   float cone = exp(-dot(p.xz, p.xz) / 40.0);
-  float L = mix(1.0, 0.25, pkEaseInOut(uScroll));
+  float L = 1.0 - pkEaseInOut(uScroll);
   vA = (0.25 + 0.75 * cone) * (0.4 + 0.6 * aP.w) * exp(-max(d - 30.0, 0.0) * 0.05) * L;
-  vA *= 1.0 - 0.85 * pkSafeMask(clip.xy / clip.w, uSafe);
+  vec2 ndc = clip.xy / clip.w;
+  vA *= 1.0 - 0.85 * pkSafeMask(ndc, uSafe);
+  vA *= 1.0 - smoothstep(1.0 - uHeader, 1.0 - uHeader * 0.5, ndc.y); // nothing drifts behind the header
 }`;
 
 const DUST_FRAGMENT = `${HEAD}
@@ -252,10 +257,10 @@ const CUBE_UNIFORMS = [
   "uVP", "uMirror", "uFloor", "uCam", "uGround", "uInk", "uAcc", "uAccPos", "uSafe", "uRes", "uAccOn", "uFogK",
   "uFogStart", "uCubeY", "uAlpha", "uScroll",
 ] as const;
-const DUST_UNIFORMS = ["uVP", "uTime", "uDpr", "uH", "uScroll", "uCam", "uSafe", "uInk"] as const;
+const DUST_UNIFORMS = ["uVP", "uTime", "uDpr", "uH", "uScroll", "uHeader", "uCam", "uSafe", "uInk"] as const;
 
 /** Off-screen rect: nothing is dimmed. */
-const NO_SAFE_ZONE: NdcRect = { x0: 3, y0: 3, x1: 3, y1: 3 };
+const MAX_ZONES = 4;
 
 /** 36 vertices: position, normal, uv. */
 function cubeGeometry(): Float32Array {
@@ -310,7 +315,11 @@ export function createCubeSceneRenderer(): SceneRenderer {
   for (const c of cells) if (c.solid) columnFill[c.z * 3 + c.x] += 1 / 3;
 
   let scroll = 0;
-  let safe = NO_SAFE_ZONE;
+  let safe: readonly NdcRect[] = [];
+  const safeFlat = new Float32Array(MAX_ZONES * 4);
+  let framing: readonly NdcRect[] = [];
+  const ladder = createLadder();
+  let timer: ReturnType<typeof createGpuTimer> = null;
   let paused = false;
   let pickable = true;
   let dragging = false;
@@ -325,11 +334,35 @@ export function createCubeSceneRenderer(): SceneRenderer {
   let camera: CameraState | null = null;
   let onCell: RendererOptions["onCell"];
   let frames = 0;
-  const ladder = { sum: 0, count: 0 };
+  let sampler: FrameSampler | null = null;
 
   const info = (index: number): CellEvent["cell"] => {
     const { cell, slug, title } = cells[index];
     return { index, cell, slug, title };
+  };
+
+  const fillZones = () => {
+    safeFlat.fill(3);
+    safe.slice(0, MAX_ZONES).forEach((r, i) => safeFlat.set([r.x0, r.y0, r.x1, r.y1], i * 4));
+  };
+
+  /**
+   * Side by side (cube at 72% / 45%) unless the cube would touch the type, or the
+   * viewport is narrow: then the cube sits centred above it.
+   */
+  const needsStacking = (aspect: number, cssWidth: number): boolean => {
+    if (cssWidth < MOBILE_WIDTH) return true;
+    if (!framing.length) return false;
+    const side = rig.update(aspect, cssWidth, 0, false);
+    const half = PITCH + 0.5;
+    let x0 = 1, x1 = -1, y0 = 1, y1 = -1;
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+      const [x, y] = projectToNdc(side, [sx * half, sy * half, sz * half]);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    return framing.some(
+      (r) => x0 - FRAMING_MARGIN < r.x1 && x1 + FRAMING_MARGIN > r.x0 && y0 - FRAMING_MARGIN < r.y1 && y1 + FRAMING_MARGIN > r.y0,
+    );
   };
 
   const parked = () => paused || scroll >= 1;
@@ -415,7 +448,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
       buffers.push(meshBuffer!, instanceBuffer!, floorBuffer!, dustBuffer!);
       arrays.push(cubeVao, floorVao, dustVao, emptyVao);
 
-      const sampler: FrameSampler | null = options.perf ? createFrameSampler(gl) : null;
+      timer = createGpuTimer(gl);
+      sampler = options.perf ? createFrameSampler() : null;
       if (options.perf) {
         (window as unknown as { __pkScene?: unknown }).__pkScene = {
           get frames() {
@@ -446,6 +480,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
       }
 
       const [gr, gg, gb] = palette.ground;
+      fillZones();
       const ink = palette.ink;
       const acc = palette.accent;
       const inkBase = ink.map((c) => c * 0.93) as [number, number, number];
@@ -453,6 +488,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         Math.round((mobile ? DUST_COUNT_MOBILE : DUST_COUNT) * (quality === 2 ? 1 : quality === 1 ? 0.5 : 0));
 
       created.start((frame) => {
+        const drawStart = performance.now();
         sampler?.begin(quality);
         frames++;
         still = frame.still;
@@ -464,28 +500,11 @@ export function createCubeSceneRenderer(): SceneRenderer {
         const dt = Math.min(0.05, Math.max(0, gap));
         lastTime = frame.time;
 
-        // Quality ladder: step down when 30 frames average over 20 ms, and stay down.
-        if (!still && !pinned && quality > 0) {
-          if (gap > PAUSE_GAP || gap <= 0) {
-            ladder.sum = 0;
-            ladder.count = 0;
-          } else {
-            ladder.sum += gap;
-            if (++ladder.count === LADDER_FRAMES) {
-              if ((ladder.sum / LADDER_FRAMES) * 1000 > LADDER_MS) {
-                quality = (quality - 1) as QualityLevel;
-                sessionQuality = quality;
-              }
-              ladder.sum = 0;
-              ladder.count = 0;
-            }
-          }
-        }
         created.setMaxDpr(Math.min(mobile ? DPR_CAP_MOBILE : DPR_CAP, DPR_AT_QUALITY[quality]));
 
         rig.step(dt, still);
         const effectiveScroll = still ? 0 : Math.min(1, scroll);
-        const cam = rig.update(width / height, cssWidth, effectiveScroll);
+        const cam = rig.update(width / height, cssWidth, effectiveScroll, needsStacking(width / height, cssWidth));
         camera = cam;
         const bob = still ? 0 : Math.sin((frame.time / BOB_PERIOD) * Math.PI * 2) * BOB;
         const time = quality === 0 ? 0 : frame.shaderTime;
@@ -546,6 +565,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         const hotAmount = hot ? (still ? 1 : Math.min(1, tweens[hot.index].value)) : 0;
         const cubeNdc = projectToNdc(cam, [0, bob, 0]);
 
+        timer?.begin();
         gl.viewport(0, 0, width, height);
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -562,7 +582,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.uniform1f(bg.u.uScroll, effectiveScroll);
         gl.uniform3fv(bg.u.uInk, ink);
         gl.uniform3fv(bg.u.uAcc, acc);
-        gl.uniform4f(bg.u.uSafe, safe.x0, safe.y0, safe.x1, safe.y1);
+        gl.uniform4fv(bg.u.uSafe, safeFlat);
         gl.bindVertexArray(emptyVao);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -573,7 +593,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.uniform3fv(fl.u.uAcc, acc);
         gl.uniform3f(fl.u.uAccPos, accentCentre[0], accentCentre[1], accentCentre[2]);
         gl.uniform4f(fl.u.uCur, torch.x, torch.z, torch.k, 0);
-        gl.uniform4f(fl.u.uSafe, safe.x0, safe.y0, safe.x1, safe.y1);
+        gl.uniform4fv(fl.u.uSafe, safeFlat);
         gl.uniform4f(fl.u.uHot, hot ? hot.x : -9, hot ? hot.z : -9, hotAmount, 0);
         gl.uniform2f(fl.u.uRes, width, height);
         gl.uniform2f(fl.u.uAccColumn, accent ? accent.x : -9, accent ? accent.z : -9);
@@ -595,7 +615,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.uniform3fv(cb.u.uInk, ink);
         gl.uniform3fv(cb.u.uAcc, acc);
         gl.uniform3f(cb.u.uAccPos, accentCentre[0], accentCentre[1], accentCentre[2]);
-        gl.uniform4f(cb.u.uSafe, safe.x0, safe.y0, safe.x1, safe.y1);
+        gl.uniform4fv(cb.u.uSafe, safeFlat);
         gl.uniform2f(cb.u.uRes, width, height);
         gl.uniform1f(cb.u.uAccOn, accentOn);
         gl.uniform1f(cb.u.uFogK, 0.06);
@@ -624,20 +644,31 @@ export function createCubeSceneRenderer(): SceneRenderer {
           gl.uniform1f(du.u.uDpr, dpr);
           gl.uniform1f(du.u.uH, height / dpr);
           gl.uniform1f(du.u.uScroll, effectiveScroll);
+          gl.uniform1f(du.u.uHeader, (2 * HEADER_PX) / (height / dpr));
           gl.uniform3fv(du.u.uCam, cam.eye);
-          gl.uniform4f(du.u.uSafe, safe.x0, safe.y0, safe.x1, safe.y1);
+          gl.uniform4fv(du.u.uSafe, safeFlat);
           gl.uniform3fv(du.u.uInk, ink);
           gl.bindVertexArray(dustVao);
           gl.drawArrays(gl.POINTS, 0, dust);
           gl.depthMask(true);
         }
         gl.bindVertexArray(null);
-        sampler?.end();
+        timer?.end();
+        const gpuDone = timer?.drain() ?? { latest: null, all: [] };
+        sampler?.end(gpuDone.all);
+
+        // Quality ladder: judged on what the frame cost, not on how often the browser asked for one.
+        if (!still && !pinned && quality > 0 && gap > 0) {
+          const verdict = ladder.push({ interval: gap, cpu: performance.now() - drawStart, gpu: gpuDone.latest });
+          if (verdict === "down") {
+            quality = (quality - 1) as QualityLevel;
+            sessionQuality = quality;
+          }
+        }
 
         if (!still && parked()) {
           sampler?.rest();
-          ladder.sum = 0;
-          ladder.count = 0;
+          ladder.reset();
           return false;
         }
         return undefined;
@@ -666,11 +697,19 @@ export function createCubeSceneRenderer(): SceneRenderer {
       if (!still && !(wasParked && parked())) wake();
     },
 
-    setSafeZone(rect) {
-      const next = rect ?? NO_SAFE_ZONE;
-      if (next.x0 === safe.x0 && next.y0 === safe.y0 && next.x1 === safe.x1 && next.y1 === safe.y1) return;
-      safe = next;
+    setSafeZone(zones) {
+      const next = zones === null ? [] : Array.isArray(zones) ? zones : [zones as NdcRect];
+      const same = (a: readonly NdcRect[], b: readonly NdcRect[]) =>
+        a.length === b.length && a.every((r, i) => r.x0 === b[i].x0 && r.y0 === b[i].y0 && r.x1 === b[i].x1 && r.y1 === b[i].y1);
+      if (same(next, safe)) return;
+      safe = next.slice(0, MAX_ZONES);
+      fillZones();
       if (still || parked()) wake();
+    },
+
+    setFraming(zones) {
+      framing = zones;
+      wake();
     },
 
     setHover(index) {
@@ -704,21 +743,27 @@ export function createCubeSceneRenderer(): SceneRenderer {
     setQuality(level) {
       quality = level;
       pinned = true;
+      ladder.reset();
       wake();
     },
 
     setPaused(value) {
       if (paused === value) return;
       paused = value;
+      ladder.reset();
       if (!value) wake();
     },
 
     dispose() {
       abort.abort(stage?.contextLost ? "context-lost" : "disposed");
       delete (window as unknown as { __pkScene?: unknown }).__pkScene;
+      sampler?.dispose();
+      sampler = null;
       if (stage) {
         const { gl } = stage;
         stage.dispose();
+        timer?.dispose();
+        timer = null;
         // After a context loss these objects are already gone; deleting them on the restored context is an error.
         if (!stage.contextLost) {
           for (const b of buffers) gl.deleteBuffer(b);

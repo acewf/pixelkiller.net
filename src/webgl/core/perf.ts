@@ -29,13 +29,68 @@ export interface PerfReport {
   quality: number;
 }
 
+/** GPU time per frame from EXT_disjoint_timer_query_webgl2, where the browser offers it. */
+export interface GpuTimer {
+  begin(): void;
+  end(): void;
+  /** The most recent finished measurement in ms (null until one arrives), plus every one since the last call. */
+  drain(): { latest: number | null; all: number[] };
+  dispose(): void;
+}
+
+export function createGpuTimer(gl: WebGL2RenderingContext): GpuTimer | null {
+  const ext = gl.getExtension("EXT_disjoint_timer_query_webgl2") as {
+    TIME_ELAPSED_EXT: number;
+    GPU_DISJOINT_EXT: number;
+  } | null;
+  if (!ext) return null;
+  const pending: WebGLQuery[] = [];
+  let open: WebGLQuery | null = null;
+  let latest: number | null = null;
+  return {
+    begin() {
+      if (open || pending.length > 8) return;
+      open = gl.createQuery();
+      gl.beginQuery(ext.TIME_ELAPSED_EXT, open);
+    },
+    end() {
+      if (!open) return;
+      gl.endQuery(ext.TIME_ELAPSED_EXT);
+      pending.push(open);
+      open = null;
+    },
+    drain() {
+      const all: number[] = [];
+      while (pending.length) {
+        const query = pending[0];
+        if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) break;
+        pending.shift();
+        if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) all.push(Number(gl.getQueryParameter(query, gl.QUERY_RESULT)) / 1e6);
+        gl.deleteQuery(query);
+      }
+      if (all.length) latest = all[all.length - 1];
+      return { latest, all };
+    },
+    dispose() {
+      if (gl.isContextLost()) return;
+      if (open) gl.endQuery(ext.TIME_ELAPSED_EXT);
+      for (const q of pending) gl.deleteQuery(q);
+      if (open) gl.deleteQuery(open);
+      pending.length = 0;
+      open = null;
+    },
+  };
+}
+
 export interface FrameSampler {
   /** Call at the start of the draw, with the quality level in force. */
   begin(quality: number): void;
-  /** Call after the last GL call of the draw. */
-  end(): void;
+  /** Call after the last GL call of the draw, with any GPU timings that finished since the last frame (ms). */
+  end(gpuResults?: number[]): void;
   /** Forget the previous frame's time (after the loop was parked), so the gap is not counted. */
   rest(): void;
+  /** Removes the readout. */
+  dispose(): void;
 }
 
 declare global {
@@ -55,7 +110,7 @@ function series(values: number[]): PerfSeries {
   return { p50: percentile(sorted, 0.5), p95: percentile(sorted, 0.95), max: sorted[sorted.length - 1] ?? 0 };
 }
 
-export function createFrameSampler(gl: WebGL2RenderingContext, samples = 600): FrameSampler {
+export function createFrameSampler(samples = 600): FrameSampler {
   const intervals: number[] = [];
   const cpu: number[] = [];
   const gpu: number[] = [];
@@ -63,30 +118,12 @@ export function createFrameSampler(gl: WebGL2RenderingContext, samples = 600): F
   let started = 0;
   let quality = 2;
   let finished = false;
-  const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2") as {
-    TIME_ELAPSED_EXT: number;
-    GPU_DISJOINT_EXT: number;
-  } | null;
-  const pending: WebGLQuery[] = [];
-  let open: WebGLQuery | null = null;
-
   const readout = document.createElement("pre");
   readout.setAttribute("aria-hidden", "true");
   readout.dataset.pkPerf = "";
   readout.style.cssText =
     "position:fixed;left:12px;bottom:44px;z-index:200;margin:0;padding:6px 8px;pointer-events:none;font:11px/1.4 ui-monospace,monospace;color:#ecedee;background:rgb(0 0 0 / .72);";
   document.body.append(readout);
-
-  const collect = () => {
-    while (pending.length) {
-      const query = pending[0];
-      if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) break;
-      pending.shift();
-      const disjoint = gl.getParameter(timer!.GPU_DISJOINT_EXT);
-      if (!disjoint) gpu.push(Number(gl.getQueryParameter(query, gl.QUERY_RESULT)) / 1e6);
-      gl.deleteQuery(query);
-    }
-  };
 
   const report = (): PerfReport => ({
     frames: intervals.length,
@@ -116,29 +153,22 @@ export function createFrameSampler(gl: WebGL2RenderingContext, samples = 600): F
       if (previous && now - previous < GAP_MS && !finished) intervals.push(now - previous);
       previous = now;
       started = now;
-      if (timer && !finished) {
-        collect();
-        open = gl.createQuery();
-        gl.beginQuery(timer.TIME_ELAPSED_EXT, open);
-      }
     },
-    end() {
-      if (timer && open) {
-        gl.endQuery(timer.TIME_ELAPSED_EXT);
-        pending.push(open);
-        open = null;
-      }
+    end(gpuResults = []) {
       if (finished) return;
+      gpu.push(...gpuResults);
       cpu.push(performance.now() - started);
       if (intervals.length % 30 === 0) show(false);
       if (intervals.length >= samples) {
         finished = true;
-        collect();
         show(true);
       }
     },
     rest() {
       previous = 0;
+    },
+    dispose() {
+      readout.remove();
     },
   };
 }

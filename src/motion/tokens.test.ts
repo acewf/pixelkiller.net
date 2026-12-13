@@ -60,6 +60,17 @@ describe("no literal durations or easings outside the token block", () => {
     expect(outside.match(new RegExp(LITERAL, "g")) ?? []).toEqual([]);
   });
 
+  it("src/webgl", () => {
+    // The GLSL easing constants are generated from the tokens (chunks.ts), so no literal curve appears there either.
+    const hits = files(join(__dirname, "../webgl"))
+      .filter((file) => !file.endsWith(".test.ts"))
+      .flatMap((file) => {
+        const found = stripComments(readFileSync(file, "utf8")).match(new RegExp(LITERAL, "g")) ?? [];
+        return found.map((m) => `${file}: ${m}`);
+      });
+    expect(hits).toEqual([]);
+  });
+
   it("src/components", () => {
     const hits = files(join(__dirname, "../components")).flatMap((file) => {
       const found = stripComments(readFileSync(file, "utf8")).match(new RegExp(LITERAL, "g")) ?? [];

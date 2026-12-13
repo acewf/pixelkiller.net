@@ -47,7 +47,7 @@ export interface SiteContent {
     primary: Link;
     secondary: Link;
     /** The DOM plan view under the cube: keyboard and screen-reader navigation to each cell. */
-    plan: { label: string; empty: string };
+    plan: { label: string };
   };
   career: Career;
   work: SectionMeta & {
@@ -111,7 +111,7 @@ export const site: SiteContent = {
     lead: "Pedro Sousa Martins. Flash sites and e-learning, campaigns, kiosks, casino games, AAA game sites at Square Enix, Ledger Wallet, and now products of my own. Each cell of the cube is one of them.",
     primary: { label: "See the work", href: "/#work", event: "cta-see-work" },
     secondary: { label: "Get in touch", href: `mailto:${email}`, event: "cta-get-in-touch" },
-    plan: { label: "The cube, one plan per era: each filled square is a project", empty: "Empty cell" },
+    plan: { label: "The cube, one plan per era: each filled square is a project" },
   },
   career,
   work: {

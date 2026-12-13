@@ -9,7 +9,7 @@ export function Hero() {
     <section
       id="top"
       aria-labelledby="hero-title"
-      className="relative flex min-h-[860px] flex-col overflow-hidden bg-ground max-[720px]:min-h-[960px]"
+      className="relative flex min-h-[max(860px,100svh)] flex-col overflow-hidden bg-ground max-[720px]:min-h-[max(960px,100svh)]"
     >
       {/* The WebGL tiers draw the cube on one fixed canvas over the page. */}
       <CubeStage />
@@ -28,7 +28,7 @@ export function Hero() {
         </div>
       </div>
       <div className="shell relative z-[2] flex flex-1 flex-col justify-end pt-[168px] pb-[52px]">
-        <p className="fade-in label-mono mb-[22px] text-muted">{hero.eyebrow}</p>
+        <p data-hero-safe className="fade-in label-mono mb-[22px] w-fit text-muted">{hero.eyebrow}</p>
         <h1
           id="hero-title"
           data-hero-safe
@@ -41,7 +41,7 @@ export function Hero() {
           ))}
         </h1>
 
-        <div className="mt-9 flex flex-wrap items-end justify-between gap-x-14 gap-y-9">
+        <div className="mt-9 flex flex-wrap items-start justify-between gap-x-14 gap-y-9">
           <div data-hero-safe className="fade-in max-w-[580px] flex-[1_1_420px]">
             <p className="text-[clamp(17px,1.35vw,19px)] leading-[1.55] text-pretty text-ink-quiet">{hero.lead}</p>
             <div className="mt-7 flex flex-wrap gap-3">

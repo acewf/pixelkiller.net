@@ -1,3 +1,5 @@
+import { dur } from "../../motion/tokens";
+
 /**
  * The cube scene's camera: a 26° perspective from above and to one side, a lens
  * shift that puts the cube off-centre without skewing it, pointer parallax,
@@ -22,7 +24,7 @@ const TARGET: Vec3 = [0, -0.5, 0];
 /** Pointer parallax, in degrees at the edge of the viewport, eased over ~300 ms. */
 const PARALLAX_YAW = rad(9);
 const PARALLAX_PITCH = rad(3);
-const PARALLAX_TAU = 0.3;
+const PARALLAX_TAU = dur[3] / 1000;
 
 /**
  * Lens shift in NDC: where the cube's centre sits. (0.44, 0.10) is 72% across
@@ -34,7 +36,7 @@ const LENS_MOBILE = { x: 0, y: 0.46 };
 /** Over the first viewport of scroll: pitch +12.6°, distance +10, and the scene rises at about half page speed. */
 const SCROLL_PITCH = rad(12.6);
 const SCROLL_DISTANCE = 10;
-const SCROLL_LIFT = 1.2;
+const SCROLL_LIFT = 1.35;
 
 /** Drag: radians per pixel, the orbit limits, and the spring that brings it home. */
 const DRAG_RATE = 0.006;
@@ -178,8 +180,12 @@ export interface CameraRig {
   dragEnd(): void;
   /** Advances the eased and sprung values by `dt` seconds. `still` holds everything at rest. */
   step(dt: number, still: boolean): void;
-  /** Camera for the current state at this aspect ratio, viewport width (CSS px) and scroll (0..1). */
-  update(aspect: number, cssWidth: number, scroll: number): CameraState;
+  /**
+   * Camera for the current state at this aspect ratio, viewport width (CSS px) and
+   * scroll (0..1). `stacked` forces the narrow framing (cube centred above the
+   * headline); by default it is chosen below MOBILE_WIDTH.
+   */
+  update(aspect: number, cssWidth: number, scroll: number, stacked?: boolean): CameraState;
   /** Current yaw and pitch offsets in radians (parallax plus drag), for tests and the debug hook. */
   readonly offsets: { yaw: number; pitch: number };
 }
@@ -233,8 +239,8 @@ export function createCameraRig(): CameraRig {
       offsets.yaw = parallax.x * PARALLAX_YAW + drag.yaw;
       offsets.pitch = parallax.y * PARALLAX_PITCH + drag.pitch;
     },
-    update(aspect, cssWidth, scroll) {
-      const mobile = cssWidth < MOBILE_WIDTH;
+    update(aspect, cssWidth, scroll, stacked) {
+      const mobile = stacked ?? cssWidth < MOBILE_WIDTH;
       const yaw = YAW + offsets.yaw;
       const pitch = PITCH + offsets.pitch + scroll * SCROLL_PITCH;
       const distance = (mobile ? DISTANCE_MOBILE : DISTANCE) + scroll * SCROLL_DISTANCE;

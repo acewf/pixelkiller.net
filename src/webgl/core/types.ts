@@ -61,7 +61,12 @@ export interface SceneRenderer {
   /** 0 with the scene's section at the top of the viewport, 1 once scrolled past it. */
   setScroll?(progress: number): void;
   /** Area to keep quiet behind foreground type, or null. */
-  setSafeZone?(rect: NdcRect | null): void;
+  setSafeZone?(rects: NdcRect | readonly NdcRect[] | null): void;
+  /**
+   * Cube scene: the type's boxes as they sit at scroll 0 (NDC). When the cube would touch one
+   * the scene switches to the stacked framing (cube above the headline).
+   */
+  setFraming?(rects: readonly NdcRect[]): void;
   /** Cube scene: hover a cell from outside the canvas (the plan view, a Work row), or release it with null. */
   setHover?(index: number | null): void;
   /** Cube scene: whether the pointer may hover and press cells (false while it is over a link or button). */
