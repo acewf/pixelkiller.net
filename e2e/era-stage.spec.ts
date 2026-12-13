@@ -4,8 +4,8 @@ import { hSpan, type Extent } from "../src/webgl/eras/build";
 import { allScripts, collectScripts, ERA_MODULE, ERA_STAGE, path, project } from "./helpers";
 
 /**
- * The era stage (#30, #31, #32): the canvas under Work, its director, the voxel hand-over, and the era modules (Undrd,
- * Ledger, Square Enix, Gamesys, Nutri-Ventures, Mobbit, Leo Burnett). Under `?perf` the director exposes `window.__pkEra` (builds, `h`, cubes drawn last
+ * The era stage (#30 to #33): the canvas under Work, its director, the voxel hand-over, and the era modules (Undrd,
+ * Ledger, Square Enix, Gamesys, Nutri-Ventures, Mobbit, Leo Burnett, Pkage, Novabase). Under `?perf` the director exposes `window.__pkEra` (builds, `h`, cubes drawn last
  * frame, the Gamesys win's cubes, frames drawn, each module's own state). The WebGL checks run in the chrome-hic
  * project; the css project checks that none of this is ever downloaded.
  */
@@ -36,9 +36,9 @@ const BURST = { wide: 40, narrow: 18 };
 const UNDRD_ROW = "undrd-control";
 const NUTRI_ROW = "nutri-ventures";
 /** Eras by their place in Work (0-based), as the hand-overs count them. */
-const ERA = { undrd: 0, ledger: 1, squareEnix: 2, gamesys: 3, nutri: 4, mobbit: 5, leo: 6 } as const;
+const ERA = { undrd: 0, ledger: 1, squareEnix: 2, gamesys: 3, nutri: 4, mobbit: 5, leo: 6, pkage: 7, novabase: 8 } as const;
 /** The eras with a module of their own. */
-const MODULES = ["undrd", "ledger", "square-enix", "gamesys", "nutri-ventures", "mobbit", "leo-burnett"];
+const MODULES = ["undrd", "ledger", "square-enix", "gamesys", "nutri-ventures", "mobbit", "leo-burnett", "pkage", "novabase"];
 interface Quest {
   plates: number[];
   relic: number;
@@ -133,7 +133,7 @@ test.describe("css tier", () => {
     });
     await page.goto(path("/"));
     await page.waitForLoadState("networkidle");
-    for (const id of ["era-undrd", "era-ledger", "era-square-enix", "era-gamesys", "era-mobbit", "era-leo-burnett", "roles"]) {
+    for (const id of ["era-undrd", "era-ledger", "era-square-enix", "era-gamesys", "era-mobbit", "era-leo-burnett", "era-pkage", "era-novabase", "roles"]) {
       await page.locator(`#${id}`).evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
       await page.waitForTimeout(250);
     }
@@ -294,7 +294,7 @@ test.describe("era stage", () => {
         expect((await hook(page))!.cubes).toBe(0);
         // All ten: floor to Undrd, Undrd to Ledger, Ledger to Square Enix, Square Enix to Gamesys, Gamesys to
         // Nutri-Ventures (in the dawn), Nutri-Ventures to Mobbit (in the dusk), Mobbit to Leo Burnett, Leo Burnett to
-        // Pkage, Pkage to Novabase (both still the fallback), Novabase to the floor.
+        // Pkage, Pkage to Novabase (into the second dawn), Novabase to the floor (in its dusk).
         for (let j = 0; j < 10; j++) {
           await scrollTo(page, await handOver(page, j));
           s = (await hook(page))!;
@@ -350,7 +350,7 @@ test.describe("era stage", () => {
         await boot(page);
         const eras = await extents(page);
         const vh = size.viewport.height;
-        for (const j of [0, 1, 2, 3, 4, 5, 6, 7]) {
+        for (const j of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
           const at = await handOver(page, j, 0.4);
           await scrollTo(page, at - 1.2 * vh);
           await scrollTo(page, at);
@@ -371,7 +371,7 @@ test.describe("era stage", () => {
         const eras = await extents(page);
         const vh = size.viewport.height;
         const peaks = Object.values(ERA).map((i) => (eras[i].top + eras[i].bot) / 2 - vh / 2);
-        for (const y of [...peaks, ...(await Promise.all([1, 2, 3, 4, 5, 6, 7].map((j) => handOver(page, j))))]) {
+        for (const y of [...peaks, ...(await Promise.all([1, 2, 3, 4, 5, 6, 7, 8, 9].map((j) => handOver(page, j))))]) {
           await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), Math.round(y));
           await page.waitForTimeout(900);
           const canvas = page.locator("canvas.pk-era-stage");
@@ -584,6 +584,104 @@ test.describe("era stage", () => {
         await expect.poll(async () => (await stateOf<Table>(page, "leo-burnett")).morph, { timeout: 3000 }).toBe(0);
         expect(peak).toBeLessThan(1);
         expect((await stateOf<Table>(page, "leo-burnett")).product).toBe("trainer");
+      });
+
+      test("Pkage: the cubes turn to their artists through the section and face front at every let-go and landing; Play turns them all", async ({ page }) => {
+        test.setTimeout(90_000);
+        await boot(page);
+        const vh = size.viewport.height;
+        const k = (await extents(page))[ERA.pkage];
+        await scrollTo(page, k.top);
+        await expect.poll(async () => (await hook(page))!.loaded).toContain("pkage");
+        type Deck = { playing: boolean; shown: number[]; loop: number; pads: number[] };
+        // Through the section the cubes turn one after another, and turn back before the next era.
+        await scrollTo(page, k.top + 0.7 * (k.bot - k.top) - vh / 2);
+        await expect.poll(async () => Math.min(...(await stateOf<Deck>(page, "pkage")).shown), { timeout: 4000 }).toBe(1);
+        for (const j of [ERA.pkage, ERA.pkage + 1])
+          for (const at of [0.05, 0.3, 0.5, 0.7, 0.95]) {
+            await scrollTo(page, await handOver(page, j, at));
+            expect(Math.max(...(await stateOf<Deck>(page, "pkage")).shown), `hand-over ${j} at ${at}`).toBe(0);
+          }
+        // Play: the player runs, and every cube turns to its artist, one after another.
+        await scrollTo(page, k.top);
+        await page.locator("#toy-pkage").evaluate((el) => (el as HTMLButtonElement).click());
+        await expect.poll(async () => (await stateOf<Deck>(page, "pkage")).playing).toBe(true);
+        await expect.poll(async () => Math.min(...(await stateOf<Deck>(page, "pkage")).shown), { timeout: 6000 }).toBe(1);
+        expect((await stateOf<Deck>(page, "pkage")).loop).toBeGreaterThan(0);
+        await page.locator("#toy-pkage").evaluate((el) => (el as HTMLButtonElement).click());
+        // Paused, they turn back to what the scroll shows: the top cube, the last to turn by scroll, faces front here.
+        await expect.poll(async () => (await stateOf<Deck>(page, "pkage")).shown[13], { timeout: 6000 }).toBe(0);
+      });
+
+      test("Pkage: no pad flashes more than three times in any second, at the peak and after Play (WCAG 2.3.1)", async ({ page }) => {
+        test.setTimeout(60_000);
+        await boot(page);
+        const k = (await extents(page))[ERA.pkage];
+        await scrollTo(page, k.top);
+        await expect.poll(async () => (await hook(page))!.loaded).toContain("pkage");
+        // Every frame for 3 s (the browser's own frames; the stage's own rate here, which may be under 60 a second, so
+        // the 60 fps bound itself is proven on the beat's function in pkage.test.ts), each pad's light as drawn.
+        const capture = () =>
+          page.evaluate(
+            () =>
+              new Promise<{ t: number; pads: number[] }[]>((resolve) => {
+                const era = (window as unknown as { __pkEra: { state(id: string): { pads: number[] } } }).__pkEra;
+                const out: { t: number; pads: number[] }[] = [];
+                const t0 = performance.now();
+                const step = () => {
+                  out.push({ t: performance.now() - t0, pads: era.state("pkage").pads });
+                  if (performance.now() - t0 < 3000) requestAnimationFrame(step);
+                  else resolve(out);
+                };
+                requestAnimationFrame(step);
+              }),
+          );
+        const worst = (frames: { t: number; pads: number[] }[]) => {
+          let most = 0;
+          for (let i = 0; i < 9; i++) {
+            const at: number[] = [];
+            let armed = true;
+            for (const f of frames) {
+              if (armed && f.pads[i] >= 0.5) {
+                at.push(f.t);
+                armed = false;
+              } else if (f.pads[i] < 0.3) armed = true;
+            }
+            for (const a of at) most = Math.max(most, at.filter((b) => b >= a && b < a + 1000).length);
+          }
+          return most;
+        };
+        const peak = await capture();
+        expect(peak.length).toBeGreaterThan(20);
+        expect(worst(peak)).toBeLessThanOrEqual(3);
+        await page.locator("#toy-pkage").evaluate((el) => (el as HTMLButtonElement).click());
+        const played = await capture();
+        expect(worst(played)).toBeLessThanOrEqual(3);
+        expect(Math.max(...played.map((f) => f.pads[4]))).toBeGreaterThan(0.5);
+      });
+
+      test("Novabase: the tiles complete by scroll, Next lesson completes one more, and the chart is drawn once it is built", async ({ page }) => {
+        test.setTimeout(60_000);
+        await boot(page);
+        const vh = size.viewport.height;
+        const n = (await extents(page))[ERA.novabase];
+        type Course = { modules: number; tiles: number; chart: number };
+        await scrollTo(page, n.top - 0.2 * vh);
+        await expect.poll(async () => (await hook(page))!.loaded).toContain("novabase");
+        await scrollTo(page, n.top - 0.2 * vh);
+        const top = await stateOf<Course>(page, "novabase");
+        expect(top.modules).toBe(3);
+        await scrollTo(page, n.top + 0.5 * (n.bot - n.top) - vh / 2);
+        const mid = await stateOf<Course>(page, "novabase");
+        expect(mid.tiles).toBeGreaterThan(top.tiles);
+        expect(mid.chart).toBe(1);
+        await scrollTo(page, n.top - 0.2 * vh);
+        const before = (await stateOf<Course>(page, "novabase")).tiles;
+        for (let i = 0; i < 9; i++) await page.locator("#toy-novabase").evaluate((el) => (el as HTMLButtonElement).click());
+        await expect.poll(async () => (await stateOf<Course>(page, "novabase")).modules).toBe(12);
+        await expect.poll(async () => (await stateOf<Course>(page, "novabase")).tiles).toBe(9);
+        expect(before).toBeLessThan(9);
+        await expect(page.locator("#toy-novabase-status")).toHaveText("Module 12 of 12 complete. Course complete.");
       });
 
       test("what stands on the floor is gone while a hand-over touching its era is in flight", async ({ page }) => {
