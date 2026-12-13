@@ -2,6 +2,9 @@ import { test, type Page } from "@playwright/test";
 
 export type Tier = "hic" | "overlay" | "css";
 export const MARKER = (tier: Tier) => `pk-tier-module:${tier}`;
+/** A literal that sits in webgl/core/htmlStage.ts and nowhere else, and one line of the textured shader: the hic stage's own code. */
+export const HTML_STAGE = "pk-html-stage";
+export const SAMPLING = "textureLod(uTex, c / uView, uMip)";
 
 // What each project's browser is served on a plain visit (see playwright.config.ts).
 export const SERVED: Record<string, Tier> = { "chrome-hic": "hic", "chrome-no-hic": "hic", firefox: "overlay", webkit: "overlay", css: "css" };

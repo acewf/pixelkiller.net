@@ -369,9 +369,9 @@ export function CubeStage() {
         return;
       }
       void Promise.all([import("./mountScene"), import("@/webgl/renderers"), import("@/webgl/core/stage")]).then(
-        ([{ mountScene }, { heroRenderers }, { SCENE_ATTRIBUTES }]) => {
+        ([{ mountScene }, { heroRenderers }, { sceneAttributes }]) => {
           if (cancelled) return;
-          teardown = start(mountScene, (theme) => heroRenderers[theme.renderer], SCENE_ATTRIBUTES);
+          teardown = start(mountScene, (theme) => heroRenderers[theme.renderer], sceneAttributes());
         },
       );
     };

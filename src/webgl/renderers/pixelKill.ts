@@ -11,10 +11,12 @@
  * the new one falls in from the viewer. A fourth mode, `dither`, swaps cells in hash order
  * (the reduced-motion swap).
  *
- * Draws are flat: the voxels are a curtain in one tone, which is all the overlay tier can do,
- * since it cannot read the page's pixels. The shader also holds the textured path (the voxels
- * carry the page, sampled from a texture slot, `uFlat` = 0) that the html-in-canvas tier uses;
- * nothing here binds a page texture yet, so `PixelKill.draw` always runs flat.
+ * Draws are flat by default: the voxels are a curtain in one tone, which is all the overlay tier can
+ * do, since it cannot read the page's pixels. The html-in-canvas stage passes a `TexturedKit`
+ * (renderers/pixelKillTextured, imported by that stage alone), which splices the page-sampling GLSL
+ * into the same shaders; a frame that carries a `texture` then draws the voxels with the page's own
+ * pixels (`uFlat` = 0). Without the kit the sampling code is not in the shader, and not in the
+ * download.
  *
  * Only the two stages import this file. Durations come from the caller (progress runs 0..1);
  * the per-voxel easings are the token curves from glsl/chunks.
@@ -39,7 +41,23 @@ const CELL_MAX = 16;
 const CELLS_ACROSS = 64;
 const SEED = 1337;
 
-const VERTEX = /* glsl */ `#version 300 es
+/** The GLSL the textured path adds; the flat renderer needs none of it (see renderers/pixelKillTextured). */
+export interface TexturedKit {
+  /** Declares `vec4 avg`: the premultiplied average of the page under the cell. */
+  sampleCell: string;
+  /** Fragment statement that sets `col` from the page texture for a front face. */
+  frontFace: string;
+  /** The dither's fragment shader, which shows the page's pixels in the cells that have flipped. */
+  dither: string;
+}
+
+const FLAT_KIT: TexturedKit = {
+  sampleCell: "vec4 avg = vec4(0.0);",
+  frontFace: "col = uGround * vShade;",
+  dither: "",
+};
+
+const vertexSource = (kit: TexturedKit) => /* glsl */ `#version 300 es
 precision highp float;
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aCell; layout(location=3) in vec4 aRnd;
 uniform sampler2D uTex;
@@ -50,7 +68,7 @@ ${EASING}
 vec3 rot(vec3 v, vec3 k, float a){ float c = cos(a), s = sin(a); return v*c + cross(k, v)*s + k*dot(k, v)*(1.0 - c); }
 void main(){
   vec2 c = (aCell + 0.5) * uCell;
-  vec4 avg = textureLod(uTex, c / uView, uMip);          // premultiplied cell average (textured path)
+  ${kit.sampleCell}
   float T = uT;
   float dist = length(c - uOrigin) / length(uView);
   vec3 axis = normalize(aRnd.zxy * 2.0 - 1.0 + vec3(0.0, 0.0, 1e-3));
@@ -111,7 +129,7 @@ void main(){
   vAccent = acc; vEdge = edge;
 }`;
 
-const FRAGMENT = /* glsl */ `#version 300 es
+const fragmentSource = (kit: TexturedKit) => /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uTex; uniform vec3 uAccent, uInk, uGround, uTone; uniform float uFlat;
 in vec2 vUv; in vec2 vLocal; in vec3 vCol; in float vShade, vAccent, vFront, vEdge;
@@ -120,13 +138,16 @@ void main(){
   vec3 col;
   // The curtain: the cell's tone, held dark so the page it covers reads as a shadow of itself.
   if (uFlat > 0.5) col = mix(uGround, uTone, vFront > 0.5 ? 0.09 : 0.2) * vShade;
-  else if (vFront > 0.5) { vec4 t = texture(uTex, vUv); col = (t.rgb + uGround * (1.0 - t.a)) * vShade; }
+  else if (vFront > 0.5) { ${kit.frontFace} }
   else col = vCol * vShade;
   vec2 e2 = step(vec2(0.07), vLocal) * step(vLocal, vec2(0.93));
   col = mix(col, uInk, (1.0 - e2.x * e2.y) * vEdge * (uFlat > 0.5 ? 0.22 : 0.14));
   col = mix(col, uAccent, vAccent);
   o = vec4(col, 1.0);
 }`;
+
+/** The voxel program's two shader sources, flat unless a textured kit is given (exported for tests). */
+export const voxelShaders = (kit?: TexturedKit) => ({ vertex: vertexSource(kit ?? FLAT_KIT), fragment: fragmentSource(kit ?? FLAT_KIT) });
 
 const DITHER_VERTEX = /* glsl */ `#version 300 es
 void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
@@ -145,7 +166,7 @@ void main(){
 }`;
 
 const UNIFORMS = ["uTex", "uView", "uGrid", "uOrigin", "uCell", "uT", "uPersp", "uMip", "uFlat", "uDir", "uMode", "uGround", "uAccent", "uInk", "uTone"] as const;
-const DITHER_UNIFORMS = ["uView", "uCell", "uMix", "uDpr", "uTone"] as const;
+const DITHER_UNIFORMS = ["uView", "uCell", "uMix", "uDpr", "uTone", "uTex", "uGround"] as const;
 
 /** The cube's 36 vertices: position then normal, 24 bytes each. */
 function cubeGeometry(): Float32Array {
@@ -176,8 +197,14 @@ export interface PixelKillFrame {
   origin: readonly [number, number];
   /** The curtain's tone (the killed cell's colour). */
   tone: Rgb;
-  /** Dither only: 0..1 share of cells already flipped. */
+  /** Dither only: 0..1 share of cells already flipped (textured: the share that show the page). */
   mix?: number;
+  /** The page's pixels (textured kit only): the voxels carry them instead of the tone. */
+  texture?: WebGLTexture | null;
+  /** Level of the texture's mip chain that averages one voxel cell (the sides' colour). */
+  mip?: number;
+  /** Clears to the ground colour, opaque, instead of transparent: the real page below is hidden. */
+  opaque?: boolean;
 }
 
 export interface PixelKill {
@@ -186,6 +213,10 @@ export interface PixelKill {
   draw(frame: PixelKillFrame): void;
   /** Leaves the canvas empty. */
   clear(): void;
+  /** Fills the canvas with the ground colour, opaque (the closed curtain over a textured page). */
+  fill(): void;
+  /** The voxel cell size in CSS pixels (follows the viewport). */
+  readonly cell: number;
   dispose(): void;
 }
 
@@ -203,10 +234,11 @@ export async function createPixelKill(
   gl: WebGL2RenderingContext,
   colours: PixelKillColours,
   signal?: AbortSignal,
+  kit?: TexturedKit,
 ): Promise<PixelKill | null> {
   const [voxelProgram, ditherProgram] = await Promise.all([
-    linkProgram(gl, VERTEX, FRAGMENT, "pixel-kill voxels", signal),
-    linkProgram(gl, DITHER_VERTEX, DITHER_FRAGMENT, "pixel-kill dither", signal),
+    linkProgram(gl, voxelShaders(kit).vertex, voxelShaders(kit).fragment, "pixel-kill voxels", signal),
+    linkProgram(gl, DITHER_VERTEX, kit?.dither || DITHER_FRAGMENT, "pixel-kill dither", signal),
   ]);
   if (!voxelProgram || !ditherProgram || gl.isContextLost()) return null;
   const voxel = { p: voxelProgram, u: uniformLocations(gl, voxelProgram, UNIFORMS) };
@@ -264,18 +296,27 @@ export async function createPixelKill(
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
   };
 
-  const clear = () => {
-    gl.clearColor(0, 0, 0, 0);
+  const clear = (opaque?: Rgb) => {
+    if (opaque) gl.clearColor(opaque[0], opaque[1], opaque[2], 1);
+    else gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   };
 
   return {
     resize,
-    clear,
+    get cell() {
+      return cell;
+    },
+    clear: () => clear(),
+    fill() {
+      gl.viewport(0, 0, Math.round(width * dpr), Math.round(height * dpr));
+      clear(colours.ground);
+    },
     draw(frame) {
       gl.viewport(0, 0, Math.round(width * dpr), Math.round(height * dpr));
-      clear();
       const { ground, ink, accent } = colours;
+      clear(frame.opaque ? ground : undefined);
+      const textured = !!kit && !!frame.texture;
       if (frame.mode === "dither") {
         gl.disable(gl.DEPTH_TEST);
         gl.disable(gl.BLEND);
@@ -285,6 +326,12 @@ export async function createPixelKill(
         gl.uniform1f(dither.u.uDpr, dpr);
         gl.uniform1f(dither.u.uMix, frame.mix ?? frame.progress);
         gl.uniform3f(dither.u.uTone, ...mixTone(ground, frame.tone));
+        gl.uniform3f(dither.u.uGround, ...ground);
+        if (textured) {
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, frame.texture ?? null);
+          gl.uniform1i(dither.u.uTex, 0);
+        }
         gl.bindVertexArray(emptyVao);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.bindVertexArray(null);
@@ -296,7 +343,7 @@ export async function createPixelKill(
       gl.useProgram(voxel.p);
       const u = voxel.u;
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, blank);
+      gl.bindTexture(gl.TEXTURE_2D, textured ? (frame.texture ?? blank) : blank);
       gl.uniform1i(u.uTex, 0);
       gl.uniform2f(u.uView, width, height);
       gl.uniform2f(u.uGrid, cols, rows);
@@ -304,8 +351,8 @@ export async function createPixelKill(
       gl.uniform1f(u.uCell, cell);
       gl.uniform1f(u.uT, Math.min(1, Math.max(0, frame.progress)) * SPAN[frame.mode]);
       gl.uniform1f(u.uPersp, Math.max(width, height) * 1.35);
-      gl.uniform1f(u.uMip, 0);
-      gl.uniform1f(u.uFlat, 1);
+      gl.uniform1f(u.uMip, frame.mip ?? 0);
+      gl.uniform1f(u.uFlat, textured ? 0 : 1);
       gl.uniform1f(u.uDir, frame.dir);
       gl.uniform1i(u.uMode, MODE_INDEX[frame.mode]);
       gl.uniform3f(u.uGround, ...ground);

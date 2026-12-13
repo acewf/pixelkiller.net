@@ -17,7 +17,7 @@ import { createLoader, type LoadTask } from "../../motion/loader";
 import { createLadder } from "../core/ladder";
 import { createFrameSampler, createGpuTimer, type FrameSampler } from "../core/perf";
 import { linkProgram, uniformLocations } from "../core/program";
-import { createStage, SCENE_ATTRIBUTES, type Stage } from "../core/stage";
+import { createStage, sceneAttributes, type Stage } from "../core/stage";
 import type { CellEvent, IntroPhase, NdcRect, QualityLevel, RendererOptions, SceneRenderer } from "../core/types";
 import { EASING, GRAIN, GRID_LINE, SAFE_ZONE } from "../glsl/chunks";
 import { createCameraRig, MOBILE_WIDTH, poseCamera, projectToNdc, rayFloor, rayThrough, type CameraState } from "../scene/camera";
@@ -453,7 +453,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         quality = options.quality;
         pinned = true;
       }
-      const created = createStage(canvas, { attributes: SCENE_ATTRIBUTES, maxDpr: DPR_CAP });
+      const created = createStage(canvas, { attributes: sceneAttributes(), maxDpr: DPR_CAP });
       if (!created) return false;
       stage = created;
       const { gl } = created;

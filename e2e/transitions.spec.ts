@@ -153,7 +153,7 @@ test.describe("navigation plays the transition", () => {
       expect(await page.locator("canvas.pk-curtain").count()).toBe(0);
       expect(flightMs(samples)).toBeGreaterThan(400); // the wipe takes dur-4 to arrive
     } else {
-      // hic runs the overlay curtain for now; both draw voxels on the transparent canvas.
+      // hic and overlay both draw voxels on the curtain canvas (hic carries the page's pixels: e2e/hic.spec.ts).
       expect(samples.some((s) => s.surface === "running")).toBe(true);
       expect(samples.some((s) => s.surface === "closed")).toBe(true);
       expect(flightMs(samples)).toBeGreaterThan(FIRST_MIN);

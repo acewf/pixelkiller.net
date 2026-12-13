@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { allScripts, collectScripts, MARKER, path, project, served } from "./helpers";
+import { allScripts, collectScripts, HTML_STAGE, MARKER, path, project, SAMPLING, served } from "./helpers";
 import { career } from "../src/content/career";
 import { headingIsVisible } from "./occlusion";
 
@@ -24,6 +24,13 @@ test.describe("served tier and chunk isolation", () => {
       // chrome-no-hic is served hic, then loads the overlay enhancer: its own test checks the markers.
       if (other === tier || project() === "chrome-no-hic") continue;
       for (const { url, body } of scripts) expect(body, `${other} marker in ${url}`).not.toContain(MARKER(other));
+    }
+    // The html-in-canvas stage and its textured shader are the hic tier's alone.
+    if (tier !== "hic" && project() !== "chrome-no-hic") {
+      for (const { url, body } of scripts) {
+        expect(body, `html stage in ${url}`).not.toContain(HTML_STAGE);
+        expect(body, `page sampling in ${url}`).not.toContain(SAMPLING);
+      }
     }
   });
 
@@ -79,6 +86,7 @@ test.describe("wrong guess, too high", () => {
     expect(scripts.some((s) => s.body.includes(MARKER("overlay")))).toBe(true);
     expect(scripts.some((s) => s.body.includes(MARKER("css")))).toBe(false);
     expect(scripts.some((s) => s.body.includes(MARKER("hic")))).toBe(false);
+    expect(scripts.some((s) => s.body.includes(HTML_STAGE) || s.body.includes(SAMPLING))).toBe(false); // the corrected page never fetched the stage
 
     const next = await page.reload();
     expect(next?.headers()["server-timing"]).toContain('tier;desc="overlay"');

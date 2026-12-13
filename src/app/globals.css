@@ -1320,6 +1320,18 @@ html[data-cursor="on"] .pk-cursor {
   display: none;
 }
 
+/* The copy of the page the html-in-canvas stage lays out inside its canvas for a snapshot: a clone starts every
+   animation again, so it jumps to their end state instead (time-based ones; scroll-driven ones follow the clone's
+   own position, which is the visitor's). */
+.pk-snap,
+.pk-snap * {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  animation-fill-mode: both !important;
+  transition: none !important;
+}
+
 /* A link that is scrolled to (a click, a focus) clears the fixed header. */
 [data-transition-link] {
   scroll-margin-block: 96px;

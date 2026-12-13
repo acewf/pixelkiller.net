@@ -1,11 +1,13 @@
 /**
  * The page transition controller: one place that decides how a navigation plays, in every tier.
  *
- * - overlay and hic (until the textured stage lands): the stage registers a curtain driver
- *   (webgl/core/overlayStage). The curtain closes over the real DOM, the route swaps behind it,
- *   and once the new route has painted the curtain falls away.
+ * - overlay and hic: the stage registers a curtain driver. The curtain closes over the real DOM, the
+ *   route swaps behind it, and once the new route has painted the curtain falls away. The overlay stage
+ *   (webgl/core/overlayStage) draws voxels in the killed cell's colour; the hic stage
+ *   (webgl/core/htmlStage) draws the real page's pixels as voxels: the page shatters, the new one
+ *   assembles. Both play the same CurtainDriver contract, so every guarantee below holds for either.
  * - css: a clip-path wipe from the click point (cssWipe).
- * - reduced motion: hic swaps cells in a short dither, the others cut.
+ * - reduced motion: hic swaps the page's cells in a short dither, the others cut.
  * - no driver (WebGL lost, the stage still loading) or no enhancer yet: a plain navigation.
  * - a page whose next request would be served another tier (the enhancer corrected the server's
  *   guess): a document navigation, because a client navigation would swap the root layout.

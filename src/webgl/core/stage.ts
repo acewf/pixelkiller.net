@@ -67,6 +67,18 @@ export const SCENE_ATTRIBUTES: WebGLContextAttributes = {
   failIfMajorPerformanceCaveat: true,
 };
 
+/**
+ * The cube scene's set where html-in-canvas runs the page transitions: the drawing buffer is kept, so the
+ * transition can copy the cube's last frame into the snapshot of the page (the cube is WebGL, not DOM, and a
+ * buffer that is not kept reads back blank outside the frame that drew it). Chosen by what the browser
+ * can run (<html data-detected>), so only the hic tier pays for it.
+ */
+export const SCENE_ATTRIBUTES_KEPT: WebGLContextAttributes = { ...SCENE_ATTRIBUTES, preserveDrawingBuffer: true };
+
+/** The set for this page's cube canvas; the same on every mount of one canvas, as a context's attributes are fixed by its first. */
+export const sceneAttributes = (): WebGLContextAttributes =>
+  document.documentElement.dataset.detected === "hic" ? SCENE_ATTRIBUTES_KEPT : SCENE_ATTRIBUTES;
+
 export interface StageOptions {
   /** Context attributes; the same object (or an equal one) on every mount of one canvas. */
   attributes?: WebGLContextAttributes;

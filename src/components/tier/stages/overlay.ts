@@ -9,7 +9,7 @@ import { holdCurtain } from "@/components/nav/curtain";
 export function activate(): () => void {
   performance.mark("pk-tier-module:overlay");
   document.documentElement.dataset.enhancer = "overlay";
-  const release = holdCurtain();
+  const release = holdCurtain(() => import("@/webgl/core/overlayStage").then((m) => m.mountOverlayStage()));
   return () => {
     release();
     delete document.documentElement.dataset.enhancer;
