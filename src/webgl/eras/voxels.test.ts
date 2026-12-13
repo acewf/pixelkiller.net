@@ -1,16 +1,27 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DATUM, ERAS, hexToRgb } from "../../theme/eras";
+import { parseGlb } from "../assets/glb";
 import { cubeTimes } from "./build";
-import type { Vox } from "./types";
-import { gamesysVoxels } from "./gamesys";
-import { leoBurnettVoxels } from "./leo-burnett";
-import { mobbitVoxels } from "./mobbit";
-import { ledgerVoxels } from "./ledger";
+import type { EraModel, EraPiece, Vox } from "./types";
+import * as gamesysEra from "./gamesys";
+import * as leoEra from "./leo-burnett";
+import * as mobbitEra from "./mobbit";
+import * as ledgerEra from "./ledger";
 import { inOneCell, matterAt } from "./matter";
-import { nutriVoxels } from "./nutri-ventures";
-import { squareEnixVoxels } from "./square-enix";
-import { stockAt, undrdVoxels } from "./undrd";
-import { ACC, band, datumVoxels, fillPair, inCells, pairUp, POOL, poolSeeds, poolSize, SHAPES, shares, STRIDE } from "./voxels";
+import { cutModel } from "./meshes";
+import * as nutriEra from "./nutri-ventures";
+import * as squareEnixEra from "./square-enix";
+import * as undrdEra from "./undrd";
+import { ACC, band, datumVoxels, fillPair, inCells, pairUp, POOL, poolSeeds, poolSize, shares, SHAPES, STRIDE } from "./voxels";
+
+/** An era's model cut as the director cuts it, from the shipped file. */
+const cuts = new Map<string, EraPiece[][]>();
+const cut = (spec: EraModel, narrow: boolean) => {
+  const key = `${spec.name}:${narrow}`;
+  if (!cuts.has(key)) cuts.set(key, cutModel(parseGlb(readFileSync(`public/models/eras/${spec.name}.glb`)), spec, narrow));
+  return cuts.get(key)!;
+};
 
 const cellOf = (v: Vox) => [Math.floor(v.p[0] + 0.5), Math.floor(v.p[2] + 0.5)];
 /** Where a piece sits inside its cell: the sign of its offset on each axis. */
@@ -18,21 +29,22 @@ const sideOf = (v: Vox) => cellOf(v).map((c, i) => Math.sign(Math.round((v.p[i *
 
 for (const narrow of [false, true]) {
   const { plan, body } = POOL[narrow ? "narrow" : "wide"];
-  const undrd = undrdVoxels(narrow);
-  const squareEnix = squareEnixVoxels(narrow);
-  const [trainer, car] = leoBurnettVoxels(narrow);
+  const undrd = undrdEra.undrdVoxels(narrow, cut(undrdEra.MODEL, narrow));
+  const squareEnix = squareEnixEra.squareEnixVoxels(narrow, cut(squareEnixEra.MODEL, narrow));
+  const [trainer, car] = leoEra.leoBurnettVoxels(narrow, cut(leoEra.MODEL, narrow));
   const datum = datumVoxels(narrow, DATUM.flight.map(hexToRgb));
   const objects: Record<string, Vox[]> = {
     datum,
     "fallback (pkage)": datumVoxels(narrow, ERAS.pkage.flight.map(hexToRgb), 9),
     "undrd, landing": undrd.inn,
     "undrd, leaving": undrd.out,
-    ledger: ledgerVoxels(narrow).inn,
-    gamesys: gamesysVoxels(narrow).inn,
-    "nutri-ventures": nutriVoxels(narrow).inn,
+    ledger: ledgerEra.ledgerVoxels(narrow, cut(ledgerEra.MODEL, narrow)).inn,
+    gamesys: gamesysEra.gamesysVoxels(narrow, cut(gamesysEra.MODEL, narrow)).inn,
+    "gamesys, leaving": gamesysEra.gamesysVoxels(narrow, cut(gamesysEra.MODEL, narrow)).out,
+    "nutri-ventures": nutriEra.nutriVoxels(narrow).inn,
     "square-enix, landing": squareEnix.inn,
     "square-enix, leaving": squareEnix.out,
-    mobbit: mobbitVoxels(narrow).inn,
+    mobbit: mobbitEra.mobbitVoxels(narrow, cut(mobbitEra.MODEL, narrow)).inn,
     "leo-burnett, trainer": trainer,
     "leo-burnett, car": car,
   };
@@ -42,7 +54,7 @@ for (const narrow of [false, true]) {
     ["Undrd to Ledger", undrd.out, objects.ledger],
     ["Ledger to Square Enix", objects.ledger, squareEnix.inn],
     ["Square Enix to Gamesys", squareEnix.out, objects.gamesys],
-    ["Gamesys to Nutri-Ventures", objects.gamesys, objects["nutri-ventures"]],
+    ["Gamesys to Nutri-Ventures", objects["gamesys, leaving"], objects["nutri-ventures"]],
     ["Nutri-Ventures to Mobbit", objects["nutri-ventures"], objects.mobbit],
     ["Mobbit to Leo Burnett", objects.mobbit, trainer],
     ["Leo Burnett (car) to Pkage", car, objects["fallback (pkage)"]],
@@ -94,7 +106,11 @@ for (const narrow of [false, true]) {
       // The bare floor and the fallback are the plan's tiles alone; Undrd leaves with the bosses and the rim only.
       expect(datum).toHaveLength(plan);
       expect(undrd.out.length).toBeLessThan(undrd.inn.length);
-      expect(new Set(undrd.out.map((v) => v.part))).toEqual(new Set(["boss", "rim"]));
+      expect(new Set(undrd.out.map((v) => v.part))).toEqual(new Set(["boss", "rim", "vise"]));
+      // With their models in, the eras fill the pool from them: the vise, the device, the dais's stones and relic, the
+      // cabinet, the waiting room, the turntable and the product.
+      for (const name of ["undrd, landing", "ledger", "square-enix, landing", "gamesys", "mobbit", "leo-burnett, trainer", "leo-burnett, car"])
+        expect(objects[name].length, name).toBe(plan + body);
       // Round bodies are round: Gamesys's bulbs are blobs.
       expect(objects.gamesys.filter((v) => v.part === "bulb").every((v) => v.k === "blob")).toBe(true);
     });
@@ -105,7 +121,7 @@ for (const narrow of [false, true]) {
         const want = [Math.floor(v.at[0] + 0.5), Math.floor(v.at[1] + 0.5)].join();
         for (const fx of [-0.45, 0, 0.45])
           for (const fz of [-0.45, 0, 0.45]) {
-            const { gate } = stockAt(v.p[0] + fx * v.s[0], v.p[2] + fz * v.s[2]);
+            const { gate } = undrdEra.stockAt(v.p[0] + fx * v.s[0], v.p[2] + fz * v.s[2]);
             expect([Math.floor(gate[0] + 0.5), Math.floor(gate[1] + 0.5)].join(), `${v.part} at ${v.p}`).toBe(want);
           }
       }

@@ -6,19 +6,20 @@
  * - Seep: sprouts and daisies come up at the grid's crossings, nearest the plan first, only where the light has
  *   reached; the ruled lines go slightly hand-drawn.
  * - Object: the nine squares become garden plots; holes open in five of them. The camera drops toward child height.
- * - Alive: five creatures (props/critters.ts) pop up out of the holes one at a time; hills and a sun rise on the
- *   horizon. They blink, breathe and hop; their eyes follow the pointer, and they hop when it passes over them.
+ * - Alive: five creatures (the model's, public/models/eras/nutri-ventures.glb, after props/critters.ts's style) pop up
+ *   out of the holes one at a time, in the scene's depth; hills and a sun rise on the horizon. They breathe and hop,
+ *   and hop when the pointer passes over them.
  * - Toy: "Make them jump".
  * - Voxels: nine raised plots (alternating sand, the orange one orange), no body: the pool splits from them and merges
  *   into them.
  */
 import { site } from "@/content/site";
-import { createCritters, CRITTER_STYLE, type Critter } from "@/components/eras/props/critters";
-import { put, createTag } from "@/components/eras/props/tag";
+import { CRITTER_STYLE } from "@/components/eras/props/critters";
+import { createTag } from "@/components/eras/props/tag";
 import { ERAS } from "@/theme/eras";
 import { clamp01, ss } from "./build";
 import { project, type Pose } from "./camera";
-import type { EraFactory, EraFrame, EraModule, Vox } from "./types";
+import type { EraFactory, EraFrame, EraModel, EraModule, Vox } from "./types";
 import { createKit, planPieces, rgbs } from "./voxels";
 
 /** The chunk's marker: the e2e suite checks this module is fetched only when its section is near. */
@@ -150,6 +151,12 @@ interface Hop {
   at: number;
 }
 
+/** The model's critters, in `CRITTER_STYLE`'s order: one part each, so each hops on its own. */
+const DRAW = ["critter-curl", "critter-twin", "critter-leaf", "critter-bud", "critter-tuft"] as const;
+
+/** Its model: what the mesh pass draws, and what is cut into pieces (types.ts `EraModel`). */
+export const MODEL: EraModel = { name: "nutri-ventures", draw: DRAW, cut: [] };
+
 export const createEra: EraFactory = () => {
   performance.mark(MARKER);
   const copy = site.work.eras.stage.nutri;
@@ -159,7 +166,45 @@ export const createEra: EraFactory = () => {
   let speed = 0;
   let lastY = window.scrollY;
   let still = false;
+  let s3 = 0;
   const hops: Hop[] = CRITTER_STYLE.critters.map(() => ({ y: 0, vy: 0, sq: 0, cool: 0, at: -1 }));
+  const pose = new Float32Array(DRAW.length * 16);
+
+  /** A hop, with a squash on landing: the toy's jump, a quick scroll, or the pointer passing over. */
+  const stepHops = (f: EraFrame) => {
+    CRITTER_STYLE.critters.forEach((k, j) => {
+      const hop = hops[j];
+      if (still || upAt(s3, j) <= 0.9) {
+        Object.assign(hop, { y: 0, vy: 0, sq: 0 });
+        if (still) hop.at = -1;
+        return;
+      }
+      hop.cool = Math.max(0, hop.cool - f.dt);
+      if (hop.at >= 0 && time >= hop.at && hop.y <= 0) {
+        hop.vy = 4.6 + j * 0.25;
+        hop.at = -1;
+      }
+      if (hop.y <= 0 && hop.vy <= 0 && hop.cool <= 0) {
+        if (Math.abs(speed) > 700 && Math.random() < 0.25) {
+          hop.vy = Math.min(4.4, Math.max(1.6, Math.abs(speed) / 600));
+          hop.cool = 0.5;
+        } else if (f.pointer[2] > 0.5 && Math.hypot(f.pointer[0] - (k.cell[0] - 1), f.pointer[1] - (k.cell[1] - 1)) < 0.42) {
+          hop.vy = 3;
+          hop.cool = 0.9;
+        }
+      }
+      if (hop.y > 0 || hop.vy > 0) {
+        hop.vy -= 13 * f.dt;
+        hop.y += hop.vy * f.dt;
+        if (hop.y <= 0) {
+          hop.y = 0;
+          hop.sq = Math.min(1, Math.abs(hop.vy) / 4.5);
+          hop.vy = 0;
+        }
+      }
+      hop.sq = Math.max(0, hop.sq - f.dt * 4.5);
+    });
+  };
 
   const era: EraModule = {
     id: "nutri-ventures",
@@ -179,6 +224,7 @@ export const createEra: EraFactory = () => {
     update(f: EraFrame) {
       still = f.still;
       time = f.time;
+      s3 = f.stages[2];
       hole = holes(f.still ? 1 : f.w);
       const y = window.scrollY;
       const v = f.dt > 0 ? (y - lastY) / f.dt : 0;
@@ -186,6 +232,7 @@ export const createEra: EraFactory = () => {
       speed = Math.abs(v) > 12000 ? 0 : speed + (v - speed) * 0.35;
       if (Math.abs(speed) <= 4) speed = 0;
       if (joy > 0) joy = Math.max(0, joy - (f.still ? 0 : f.real));
+      stepHops(f);
       const moving = joy > 0 || speed !== 0 || hops.some((h) => h.y > 0 || h.vy !== 0 || h.sq > 0 || h.at >= 0);
       // They breathe and the sprouts sway while the era is on stage.
       return f.w > 0.002 && !f.still && (f.quality > 0 || moving);
@@ -194,6 +241,21 @@ export const createEra: EraFactory = () => {
       gl.uniform1fv(at.uHole, hole);
     },
     voxels: nutriVoxels,
+    // The critters are down in their holes before a hand-over starts: they are drawn, never cut.
+    model: MODEL,
+    meshPose() {
+      CRITTER_STYLE.critters.forEach((k, j) => {
+        const hop = hops[j];
+        const breathe = still ? 0 : 0.018 * Math.sin(time * 2.1 + j * 1.7);
+        const sy = 1 + Math.min(0.16, Math.max(-0.1, hop.vy * 0.035)) - 0.2 * hop.sq * Math.sin(Math.PI * hop.sq) + breathe;
+        const sx = 1 / Math.sqrt(sy);
+        const [x, z] = [k.cell[0] - 1, k.cell[1] - 1];
+        // Up out of its hole (back under the floor when down), hopping, squashed about its feet.
+        const y = (back(upAt(s3, j)) - 1) * 0.85 + hop.y * 0.3;
+        pose.set([sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sx, 0, x - sx * x, y, z - sx * z, 1], j * 16);
+      });
+      return pose;
+    },
     toy(action) {
       if (action !== "jump") return;
       joy = 1.6;
@@ -201,94 +263,16 @@ export const createEra: EraFactory = () => {
     },
     debug: () => ({ joy, hops: hops.map((h) => +h.y.toFixed(3)), holes: [...hole].map((h) => +h.toFixed(3)) }),
     props(layer) {
-      const critters: Critter[] = createCritters(layer);
       const tag = createTag(layer, palette.ink, { bright: palette.acc2, ground: "#fffdf6" });
       return {
         place(cam, view, f, alpha, clear) {
-          const s3 = f.stages[2];
-          const sinP = Math.sin(cam.pitch);
-          const [mx, my] = f.cursor;
-          critters.forEach((k, j) => {
-            const hop = hops[j];
-            const up = upAt(s3, j);
-            const c = project(cam, view, k.spec.cell[0] - 1, 0, k.spec.cell[1] - 1);
-            const rx = 0.53 * c.s;
-            const ry = 0.4 * c.s * sinP;
-            const w = 2 * rx;
-            const wc = w * 0.88 * k.spec.scale;
-            const hc = wc * 1.1;
-            const boxH = hc * 1.9;
-            // A hop, with a squash on landing: the toy's jump, a quick scroll, or the pointer passing over.
-            if (!still && up > 0.9) {
-              hop.cool = Math.max(0, hop.cool - f.dt);
-              if (hop.at >= 0 && time >= hop.at && hop.y <= 0) {
-                hop.vy = 4.6 + j * 0.25;
-                hop.at = -1;
-              }
-              if (hop.y <= 0 && hop.vy <= 0 && hop.cool <= 0) {
-                if (Math.abs(speed) > 700 && Math.random() < 0.25) {
-                  hop.vy = Math.min(4.4, Math.max(1.6, Math.abs(speed) / 600));
-                  hop.cool = 0.5;
-                } else if (mx >= 0 && Math.hypot(mx - c.x, my - (c.y - hc * 0.5)) < wc * 0.55) {
-                  hop.vy = 3;
-                  hop.cool = 0.9;
-                }
-              }
-              if (hop.y > 0 || hop.vy > 0) {
-                hop.vy -= 13 * f.dt;
-                hop.y += hop.vy * f.dt;
-                if (hop.y <= 0) {
-                  hop.y = 0;
-                  hop.sq = Math.min(1, Math.abs(hop.vy) / 4.5);
-                  hop.vy = 0;
-                }
-              }
-              hop.sq = Math.max(0, hop.sq - f.dt * 4.5);
-            } else {
-              hop.y = 0;
-              hop.vy = 0;
-              hop.sq = 0;
-              if (still) hop.at = -1;
-            }
-            const breathe = still ? 0 : 0.018 * Math.sin(time * 2.1 + j * 1.7);
-            const sqY = 1 + Math.min(0.16, Math.max(-0.1, hop.vy * 0.035)) - 0.2 * hop.sq * Math.sin(Math.PI * hop.sq) + breathe;
-            const sqX = 1 / Math.sqrt(sqY);
-            const ty = hc + 6 + (-ry * 0.55 - hc - 6) * back(up) - hop.y * c.s;
-            k.node.style.width = `${w.toFixed(1)}px`;
-            k.node.style.height = `${boxH.toFixed(1)}px`;
-            // The box is clipped by the hole's rim, so a creature comes up out of the ground.
-            k.node.style.borderRadius = `0 0 50% 50% / 0 0 ${(ry * 1.6).toFixed(1)}px ${(ry * 1.6).toFixed(1)}px`;
-            put(k.node, c.x - rx, c.y + ry - boxH, alpha * (up > 0 ? 1 : 0) * clear(c.y + ry));
-            k.svg.style.width = `${wc.toFixed(1)}px`;
-            k.svg.style.marginLeft = `${((w - wc) / 2).toFixed(1)}px`;
-            k.svg.style.transform = `translateY(${(boxH - hc + ty).toFixed(1)}px) scale(${sqX.toFixed(3)},${sqY.toFixed(3)})`;
-            // Their eyes follow the pointer (and look ahead in a still frame).
-            let ex = 0;
-            let ey = 1.2;
-            if (!still && mx >= 0) {
-              const dx = mx - c.x;
-              const dy = my - (c.y - hc * 0.55 + ty);
-              const dd = Math.hypot(dx, dy) || 1;
-              const r = 4.2 * Math.min(1, dd / 160);
-              ex = (dx / dd) * r;
-              ey = (dy / dd) * r;
-            }
-            k.pupils.style.transform = `translate(${ex.toFixed(2)}px,${ey.toFixed(2)}px)`;
-            k.node.toggleAttribute("data-joy", joy > 0 || hop.y > 0.05);
-          });
           const p = project(cam, view, 1.5, 0, 1.5);
-          const awake = critters.filter((_, j) => upAt(s3, j) > 0.5).length;
+          const awake = CRITTER_STYLE.critters.filter((_, j) => upAt(f.stages[2], j) > 0.5).length;
           tag.set(copy.plot.replace("{n}", String(awake)));
-          tag.place(p.x + 22, p.y + 6, alpha * s3 * (f.narrow ? 0 : 1) * clear(p.y + 16), view.width, f.narrow);
+          tag.place(p.x + 22, p.y + 6, alpha * f.stages[2] * (f.narrow ? 0 : 1) * clear(p.y + 16), view.width, f.narrow);
         },
-        hide() {
-          for (const k of critters) put(k.node, 0, 0, 0);
-          tag.hide();
-        },
-        dispose() {
-          for (const k of critters) k.node.remove();
-          tag.dispose();
-        },
+        hide: () => tag.hide(),
+        dispose: () => tag.dispose(),
       };
     },
   };
