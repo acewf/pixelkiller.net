@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { DETECTED_EVENT } from "@/components/tier/enhance";
+import { KILL_EVENT, type KillDetail } from "@/motion/kill";
 import { dur } from "@/motion/tokens";
 import { chromeState } from "@/components/chrome/chromeState";
 import { transition } from "@/components/nav/transition";
@@ -120,10 +121,9 @@ export function CubeStage() {
           // and reopens the project, without counting another kill.
           const { slug } = event.cell;
           if (!slug) return;
-          const alive = !chromeState.get().killed.has(index);
           const origin = pointer ? ([pointer.x, pointer.y] as const) : undefined;
-          // The controller records the kill; the scene hears of it only if the navigation really started.
-          if (transition({ href: `/work/${slug}`, origin, slug, ret: "plan" }) === "started" && alive) live?.kill?.(index);
+          // The controller records the kill and announces it (`pk:kill`, see onKill) once the navigation really starts.
+          transition({ href: `/work/${slug}`, origin, slug, ret: "plan" });
         } else if (event.kind === "leave") {
           if (hot === index) {
             hot = null;
@@ -137,6 +137,14 @@ export function CubeStage() {
           }
         }
       };
+
+      // A new kill, from the cube, the plan view or a Work row: the scene plays its environment's response,
+      // scaled to the transition's total. Other modes (reduced motion, a cut) only mark the cell dead.
+      const onKill = (event: Event) => {
+        const { mode, cell, total } = (event as CustomEvent<KillDetail>).detail;
+        if (mode === "curtain") live?.kill?.(cell, { total });
+      };
+      window.addEventListener(KILL_EVENT, onKill);
 
       const toRect = (e: DOMRect, offsetY: number): NdcRect => {
         const [x0, y1] = ndc(e.left, e.top + offsetY);
@@ -322,6 +330,7 @@ export function CubeStage() {
       });
 
       return () => {
+        window.removeEventListener(KILL_EVENT, onKill);
         window.removeEventListener("scroll", onScroll);
         window.removeEventListener("pointermove", onPointerMove);
         window.removeEventListener("pointerdown", onPointerDown);

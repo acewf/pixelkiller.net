@@ -98,9 +98,10 @@ export interface SceneRenderer {
   setKilled?(indices: readonly number[]): void;
   /**
    * Cube scene: a cell was just killed. Marks it dead; this is also where the environment's response
-   * (shock ring, light dip, camera push, debris burst) is driven from.
+   * (flash, shock ring, light dip, camera push, debris burst) is driven from. `total` is the controller's
+   * transition total (ms); the response scales to it. Reduced motion only marks the cell dead.
    */
-  kill?(index: number): void;
+  kill?(index: number, options?: { total?: number }): void;
   /** Cube scene: steps the quality ladder by hand. */
   setQuality?(level: QualityLevel): void;
   /** Cube scene: ends the intro at once (a key or a click). */

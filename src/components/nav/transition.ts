@@ -27,6 +27,7 @@ import type { useRouter } from "next/navigation";
 import { career } from "@/content/career";
 import { killCell } from "@/components/chrome/killed";
 import { isTier } from "@/lib/tier";
+import { announceKill, leadFor, startBack, type KillDetail } from "@/motion/kill";
 import { dur, kill as killTokens } from "@/motion/tokens";
 import type { CurtainDriver, CurtainOptions } from "@/webgl/core/overlayStage";
 import { createCssWipe } from "./cssWipe";
@@ -349,18 +350,24 @@ export function transition(input: TransitionRequest, { native = false } = {}): O
   if (active) cancel(); // the route is slow and the visitor asked for another: the newer wins
 
   const cell = cellOf(request.slug);
-  if (cell !== null) killCell(cell);
+  const fresh = cell !== null && killCell(cell);
+  /** `pk:kill` at t = 0 of a new kill, whatever the tier (the sound hook listens), with what the scene needs to play along. */
+  const announce = (mode: KillDetail["mode"], total: number, lead: number) => {
+    if (fresh) announceKill({ cell: cell!, slug: request.slug ?? null, mode, total, lead });
+  };
   if (request.slug) {
     lastSlug = request.slug;
     lastReturn = request.ret ?? null;
   }
 
   if (tierWillSwitch()) {
+    announce("cut", 0, 0);
     location.assign(absolute(request.href));
     return "started";
   }
   const mode = modeFor();
   if (mode === "cut") {
+    announce("cut", 0, 0);
     saveHomeScroll(); // even for a native link: the entry's own restoration is off from here on
     if (native && request.href === input.href) return "native"; // the link navigates as it is
     router?.push(request.href);
@@ -370,13 +377,22 @@ export function transition(input: TransitionRequest, { native = false } = {}): O
   const mine = ++gen;
   const live = () => gen === mine;
   active = true;
-  const { coverMs, openMs } = timing(mode);
-  const total = coverMs + openMs;
+  const { coverMs: half, openMs } = timing(mode);
+  const total = half + openMs;
+  // A new kill from the home page: the page stays live for the first 180 ms of the 1,500, so the flash, the
+  // ring and the light dip read before it shatters. The lead comes out of the cover, so the swap, the
+  // opening and the end of the transition are where they were.
+  const lead = mode === "curtain" && fresh && location.pathname === "/" && !request.back ? Math.min(leadFor(total), Math.round(half / 2)) : 0;
+  const coverMs = half - lead;
+  announce(mode, mode === "curtain" ? total : 0, lead);
+  // Home arrives after a panel (Back): the scene's light and camera return on this clock.
+  if (mode === "curtain" && target === "/" && location.pathname !== "/") startBack(total);
   const accent = (request.slug ?? lastSlug) === accentSlug && accentSlug !== null;
   const options: CurtainOptions = {
     origin: originOf(request),
     dir: request.back ? -1 : 1,
     duration: coverMs,
+    lead,
     accent,
     dither: mode === "dither",
   };
@@ -491,6 +507,8 @@ function revealAfterPop(from: string, to: string): void {
     accent: lastSlug != null && lastSlug === accentSlug,
     dither: mode === "dither",
   };
+  // The home page is back (browser Back): its environment returns as the page assembles.
+  if (mode === "curtain" && from !== "/" && to === "/") startBack(openMs * 2, performance.now() - 0.2 * openMs * 2);
   const mine = ++gen;
   const live = () => gen === mine;
   active = true;

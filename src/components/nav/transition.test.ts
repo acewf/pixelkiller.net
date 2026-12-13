@@ -28,8 +28,10 @@ async function setup() {
     querySelector: (q: string) => (q === "main h1" ? heading : null),
   });
   vi.stubGlobal("sessionStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
+  const events: { type: string; detail: unknown }[] = [];
   vi.stubGlobal("window", {
     addEventListener() {},
+    dispatchEvent: (e: { type: string; detail: unknown }) => events.push({ type: e.type, detail: e.detail }),
     matchMedia: () => ({ matches: false }),
     innerWidth: 1000,
     innerHeight: 800,
@@ -64,7 +66,7 @@ async function setup() {
   const inert = () => page.map((p) => p.inert);
   const assign = vi.fn();
   (loc as unknown as { assign: typeof assign }).assign = assign;
-  return { ctl, driver, router, covers, uncovers, render, flush, inert, root, go, page, assign };
+  return { ctl, driver, router, covers, uncovers, render, flush, inert, root, go, page, assign, events };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -87,6 +89,49 @@ describe("transition controller", () => {
     expect(t.ctl.transitionActive()).toBe(false);
     expect(t.inert()).toEqual([false, false, false]);
     expect(t.root.dataset.transition).toBeUndefined();
+  });
+
+  it("announces a new kill at t = 0 and holds the page live for the lead, out of the cover and not out of the total", async () => {
+    const t = await setup();
+    t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+    const [announced] = t.events.filter((e) => e.type === "pk:kill");
+    expect(announced.detail).toMatchObject({ mode: "curtain", total: kill.first, lead: 180, slug: SLUG });
+    const options = (t.driver.cover.mock.calls as unknown as unknown[][])[0][0] as { duration: number; lead: number };
+    expect(options.lead).toBe(180);
+    expect(options.lead + options.duration).toBe(kill.first * kill.coverShare);
+    t.covers[0](true);
+    await t.flush();
+    await t.render(`/work/${SLUG}`);
+    await vi.advanceTimersByTimeAsync(kill.first);
+    expect(t.ctl.transitionActive()).toBe(false); // input is back at the total, as before
+  });
+
+  it("scales the lead with a later kill's total", async () => {
+    const t = await setup();
+    t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+    t.covers[0](true);
+    await t.flush();
+    await t.render(`/work/${SLUG}`);
+    await vi.advanceTimersByTimeAsync(kill.first);
+    t.go("/");
+    t.events.length = 0;
+    t.ctl.transition({ href: "/work/pixelkiller-net", slug: "pixelkiller-net" });
+    expect(t.events.find((e) => e.type === "pk:kill")?.detail).toMatchObject({ total: kill.later, lead: 132 });
+    expect(((t.driver.cover.mock.calls as unknown as unknown[][])[1][0] as { lead: number }).lead).toBe(132);
+  });
+
+  it("reopening a dead cell is not a kill: no event, no lead", async () => {
+    const t = await setup();
+    t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+    t.covers[0](true);
+    await t.flush();
+    await t.render(`/work/${SLUG}`);
+    await vi.advanceTimersByTimeAsync(kill.first);
+    t.go("/");
+    t.events.length = 0;
+    t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+    expect(t.events.filter((e) => e.type === "pk:kill")).toEqual([]);
+    expect(((t.driver.cover.mock.calls as unknown as unknown[][])[1][0] as { lead: number }).lead).toBe(0);
   });
 
   it("a second trigger while pixels fly is dropped", async () => {

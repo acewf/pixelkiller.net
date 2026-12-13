@@ -23,6 +23,11 @@ export interface CurtainOptions {
   dir: 1 | -1;
   /** Milliseconds for this half (closing or opening). */
   duration: number;
+  /**
+   * Cover only: the page stays live this many ms before the cover starts, so the cube scene's response to a
+   * kill is seen. The driver resolves `lead + duration` after it is called.
+   */
+  lead?: number;
   /** The cell is the accent cell: the curtain takes the accent colour instead of the ink. */
   accent: boolean;
   /** Reduced motion: swap cells in hash order instead of flying voxels. */
@@ -78,6 +83,7 @@ export async function mountOverlayStage(): Promise<OverlayStage | null> {
   let lost = false;
   let kill: PixelKill | null = null;
   let raf = 0;
+  let leadTimer = 0;
   /** Settles the run in flight (true: it completed; false: it was cut). */
   let finish: ((completed: boolean) => void) | null = null;
   /** The last frame drawn, so a resize can redraw it while the curtain is parked closed. */
@@ -110,6 +116,8 @@ export async function mountOverlayStage(): Promise<OverlayStage | null> {
   const stop = (completed: boolean) => {
     cancelAnimationFrame(raf);
     raf = 0;
+    window.clearTimeout(leadTimer);
+    leadTimer = 0;
     const done = finish;
     finish = null;
     done?.(completed);
@@ -139,8 +147,7 @@ export async function mountOverlayStage(): Promise<OverlayStage | null> {
           kill.draw({ mode: covering ? "assemble" : "kill", progress, dir: o.dir, origin: o.origin, tone });
         }
       };
-      canvas.dataset.state = "running";
-      const startedAt = performance.now();
+      let startedAt = 0;
       finish = (completed) => {
         if (completed && half === "cover") {
           frame(1);
@@ -159,7 +166,15 @@ export async function mountOverlayStage(): Promise<OverlayStage | null> {
         if (progress >= 1) stop(true);
         else raf = requestAnimationFrame(tick);
       };
-      raf = requestAnimationFrame(tick);
+      const begin = () => {
+        leadTimer = 0;
+        canvas.dataset.state = "running";
+        startedAt = performance.now();
+        raf = requestAnimationFrame(tick);
+      };
+      const lead = half === "cover" ? Math.max(0, o.lead ?? 0) : 0;
+      if (lead > 0) leadTimer = window.setTimeout(begin, lead);
+      else begin();
     });
 
   const onLost = (event: Event) => {

@@ -83,12 +83,16 @@ async function lum(png: Buffer) {
 
 /**
  * Starts the click's transition with the page's clock paused, so a frame can be looked at: the stage's
- * progress follows `performance.now()`, which only moves when the test runs the clock.
+ * progress follows `performance.now()`, which only moves when the test runs the clock. Returns once the
+ * snapshot is taken (the first frame of the cover).
  */
-async function frozenClick(page: Page) {
+async function frozenClick(page: Page, lead = 180) {
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now() + 60_000));
   await plan(page).click();
+  // A new kill keeps the page live for its first 180 ms (#23: the flash and the ring read before it shatters);
+  // the snapshot is taken after that, so run the clock through it. The cover itself is 570 ms of the first 750.
+  if (lead > 0) await page.clock.runFor(lead);
   await expect.poll(() => page.locator("canvas.pk-curtain").getAttribute("data-state")).toBe("running");
 }
 /** Only the stage's canvas stays visible: what is left on screen is what the voxels carry, not the page underneath. */
@@ -108,7 +112,7 @@ test.describe("the textured kill", () => {
     await boot(page);
     await page.waitForTimeout(1500);
     await frozenClick(page);
-    await runFor(page, 330); // 44% of the 750 ms cover
+    await runFor(page, 250); // 44% of the 570 ms cover that follows the 180 ms lead
     const restore = await canvasOnly(page);
     const mid = await lum(await page.screenshot());
     await restore();
@@ -382,7 +386,7 @@ test.describe("reduced motion", () => {
     const errors = watchErrors(page);
     await boot(page);
     await page.waitForTimeout(1000);
-    await frozenClick(page);
+    await frozenClick(page, 0); // reduced motion: no environment response, so no lead
     await runFor(page, 100); // half way through the 200 ms cover
     const restore = await canvasOnly(page);
     const mid = await lum(await page.screenshot());

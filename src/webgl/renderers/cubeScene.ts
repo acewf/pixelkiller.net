@@ -30,6 +30,8 @@ import {
   Tween,
 } from "../scene/cells";
 import { fillOrder, introAt, LAYER_GAP } from "../scene/intro";
+import { backAt, backWindow, FX, killAt, makeShards, SHARDS, shardCount, shardPose, SPEC_TOTAL, type KillFrame, type Shard } from "../scene/killFx";
+import { backClock, clearBack, environmentDipped, setEnvironmentDipped } from "../../motion/kill";
 import { createRng } from "../scene/random";
 
 /** World height of the floor, below the cube. */
@@ -55,6 +57,8 @@ const LIFT_PX = 70;
 const LIFT_STEP_PX = 5;
 const SEED = 20040611;
 const FLOATS_PER_INSTANCE = 12;
+/** The kill's shards ride the cells' instanced draw: spare instances after the live cells. */
+const SHARD_SLOTS = SHARDS.max;
 
 const HEAD = "#version 300 es\nprecision highp float;\n";
 
@@ -105,7 +109,7 @@ const FLOOR_FRAGMENT = `${HEAD}
 in vec3 vW;
 out vec4 o;
 uniform vec3 uCam, uInk, uAcc, uAccPos;
-uniform vec4 uCur, uHot;
+uniform vec4 uCur, uHot, uRing;
 uniform vec4 uSafe[4];
 uniform vec2 uRes, uAccColumn;
 uniform float uPitch, uBob, uScroll, uFog, uAccOn, uTime, uLight, uWipe;
@@ -130,6 +134,9 @@ void main(){
   vec2 ac = p - uAccPos.xz;
   col += uAcc * exp(-dot(ac, ac) / 6.0) * 0.34 * uAccOn * L;
   col += uInk * (1.0 - smoothstep(0.0, 0.06, abs(sd - 0.5))) * 0.10 * lit;
+  // The kill's shock ring: a thin line from the killed column, fading as it runs. Not dimmed by the scene light.
+  float rr = length(p - uRing.xy);
+  col += mix(uInk, uAcc, 0.5) * exp(-pow((rr - uRing.z) / 0.22, 2.0)) * uRing.w * 0.5 * step(0.001, uRing.w);
   col *= exp(-vd * uFog);
 
   // Plan projection: the footprint as 3x3 squares, filled by the solid share of each column.
@@ -215,6 +222,7 @@ void main(){
     col += uInk * (1.0 - smoothstep(1.0, 2.2, ep)) * 0.10 * step(0.5, n.y);
     col = mix(col, vS.y > 0.5 ? uInk : uAcc, (1.0 - smoothstep(1.2, 2.6, ep)) * vS.x);
   }
+  col = mix(col, vec3(1.0), vS.z * 0.85); // the kill's flash
   float vd = length(uCam - vW);
   col = mix(col, uGround, 1.0 - exp(-max(vd - uFogStart, 0.0) * uFogK));
   float a = 1.0;
@@ -228,7 +236,7 @@ void main(){
 const DUST_VERTEX = `${HEAD}
 layout(location=0) in vec4 aP;
 uniform mat4 uVP;
-uniform float uTime, uDpr, uH, uScroll, uHeader, uFade;
+uniform float uTime, uDpr, uH, uScroll, uHeader, uFade, uKick;
 uniform vec3 uCam;
 uniform vec4 uSafe[4];
 out float vA;
@@ -238,6 +246,10 @@ void main(){
   p.y = mod(p.y + uTime * (0.05 + aP.w * 0.12) + 7.0, 14.0) - 7.0;
   p.x += sin(uTime * 0.21 + aP.w * 40.0) * 0.5;
   p.z += cos(uTime * 0.17 + aP.w * 31.0) * 0.5;
+  // The kill's impulse: a push outward from the cube that dies away.
+  vec2 out2 = p.xz / (length(p.xz) + 0.001);
+  p.xz += out2 * uKick * (0.4 + aP.w) * 4.0 / (1.0 + 0.12 * length(p.xz));
+  p.y += uKick * (aP.w - 0.3);
   vec4 clip = uVP * vec4(p, 1.0);
   gl_Position = clip;
   float d = length(uCam - p);
@@ -263,13 +275,13 @@ void main(){
 const BACKGROUND_UNIFORMS = ["uRes", "uCube", "uTime", "uHalo", "uBeam", "uScroll", "uLight", "uInk", "uAcc", "uSafe"] as const;
 const FLOOR_UNIFORMS = [
   "uVP", "uCam", "uInk", "uAcc", "uAccPos", "uCur", "uSafe", "uHot", "uRes", "uAccColumn", "uPitch", "uBob",
-  "uScroll", "uFog", "uAccOn", "uTime", "uLight", "uWipe", "uOcc",
+  "uScroll", "uFog", "uAccOn", "uTime", "uLight", "uWipe", "uOcc", "uRing",
 ] as const;
 const CUBE_UNIFORMS = [
   "uVP", "uMirror", "uFloor", "uCam", "uGround", "uInk", "uAcc", "uAccPos", "uSafe", "uRes", "uAccOn", "uFogK",
   "uFogStart", "uCubeY", "uAlpha", "uScroll", "uLight",
 ] as const;
-const DUST_UNIFORMS = ["uVP", "uTime", "uDpr", "uH", "uScroll", "uHeader", "uFade", "uCam", "uSafe", "uInk"] as const;
+const DUST_UNIFORMS = ["uVP", "uTime", "uDpr", "uH", "uScroll", "uHeader", "uFade", "uKick", "uCam", "uSafe", "uInk"] as const;
 
 /** Off-screen rect: nothing is dimmed. */
 const MAX_ZONES = 4;
@@ -357,6 +369,18 @@ export function createCubeSceneRenderer(): SceneRenderer {
   let onCell: RendererOptions["onCell"];
   let frames = 0;
   let sampler: FrameSampler | null = null;
+
+  // The environment's response to a kill and to Back (scene/killFx.ts). Times are performance.now() milliseconds.
+  const shards: Shard[] = makeShards(SHARD_SLOTS, createRng(SEED + 7));
+  let kfx: { start: number; total: number; cell: number } | null = null;
+  let relight: { backStart: number; total: number } | null = null;
+  /** A kill ran in this mount and is waiting for Back: do not relight on our own. */
+  let holding = false;
+  let lastKillAt = 0;
+  /** Test hook: holds a kill (or a Back) at this many ms into it, to take a still of any moment. */
+  let pinFx: number | null = null;
+  /** What the last frame drew, for the test hook. */
+  const lastFx = { t: null as number | null, flash: 0, ring: 0, radius: 0, light: 1, push: 0, kick: 0, shards: 0 };
 
   // Intro: the loader fills the plan, then the schedule runs from L (see scene/intro.ts).
   const loader = createLoader(cells.length);
@@ -477,7 +501,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
 
       // Cells: one cube mesh, instanced. Per instance: centre and scale, colour and wire flag, outline and emissive.
       const cubeVao = gl.createVertexArray();
-      const instances = new Float32Array(live.length * FLOATS_PER_INSTANCE);
+      const instances = new Float32Array((live.length + SHARD_SLOTS) * FLOATS_PER_INSTANCE);
       const instanceBuffer = gl.createBuffer();
       const meshBuffer = gl.createBuffer();
       gl.bindVertexArray(cubeVao);
@@ -554,6 +578,15 @@ export function createCubeSceneRenderer(): SceneRenderer {
             }
             return { left: (x0 + 1) / 2, right: (x1 + 1) / 2, top: (1 - y1) / 2, bottom: (1 - y0) / 2 };
           },
+          /** The kill's environment as the last frame drew it; `t` is ms since the kill, null when none is playing. */
+          fx() {
+            return { ...lastFx, dipped: environmentDipped() };
+          },
+          /** Holds the kill, or Back, at `ms` into it (null lets it run). For stills. */
+          pin(ms: number | null) {
+            pinFx = ms;
+            wake();
+          },
           /** Centre of a cell on screen, in fractions of the viewport (y down). */
           cell(index: number) {
             if (!camera) return null;
@@ -605,11 +638,52 @@ export function createCubeSceneRenderer(): SceneRenderer {
         }
         const introRunning = iv.phase !== "done";
 
+        // The kill's response, and Back's return. Reduced motion and a parked scene show the settled scene.
+        const nowMs = performance.now();
+        if (still || parked()) {
+          kfx = null;
+          relight = null;
+          holding = false;
+          if (environmentDipped()) setEnvironmentDipped(false);
+        }
+        if (!kfx && !relight && environmentDipped()) {
+          const clock = backClock();
+          if (!holding || (clock && clock.at >= lastKillAt)) {
+            // Back is playing (or the scene mounted into a dipped session): the light returns on Back's schedule, or from now if that has passed.
+            const total = clock?.total ?? SPEC_TOTAL;
+            const from = backWindow(total).from;
+            relight = { backStart: Math.max(clock ? clock.at + from : nowMs, nowMs) - from, total };
+            holding = false;
+          }
+        }
+        let kf: KillFrame | null = null;
+        let envLight = 1;
+        let envPush = 0;
+        if (kfx) {
+          kf = killAt((pinFx !== null ? pinFx : nowMs - kfx.start), kfx.total);
+          envLight = kf.light;
+          envPush = kf.push;
+        } else if (relight) {
+          const b = backAt(pinFx !== null ? pinFx : nowMs - relight.backStart, relight.total);
+          envLight = b.light;
+          envPush = b.push;
+          if (b.done) {
+            relight = null;
+            setEnvironmentDipped(false);
+            clearBack();
+            envLight = 1;
+            envPush = 0;
+          }
+        } else if (environmentDipped()) {
+          envLight = FX.lightMin;
+          envPush = 1;
+        }
+
         rig.step(dt, still);
         rig.setIntro(iv.tilt);
         const effectiveScroll = still ? 0 : Math.min(1, scroll);
         const framed = chooseFraming(width / height, cssWidth);
-        const cam = rig.update(width / height, cssWidth, effectiveScroll, framed.stacked, framed.fit, framed.lift);
+        const cam = rig.update(width / height, cssWidth, effectiveScroll, framed.stacked, framed.fit * (1 - FX.pushAmount * envPush), framed.lift);
         camera = cam;
         const bob = still ? 0 : Math.sin((frame.time / BOB_PERIOD) * Math.PI * 2) * BOB;
         const time = quality === 0 ? 0 : frame.shaderTime;
@@ -628,8 +702,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
         }
 
         let n = 0;
-        const put = (centre: readonly number[], scale: number, colour: readonly number[], wire: number, outline: number, emissive: number) => {
-          instances.set([centre[0], centre[1], centre[2], scale, colour[0], colour[1], colour[2], wire, outline, emissive, 0, 0], n * FLOATS_PER_INSTANCE);
+        const put = (centre: readonly number[], scale: number, colour: readonly number[], wire: number, outline: number, emissive: number, flash = 0) => {
+          instances.set([centre[0], centre[1], centre[2], scale, colour[0], colour[1], colour[2], wire, outline, emissive, flash, 0], n * FLOATS_PER_INSTANCE);
           n++;
         };
         for (const c of cells) {
@@ -652,9 +726,35 @@ export function createCubeSceneRenderer(): SceneRenderer {
           const born = load ? (order < load.filled ? bezier(ease.out, Math.min(1, (frame.time - load.times[order]) / (dur[1] / 1000))) : 0) : 1;
           const flash = load && born < 1 ? 1 - born : 0;
           const outline = still ? (isHot ? 1 : 0) : Math.max(Math.min(1, Math.max(0, pop)), flash, c.accent ? iv.flash : 0);
-          const dead = killed.has(c.index);
-          const scale = (c.solid ? (dead ? CELL_SCALE * DEAD_SCALE : CELL_SCALE) : 1) * born;
-          put(centre, scale, inkBase, c.solid && !dead ? 0 : 1, outline, c.solid && !dead && c.accent && iv.ignite > 0 ? 1 : 0);
+          const fresh = kf !== null && kfx!.cell === c.index;
+          // The cell being killed flashes white, goes wire as the flash ends, and shrinks over 180 ms.
+          const dead = killed.has(c.index) && !(fresh && !kf!.wire);
+          const shrunk = fresh ? 1 - (1 - DEAD_SCALE) * kf!.shrink : dead ? DEAD_SCALE : 1;
+          const scale = (c.solid ? CELL_SCALE * shrunk : 1) * born;
+          put(centre, scale, inkBase, c.solid && !dead ? 0 : 1, outline, c.solid && !dead && c.accent && iv.ignite > 0 ? 1 : 0, fresh ? kf!.flash : 0);
+        }
+        // Debris: shards of the dead cell in the cells' own instanced draw, after the live cells. Q0 throws none, Q1 half.
+        const shardsDrawn = kf && kf.debris >= 0 ? shardCount(quality) : 0;
+        for (let i = 0; i < shardsDrawn; i++) {
+          const pose = shardPose(shards[i], kf!.debris);
+          const from = centres[kfx!.cell];
+          put([from[0] + pose.offset[0], from[1] + pose.offset[1], from[2] + pose.offset[2]], pose.scale, inkBase, shards[i].wire ? 1 : 0, 0, 0);
+        }
+        const killedCell = kfx ? cells[kfx.cell] : null;
+        const ringOn = kf !== null && kf.ring > 0;
+        const kick = kf && quality > 0 ? kf.kick : 0;
+        lastFx.t = kfx ? (pinFx !== null ? pinFx : nowMs - kfx.start) : null;
+        lastFx.flash = kf?.flash ?? 0;
+        lastFx.ring = ringOn ? kf!.ring : 0;
+        lastFx.radius = kf?.ringRadius ?? 0;
+        lastFx.light = envLight;
+        lastFx.push = envPush;
+        lastFx.kick = kick;
+        lastFx.shards = shardsDrawn;
+        if (kf?.done) {
+          // Everything has played: the scene holds the dipped state until Back.
+          kfx = null;
+          holding = true;
         }
         gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, instances);
@@ -692,7 +792,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.uniform1f(bg.u.uHalo, 0.05);
         gl.uniform1f(bg.u.uBeam, 0.045);
         gl.uniform1f(bg.u.uScroll, effectiveScroll);
-        gl.uniform1f(bg.u.uLight, iv.light);
+        gl.uniform1f(bg.u.uLight, iv.light * envLight);
         gl.uniform3fv(bg.u.uInk, ink);
         gl.uniform3fv(bg.u.uAcc, acc);
         gl.uniform4fv(bg.u.uSafe, safeFlat);
@@ -716,9 +816,16 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.uniform1f(fl.u.uFog, 0.012 + effectiveScroll * 0.02);
         gl.uniform1f(fl.u.uAccOn, accentOn);
         gl.uniform1f(fl.u.uTime, time);
-        gl.uniform1f(fl.u.uLight, iv.light);
+        gl.uniform1f(fl.u.uLight, iv.light * envLight);
         gl.uniform1f(fl.u.uWipe, iv.wipe);
         gl.uniform1fv(fl.u.uOcc, columnFill);
+        gl.uniform4f(
+          fl.u.uRing,
+          killedCell ? (killedCell.x - 1) * PITCH : 0,
+          killedCell ? (killedCell.z - 1) * PITCH : 0,
+          lastFx.radius,
+          lastFx.ring,
+        );
         gl.bindVertexArray(floorVao);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
 
@@ -737,7 +844,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.uniform1f(cb.u.uFogStart, cam.distance + 1 - effectiveScroll * 16);
         gl.uniform1f(cb.u.uCubeY, bob);
         gl.uniform1f(cb.u.uScroll, effectiveScroll);
-        gl.uniform1f(cb.u.uLight, iv.light);
+        gl.uniform1f(cb.u.uLight, iv.light * envLight);
         gl.bindVertexArray(cubeVao);
         gl.enable(gl.DEPTH_TEST);
         gl.depthMask(true);
@@ -749,7 +856,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         }
         gl.uniform1f(cb.u.uMirror, 0);
         gl.uniform1f(cb.u.uAlpha, 1);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, live.length);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, live.length + shardsDrawn);
 
         const dust = iv.fade > 0 ? dustVertices(mobile) : 0;
         if (dust > 0) {
@@ -762,6 +869,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
           gl.uniform1f(du.u.uScroll, effectiveScroll);
           gl.uniform1f(du.u.uHeader, (2 * HEADER_PX) / (height / dpr));
           gl.uniform1f(du.u.uFade, iv.fade);
+          gl.uniform1f(du.u.uKick, kick);
           gl.uniform3fv(du.u.uCam, cam.eye);
           gl.uniform4fv(du.u.uSafe, safeFlat);
           gl.uniform3fv(du.u.uInk, ink);
@@ -862,10 +970,20 @@ export function createCubeSceneRenderer(): SceneRenderer {
       wake();
     },
 
-    kill(index) {
-      if (killed.has(index)) return;
-      killed.add(index);
-      refill();
+    kill(index, options) {
+      // The cell may already be marked (the session's set updates first): the response still plays once.
+      if (!killed.has(index)) {
+        killed.add(index);
+        refill();
+      }
+      if (!still && !parked() && !(kfx && kfx.cell === index)) {
+        kfx = { start: performance.now(), total: options?.total && options.total > 0 ? options.total : SPEC_TOTAL, cell: index };
+        lastKillAt = kfx.start;
+        relight = null;
+        holding = false;
+        setEnvironmentDipped(true);
+        clearBack();
+      }
       wake();
     },
 

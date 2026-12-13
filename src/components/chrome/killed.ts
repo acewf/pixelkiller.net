@@ -45,11 +45,12 @@ export function restoreKilled(): void {
   if (merged.size !== known.size || stored.some((i) => !known.has(i))) chromeState.setKilled(merged);
 }
 
-/** Marks a cell killed: updates the readout and cursor, and remembers it for the session. */
-export function killCell(index: number): void {
-  if (chromeState.get().killed.has(index)) return; // reopening a dead cell is not a new kill
+/** Marks a cell killed: updates the readout and cursor, and remembers it for the session. True for a new kill. */
+export function killCell(index: number): boolean {
+  if (chromeState.get().killed.has(index)) return false; // reopening a dead cell is not a new kill
   const next = new Set(chromeState.get().killed);
   next.add(index);
   chromeState.setKilled(next);
   write(next);
+  return true;
 }

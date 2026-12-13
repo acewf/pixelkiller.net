@@ -165,6 +165,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
   let epoch = 0;
   /** The animation frame that watches a run's paint loop (see `play`); 0 when none runs. */
   let beat = 0;
+  let leadTimer = 0;
 
   const palette = readScenePalette(root);
   const toneOf = (accent: boolean): Rgb => (accent ? palette.accent : palette.ink);
@@ -325,6 +326,8 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
   // ---------------------------------------------------------------- playing a half
 
   const stop = (completed: boolean) => {
+    window.clearTimeout(leadTimer);
+    leadTimer = 0;
     waiting?.(false);
     canvas.onpaint = null;
     cancelAnimationFrame(beat);
@@ -336,6 +339,8 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
 
   const idle = () => {
     parked = null;
+    window.clearTimeout(leadTimer);
+    leadTimer = 0;
     canvas.onpaint = null;
     cancelAnimationFrame(beat);
     beat = 0;
@@ -382,7 +387,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
         draw(half, o, slot, progress);
         return progress;
       };
-      void snapshot(slot, () => {
+      const begin = () => void snapshot(slot, () => {
         // Inside the uploading paint: the snapshot and its first frame land together.
         canvas.dataset.state = "running";
         canvas.dataset.mode = o.dither ? "dither" : "shatter";
@@ -422,6 +427,11 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
           beat = requestAnimationFrame(watch);
         }
       });
+      // The cube scene's response to a kill plays on the live page first: the snapshot (and so the shattering
+      // cube) is taken `lead` ms in, with the flash gone, the ring running and the light falling.
+      const lead = half === "cover" ? Math.max(0, o.lead ?? 0) : 0;
+      if (lead > 0) leadTimer = window.setTimeout(begin, lead);
+      else begin();
     });
 
   // ---------------------------------------------------------------- context, resize, bfcache
