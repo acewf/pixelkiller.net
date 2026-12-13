@@ -452,14 +452,17 @@ test.describe("chunk isolation", () => {
 });
 
 test.describe("accessibility", () => {
+  // The footer's render receipt (#19) names the served version on purpose; everything else must match.
+  const tree = async (page: Page) =>
+    (await page.locator("body").ariaSnapshot()).replaceAll(/\?tier=\w+/g, "").replace(/Served the [^·]+ version/, "Served the <tier> version");
   const route = async (page: Page, tier: "hic" | "overlay") => {
     await boot(page, `/?tier=${tier}`, tier);
     await page.waitForTimeout(800);
-    const home = (await page.locator("body").ariaSnapshot()).replaceAll(/\?tier=\w+/g, "");
+    const home = await tree(page);
     await plan(page).click();
     await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
     await idle(page);
-    const panel = (await page.locator("body").ariaSnapshot()).replaceAll(/\?tier=\w+/g, "");
+    const panel = await tree(page);
     return { home, panel };
   };
 

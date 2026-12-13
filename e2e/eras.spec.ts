@@ -1,0 +1,310 @@
+import { expect, test, type Page } from "@playwright/test";
+import { career } from "../src/content/career";
+import { site } from "../src/content/site";
+import { path } from "./helpers";
+
+/**
+ * Work told in nine eras (#29): the DOM order and numbering, the compact Roles index, deep links to
+ * projects and eras, the toys by keyboard, click and tap, the rail and the readout, and the fixed chrome
+ * clear of everything a visitor reads or presses. Every tier renders the same DOM, so this runs as is in
+ * the css project too.
+ */
+
+const { chapters } = career;
+const projectsOf = (id: string) => {
+  const main = chapters.find((c) => c.id === id)!.roles[0];
+  return career.projects.filter((p) => p.role === main);
+};
+/** The home page with a hash, after the css project's `?tier=css`. */
+const hashed = (id: string) => `${path("/")}#${id}`;
+/** The scroll margin of a deep-link target: `scroll-mt-24`. */
+const MARGIN = 96;
+const SIZES = [
+  { name: "1440", viewport: { width: 1440, height: 900 } },
+  { name: "390", viewport: { width: 390, height: 844 } },
+] as const;
+
+test.beforeEach(async ({ page }) => {
+  await page.route(/umami\.undrd\.app/, (route) => route.abort());
+  await page.addInitScript(() => sessionStorage.setItem("pk-intro", "1"));
+});
+
+/** Waits for the fonts and two frames: the layout a deep link lands on. */
+const settled = (page: Page) =>
+  page.evaluate(() => document.fonts.ready.then(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))));
+
+test.describe("structure", () => {
+  test("nine eras newest first, each project once in its era, numbered 01 to 12", async ({ page }) => {
+    await page.goto(path());
+    const eras = await page.locator("#work section[data-era]").evaluateAll((els) =>
+      els.map((el) => ({
+        id: el.id,
+        era: (el as HTMLElement).dataset.era,
+        label: el.getAttribute("aria-labelledby"),
+        title: el.querySelector("h3")?.getAttribute("aria-label") ?? el.querySelector("h3")?.textContent,
+        rows: [...el.querySelectorAll(":scope ol > li")].map((li) => ({
+          id: li.id,
+          n: li.querySelector("article > p .text-accent")?.textContent,
+          h4: li.querySelector("h4")?.textContent,
+          liAnimated: li.getAnimations().length > 0 || getComputedStyle(li).transform !== "none",
+          articleReveals: li.querySelector(":scope > article")?.classList.contains("reveal"),
+        })),
+      })),
+    );
+    expect(eras.map((e) => e.era)).toEqual(chapters.map((c) => c.id));
+    expect(eras.map((e) => e.id)).toEqual(chapters.map((c) => `era-${c.id}`));
+    for (const [i, e] of eras.entries()) {
+      expect(e.label).toBe(`era-${chapters[i].id}-title`);
+      expect(e.title?.replace(/\s+/g, " ")).toBe(chapters[i].title);
+      expect(e.rows.map((r) => r.id)).toEqual(projectsOf(chapters[i].id).map((p) => `project-${p.slug}`));
+    }
+    const rows = eras.flatMap((e) => e.rows);
+    expect(rows.map((r) => r.n)).toEqual(Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0")));
+    expect(rows.map((r) => r.h4)).toEqual(career.projects.map((p) => p.title));
+    // The reveal moves the article, never the anchored li.
+    for (const r of rows) {
+      expect(r.articleReveals, r.id).toBe(true);
+      expect(r.liAnimated, r.id).toBe(false);
+    }
+    // The era list: a nav of nine links, newest first.
+    await expect(page.getByRole("navigation", { name: site.work.eras.listLabel }).getByRole("link")).toHaveCount(9);
+    expect(await page.locator(".pk-era-list a").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(
+      chapters.map((c) => `#era-${c.id}`),
+    );
+    // Corridors carry no text and are hidden.
+    for (const c of await page.locator(".pk-corridor").all()) {
+      await expect(c).toHaveAttribute("aria-hidden", "true");
+      expect(await c.textContent()).toBe("");
+    }
+  });
+
+  test("Roles is a compact index of twelve lines, folded roles marked, each linking to its era", async ({ page }) => {
+    await page.goto(path());
+    const lines = await page.locator("#roles ol > li").evaluateAll((lis) =>
+      lis.map((li) => ({ fold: li.hasAttribute("data-fold"), href: li.querySelector("a")?.getAttribute("href"), text: li.querySelector("a")?.textContent })),
+    );
+    expect(lines).toHaveLength(12);
+    const expected = chapters.flatMap((c) => [
+      ...c.roles.map(() => ({ fold: false, href: `#era-${c.id}`, text: `Era ${String(c.n).padStart(2, "0")}, ${c.name}` })),
+      ...c.also.map(() => ({ fold: true, href: `#era-${c.id}`, text: `In era ${String(c.n).padStart(2, "0")}, ${c.name}` })),
+    ]);
+    expect(lines).toEqual(expected);
+    expect(lines.filter((l) => l.fold)).toHaveLength(3);
+  });
+
+  test("the light eras stand on their own ground and their corridors ramp to it", async ({ page }) => {
+    await page.goto(path());
+    const bg = (sel: string) => page.locator(sel).evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(await bg("#era-nutri-ventures")).toBe("rgb(255, 243, 214)");
+    expect(await bg("#era-novabase")).toBe("rgb(238, 242, 247)");
+    expect(await bg("#era-gamesys")).toBe("rgba(0, 0, 0, 0)");
+    const ramps = await page.locator(".pk-corridor[data-ramp]").evaluateAll((els) =>
+      els.map((el) => `${(el as HTMLElement).dataset.ramp} ${(el as HTMLElement).dataset.rampEra} ${getComputedStyle(el).backgroundImage.startsWith("linear-gradient")}`),
+    );
+    expect(ramps).toEqual(["dawn nutri-ventures true", "dusk nutri-ventures true", "dawn novabase true", "dusk novabase true"]);
+  });
+});
+
+test.describe("deep links", () => {
+  for (const size of SIZES) {
+    test.describe(size.name, () => {
+      test.use({ viewport: size.viewport });
+      const targets = [...career.projects.map((p) => `project-${p.slug}`), ...chapters.map((c) => `era-${c.id}`)];
+      for (const id of targets) {
+        test(`#${id} lands below the header on first load and after Back, with no smooth scroll`, async ({ page }) => {
+          // Every scroll position from the first frame: a smooth scroll would pass through many.
+          await page.addInitScript(() => {
+            const w = window as unknown as { __ys: number[] };
+            w.__ys = [];
+            const t0 = performance.now();
+            const loop = () => {
+              w.__ys.push(Math.round(scrollY));
+              if (performance.now() - t0 < 1500) requestAnimationFrame(loop);
+            };
+            requestAnimationFrame(loop);
+          });
+          await page.goto(hashed(`${id}`));
+          await settled(page);
+          const top = () => page.locator(`#${id}`).evaluate((el) => el.getBoundingClientRect().top);
+          expect(Math.abs((await top()) - MARGIN), `first load: ${await top()}`).toBeLessThanOrEqual(2);
+          await page.waitForTimeout(1600);
+          const ys = await page.evaluate(() => [...new Set((window as unknown as { __ys: number[] }).__ys.filter((y) => y > 0))]);
+          expect(ys.length, `scroll positions on load: ${ys.join(", ")}`).toBeLessThanOrEqual(3);
+          expect(Math.abs((await top()) - MARGIN)).toBeLessThanOrEqual(2);
+
+          await page.goto(path("/work/ledger-wallet"));
+          // A page restored from the back-forward cache fires no load event.
+          await page.goBack({ waitUntil: "commit" });
+          await expect(page).toHaveURL(new RegExp(`#${id}$`));
+          await settled(page);
+          await expect.poll(async () => Math.abs((await top()) - MARGIN), { timeout: 4000 }).toBeLessThanOrEqual(2);
+        });
+      }
+    });
+  }
+});
+
+/** Each toy, with the status lines it passes through on the way to a result. */
+const TRANSIENT = [site.work.eras.toys.ledger.confirming, site.work.eras.toys.gamesys.spinning];
+async function activate(page: Page, id: string, how: (button: ReturnType<Page["locator"]>) => Promise<void>) {
+  const button = page.locator(`#toy-${id}`);
+  const status = page.locator(`#toy-${id}-status`);
+  const before = await status.textContent();
+  await how(button);
+  await expect.poll(async () => {
+    const now = await status.textContent();
+    return now !== before && !TRANSIENT.includes(now ?? "");
+  }, { timeout: 4000 }).toBe(true);
+}
+
+test.describe("toys", () => {
+  for (const ch of chapters) {
+    test(`${ch.name}: a labelled button that works by Enter, Space and click, and says what it did`, async ({ page }) => {
+      await page.goto(hashed(`era-${ch.id}`));
+      const button = page.locator(`#toy-${ch.id}`);
+      await expect(button).toBeEnabled();
+      await expect(page.locator(`#toy-${ch.id}-status`)).toHaveAttribute("role", "status");
+      expect((await button.textContent())?.trim()).toBeTruthy();
+      await activate(page, ch.id, async (b) => {
+        await b.focus();
+        await page.keyboard.press("Enter");
+      });
+      await activate(page, ch.id, async (b) => {
+        await b.focus();
+        await page.keyboard.press(" ");
+      });
+      await activate(page, ch.id, (b) => b.click());
+    });
+  }
+
+  test("the toggles report their state with aria-pressed, the ticket pile and the certificate appear", async ({ page }) => {
+    await page.goto(hashed("era-undrd"));
+    const undrd = page.locator("#toy-undrd");
+    await expect(undrd).toBeEnabled();
+    await expect(undrd).toHaveAttribute("aria-pressed", "false");
+    await undrd.click();
+    await expect(undrd).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#toy-undrd-status")).toHaveText(site.work.eras.toys.undrd.held);
+
+    await page.locator("#toy-mobbit").scrollIntoViewIfNeeded();
+    for (let i = 0; i < 7; i++) await page.locator("#toy-mobbit").click();
+    await expect(page.locator(".pk-ticket")).toHaveCount(5);
+    await expect(page.locator("#toy-mobbit-status")).toHaveText("Your number is A 038. 10 ahead of you.");
+
+    const nova = page.locator("#toy-novabase");
+    await nova.scrollIntoViewIfNeeded();
+    for (let i = 0; i < 9; i++) await nova.click();
+    await expect(page.locator("#toy-novabase-status")).toHaveText("Module 12 of 12 complete. Course complete.");
+    await expect(page.locator(".pk-cert")).toBeVisible();
+    await expect(nova).toHaveText(site.work.eras.toys.novabase.alt);
+
+    await page.locator("#toy-pkage").click();
+    await expect(page.locator(".pk-preload__text")).toHaveText("Loading 100%");
+  });
+
+  test("each press fires pk:era-toy for the era stage", async ({ page }) => {
+    await page.goto(hashed("era-leo-burnett"));
+    await expect(page.locator("#toy-leo-burnett")).toBeEnabled();
+    const detail = page.evaluate(
+      () => new Promise((r) => window.addEventListener("pk:era-toy", (e) => r((e as CustomEvent).detail), { once: true })),
+    );
+    await page.locator("#toy-leo-burnett").click();
+    expect(await detail).toEqual({ era: "leo-burnett", action: "car" });
+  });
+});
+
+test.describe("toys by tap", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  for (const ch of chapters) {
+    test(`${ch.name} works by tap`, async ({ page }) => {
+      await page.goto(hashed(`era-${ch.id}`));
+      await expect(page.locator(`#toy-${ch.id}`)).toBeEnabled();
+      await activate(page, ch.id, (b) => b.tap());
+    });
+  }
+});
+
+test.describe("keyboard", () => {
+  test("from the Work heading, Tab reaches the nine eras, then every era's toy and every project link, in order", async ({ page }) => {
+    await page.goto(path());
+    await page.locator("#work-title").evaluate((el) => {
+      el.setAttribute("tabindex", "-1");
+      (el as HTMLElement).focus();
+    });
+    const seen: string[] = [];
+    for (let i = 0; i < 80; i++) {
+      await page.keyboard.press("Tab");
+      const at = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el || !el.closest("#work")) return null;
+        return el.id || el.getAttribute("href") || el.tagName;
+      });
+      if (at === null) break;
+      seen.push(at);
+    }
+    expect(seen.slice(0, 9)).toEqual(chapters.map((c) => `#era-${c.id}`));
+    const order = seen.filter((s) => s.startsWith("toy-") || s.startsWith("/work/"));
+    const expected = chapters.flatMap((c) => [`toy-${c.id}`, ...projectsOf(c.id).map((p) => `/work/${p.slug}`)]);
+    expect(order.map((s) => s.replace(/\?.*$/, ""))).toEqual(expected);
+  });
+});
+
+test.describe("rail and readout", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("the rail shows in Work only and marks the era under the centre; the readout names it", async ({ page }) => {
+    await page.goto(path());
+    const rail = page.getByRole("navigation", { name: site.work.eras.railLabel });
+    await expect(rail).toBeHidden();
+    await page.goto(hashed("era-gamesys"));
+    await expect(rail).toBeVisible();
+    await expect(rail.locator('a[aria-current="true"]')).toHaveAttribute("href", "#era-gamesys");
+    await expect(page.locator(".pk-readout")).toContainText("Era 04 / 09");
+    await expect(page.locator(".pk-readout")).toContainText("Gamesys");
+    await page.locator("#roles").evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + scrollY, behavior: "instant" }));
+    await expect(rail).toBeHidden();
+    await expect(page.locator(".pk-readout")).toContainText("cells");
+  });
+
+  test("over a light era the header and the readout take its ink", async ({ page }) => {
+    await page.goto(hashed("era-novabase"));
+    await settled(page);
+    await page.evaluate(() => scrollBy(0, 200));
+    await expect.poll(() => page.locator(".pk-header a").first().evaluate((el) => getComputedStyle(el).color)).toBe("rgb(16, 35, 63)");
+    await expect.poll(() => page.locator(".pk-readout").evaluate((el) => getComputedStyle(el).color)).toBe("rgb(16, 35, 63)");
+  });
+});
+
+test.describe("fixed chrome never covers a toy, a link or a row title", () => {
+  for (const size of SIZES) {
+    test(size.name, async ({ page }) => {
+      await page.setViewportSize(size.viewport);
+      await page.goto(path());
+      await settled(page);
+      const hits = await page.evaluate((margin) => {
+        document.documentElement.style.scrollBehavior = "auto";
+        const chrome = [...document.querySelectorAll<HTMLElement>(".pk-header, .pk-chrome, .pk-snd, .pk-rail")].filter(
+          (el) => getComputedStyle(el).display !== "none",
+        );
+        const targets = [...document.querySelectorAll<HTMLElement>("#work :is(a, button, h4):not(.pk-rail a), #roles a")];
+        const out: string[] = [];
+        for (const t of targets) {
+          const at = t.getBoundingClientRect().top + scrollY;
+          for (const y of [at - margin, at - innerHeight / 2 + t.offsetHeight / 2]) {
+            window.scrollTo(0, y);
+            const r = t.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0) continue;
+            for (const c of chrome) {
+              const b = c.getBoundingClientRect();
+              if (b.width === 0 || b.height === 0) continue;
+              const overlap = r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+              if (overlap) out.push(`${t.id || t.getAttribute("href") || t.textContent?.slice(0, 30)} under ${c.className}`);
+            }
+          }
+        }
+        return [...new Set(out)];
+      }, MARGIN);
+      expect(hits).toEqual([]);
+    });
+  }
+});

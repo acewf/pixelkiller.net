@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Analytics } from "@/components/Analytics";
 import { Chrome } from "@/components/chrome/Chrome";
 import { NotFoundView } from "@/components/NotFoundView";
+import { SCROLL_BOOT } from "@/components/nav/scrollBoot";
 import { site } from "@/content/site";
 import { defaultTheme, themes } from "@/theme/themes";
 import { fontClassNames } from "./fonts";
@@ -24,8 +25,9 @@ export const viewport: Viewport = {
 
 export default function GlobalNotFound() {
   return (
-    <html lang="en-GB" data-scroll-behavior="smooth" data-tier="css" data-theme={defaultTheme} className={fontClassNames}>
+    <html lang="en-GB" data-scroll-behavior="smooth" data-tier="css" data-theme={defaultTheme} className={fontClassNames} suppressHydrationWarning>
       <body className="bg-ground font-sans text-ink antialiased">
+        <script dangerouslySetInnerHTML={{ __html: SCROLL_BOOT }} />
         <NotFoundView />
         <Chrome />
         <Analytics domain={new URL(site.url).hostname} tier="css" />

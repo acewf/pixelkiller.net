@@ -140,8 +140,9 @@
     border-radius: 2px;
   }
 
+  /* Only once the page has landed (components/nav/scrollBoot.ts): a hash on load jumps, it never glides. */
   @media (prefers-reduced-motion: no-preference) {
-    html {
+    html[data-landed] {
       scroll-behavior: smooth;
     }
   }
