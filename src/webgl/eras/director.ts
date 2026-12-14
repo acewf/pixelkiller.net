@@ -454,7 +454,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const unready = (s: Slot | null, narrow: boolean) => !!s && !(s.full && (!s.module?.model || modelReady(s, narrow)));
       let waiting = false;
       const born = performance.now();
-      const settled = window.setTimeout(() => wake(), killTokens.settleCap);
+      // The settle cap ends a wait for the era on stage: a frame then only if one is waiting on it (the hero keeps the stage
+      // awake now, #28, and a frame here for nothing would break the parked stage's zero frames).
+      const settled = window.setTimeout(() => (!drawnOnce || waiting) && wake(), killTokens.settleCap);
       /** Draws an era's meshes in the floor's depth, with the presence the floor pass had. */
       const drawMeshes = (pic: Picture, cam: Camera, view: View, f: StageFrame, shared: Shared) => {
         const s = pic.slot;
