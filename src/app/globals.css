@@ -1977,7 +1977,8 @@ html[data-tier="css"] {
 
 .pk-rail a[aria-current="true"] {
   background: #ff5b37;
-  border-color: #ff5b37;
+  /* The ink of the ground beneath (ground.ts), so the orange square holds on light eras (Leo Burnett's yellow). */
+  border-color: currentColor;
   scale: 1.25;
 }
 
