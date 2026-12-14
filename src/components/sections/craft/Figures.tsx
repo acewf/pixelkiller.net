@@ -174,8 +174,11 @@ const FIGURES: Record<CraftItem["id"], (props: { item: CraftItem }) => ReactNode
   gates: Gates,
 };
 
-/** Each figure's own colours: the site orange and an era's accent, read off the dark eras so they hold on the panel. */
-const COLOURS: Record<CraftItem["id"], readonly [Hex, Hex]> = {
+/**
+ * Each figure's own colours (`--fa`, `--fb`): the site orange and an era's accent, read off the dark eras so they hold on
+ * the panel. Set in globals.css on `#craft-fig-<id>`, never inline; eras.test.ts fails if the two drift.
+ */
+export const FIGURE_COLOURS: Record<CraftItem["id"], readonly [Hex, Hex]> = {
   cube: [BASE.accent, ERAS.undrd.acc],
   intro: [BASE.accent, ERAS["square-enix"].acc],
   kill: [ERAS.gamesys.acc, BASE.accent],
@@ -194,7 +197,6 @@ export function CraftFigure({ item }: { item: CraftItem }) {
     <figure
       className="pk-fig"
       id={`craft-fig-${item.id}`}
-      style={{ "--fa": COLOURS[item.id][0], "--fb": COLOURS[item.id][1] } as CSSProperties}
     >
       <div className="pk-fig__frame" data-fig={item.id} aria-hidden="true">
         <Figure item={item} />

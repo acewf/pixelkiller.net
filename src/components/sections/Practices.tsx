@@ -1,15 +1,15 @@
 import { BUDGETS, fillBudget } from "@/content/budgets";
 import type { ChapterId } from "@/content/career";
 import { site } from "@/content/site";
-import { ERAS } from "@/theme/eras";
 import type { CSSProperties } from "react";
 import { pad, SectionLabel } from "../SectionLabel";
 
 /**
- * The cards' colours: era markers in a fixed cycle, decorative only (no practice belongs to an era). Each is at least
- * 5.5:1 on the Signal ground, so the card's number can wear it too. Gamesys's red (4.6:1) and Novabase's blue sit out.
+ * The cards' colours: era swatches (`data-swatch`) in a fixed cycle, decorative only (no practice belongs to an era).
+ * Each marker is at least 5.5:1 on the Signal ground (practices.test.ts), so the card's number can wear it too. The two
+ * reds, Square Enix's (4.6:1) and Gamesys's (4.6:1), and Novabase's blue sit out.
  */
-const CYCLE: ChapterId[] = ["undrd", "ledger", "square-enix", "nutri-ventures", "mobbit", "leo-burnett", "pkage"];
+export const PRACTICE_CYCLE: ChapterId[] = ["undrd", "ledger", "nutri-ventures", "mobbit", "leo-burnett", "pkage"];
 
 /** A practice's 3 x 3 mark: the cells it lights, row by row; each lit cell carries its turn (`--n`) to light in. */
 function Glyph({ lit }: { lit: number[] }) {
@@ -46,14 +46,14 @@ export function Practices() {
         <ol className="pk-practices">
           {practices.items.map((item, i) => {
             const last = i === practices.items.length - 1;
-            const style = { "--i": i % 3, "--hue": ERAS[CYCLE[i % CYCLE.length]].dot } as CSSProperties;
             return (
               <li
                 key={item.id}
                 id={`practice-${item.id}`}
                 data-wide={last ? "" : undefined}
+                data-swatch={PRACTICE_CYCLE[i % PRACTICE_CYCLE.length]}
                 className="reveal pk-practice"
-                style={style}
+                style={{ "--i": i % 3 } as CSSProperties}
               >
                 <div className="pk-practice__text">
                   <span className="pk-practice__mark">

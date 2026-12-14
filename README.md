@@ -86,9 +86,11 @@ page. `/projects`, the old portfolio route, redirects permanently to `/#story`.
 ## Theming
 
 Components use token utilities only (`bg-ground`, `text-muted`,
-`border-hairline`, `bg-accent`…); ESLint rejects static `style={{}}` objects. Each
-utility resolves to a `--pk-*` custom property, so a theme is a block of
-variables plus a registry entry.
+`border-hairline`, `bg-accent`…) and rules in `globals.css`. Inline `style` may set
+only custom properties computed from data, and never a palette colour; ESLint
+enforces both (see "Styling: CSS first" in `AGENTS.md`). Each utility resolves to
+a `--pk-*` custom property, so a theme is a block of variables plus a registry
+entry.
 
 To add a theme:
 

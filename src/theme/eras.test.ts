@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { career } from "@/content/career";
 import { BASE, contrast, corridorGradient, ERAS, luminance, rampAt, type EraPalette } from "./eras";
+import { FIGURE_COLOURS } from "@/components/sections/craft/Figures";
+import { PRACTICE_CYCLE } from "@/components/sections/Practices";
 
 const css = readFileSync(join(__dirname, "../app/globals.css"), "utf8");
 
@@ -14,6 +16,33 @@ function block(id: string): Record<string, string> {
 }
 
 const entries = Object.entries(ERAS) as [keyof typeof ERAS, EraPalette][];
+
+/** The custom properties of the one CSS rule whose selector is exactly `selector`. */
+function rule(selector: string): Record<string, string> {
+  const at = css.split(`\n${selector} {`);
+  if (at.length !== 2) throw new Error(`expected one \`${selector}\` rule in globals.css, found ${at.length - 1}`);
+  const body = at[1].slice(0, at[1].indexOf("}"));
+  return Object.fromEntries([...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, k, v]) => [k, v.trim().toLowerCase()]));
+}
+
+describe("colours set in CSS, never inline, agree with TypeScript", () => {
+  it.each(entries)("swatch %s: --dot and --tint", (id, e) => {
+    expect(rule(`[data-swatch="${id}"]`)).toEqual({ "--dot": e.dot.toLowerCase(), "--tint": e.tint.toLowerCase() });
+  });
+
+  const ramps = entries.flatMap(([id, e]) => (e.ramps ? (["dawn", "dusk"] as const).map((dir) => [id, dir, e.ramps![dir]] as const) : []));
+  it.each(ramps)("ramp %s %s: --pk-ramp is corridorGradient", (id, dir, stops) => {
+    expect(rule(`[data-ramp-era="${id}"][data-ramp="${dir}"]`)).toEqual({ "--pk-ramp": corridorGradient(stops, dir).toLowerCase() });
+  });
+
+  it.each(Object.entries(FIGURE_COLOURS))("craft figure %s: --fa and --fb", (id, [fa, fb]) => {
+    expect(rule(`#craft-fig-${id}`)).toEqual({ "--fa": fa.toLowerCase(), "--fb": fb.toLowerCase() });
+  });
+
+  it("gives the Practices cards only markers that read at 5.5:1 on the Signal ground", () => {
+    for (const id of PRACTICE_CYCLE) expect(contrast(ERAS[id].dot, BASE.ground), id).toBeGreaterThanOrEqual(5.5);
+  });
+});
 
 describe("CSS and TypeScript era tokens agree", () => {
   it("has a palette for every chapter, and no other", () => {

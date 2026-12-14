@@ -1,6 +1,4 @@
-import type { CSSProperties } from "react";
 import { site } from "@/content/site";
-import { ERAS } from "@/theme/eras";
 import { pad } from "../SectionLabel";
 import { chapterYears } from "./chapters";
 
@@ -12,7 +10,7 @@ export function EraList() {
       <ol className="pk-era-list label-mono">
         {career.chapters.map((ch) => (
           <li key={ch.id}>
-            <a href={`#era-${ch.id}`} style={{ "--dot": ERAS[ch.id].dot } as CSSProperties}>
+            <a href={`#era-${ch.id}`} data-swatch={ch.id}>
               <span>
                 <b>{pad(ch.n)}</b>
                 <span className="pk-era-list__sep"> · </span>

@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef } from "react";
 import { chromeState } from "@/components/chrome/chromeState";
 import { site } from "@/content/site";
-import { ERAS } from "@/theme/eras";
 import { pad } from "../SectionLabel";
 import { watchGround } from "./ground";
 
@@ -73,7 +72,7 @@ export function EraRail() {
   return (
     <nav ref={ref} aria-hidden="true" aria-label={work.eras.railLabel} className="pk-rail">
       {career.chapters.map((ch) => (
-        <a key={ch.id} href={`#era-${ch.id}`} tabIndex={-1} data-rail={ch.id} style={{ "--dot": ERAS[ch.id].dot } as CSSProperties}>
+        <a key={ch.id} href={`#era-${ch.id}`} tabIndex={-1} data-rail={ch.id} data-swatch={ch.id}>
           <span className="sr-only">
             {work.eras.meta} {pad(ch.n)}, {ch.name}
           </span>

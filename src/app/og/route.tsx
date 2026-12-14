@@ -1,10 +1,17 @@
-/* eslint-disable no-restricted-syntax -- next/og (Satori) reads inline styles only; className is ignored. */
 import { ImageResponse } from "next/og";
 import { voxelMarkSvg } from "@/components/icons";
 import { site } from "@/content/site";
 import { defaultTheme, themes } from "@/theme/themes";
 
 const size = { width: 1200, height: 630 };
+
+/**
+ * Satori styles through its own Tailwind engine on the `tw` prop (className is ignored). It never reads globals.css, so
+ * colours are interpolated from the theme as arbitrary values. `gap-*` is ignored (a margin spaces the wordmark instead);
+ * arbitrary `tracking-[…]` parses and is then dropped, and
+ * the font family depends on whether Archivo loaded: those two stay in `style` (eslint.config.mjs allows it here).
+ */
+const TRACKING = { wordmark: 3, title: -3 } as const;
 
 // Prerendered at build, like every page. Outside [tier] so the URL is /og, which
 // proxy.ts's matcher skips.
@@ -45,31 +52,24 @@ export async function GET() {
   return new ImageResponse(
     (
       <div
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          padding: "64px 80px",
-          background: swatch.ground,
-          color: swatch.ink,
-          fontFamily: font ? "Archivo" : undefined,
-        }}
+        tw={`flex h-full w-full flex-col justify-between px-20 py-16 bg-[${swatch.ground}] text-[${swatch.ink}]`}
+        style={{ fontFamily: font ? "Archivo" : undefined }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
+        <div tw="flex items-center">
           {/* eslint-disable-next-line @next/next/no-img-element -- ImageResponse (Satori) needs <img> */}
           <img src={mark} width={52} height={60} alt="" />
-          <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: 3 }}>{wordmark}</div>
+          <div tw="ml-5 text-[26px] font-extrabold" style={{ letterSpacing: TRACKING.wordmark }}>
+            {wordmark}
+          </div>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", fontSize: 100, fontWeight: 800, lineHeight: 0.96, letterSpacing: -3 }}>
+        <div tw="flex flex-col text-[100px] font-extrabold leading-[0.96]" style={{ letterSpacing: TRACKING.title }}>
           <div>{first}</div>
           <div>{second}</div>
           <div>{third}</div>
         </div>
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 26, color: swatch.muted }}>
+        <div tw={`flex justify-between text-[26px] text-[${swatch.muted}]`}>
           <div>{site.hero.byline}</div>
-          <div style={{ color: swatch.accent }}>{host}</div>
+          <div tw={`text-[${swatch.accent}]`}>{host}</div>
         </div>
       </div>
     ),

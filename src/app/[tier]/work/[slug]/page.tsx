@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import type { CSSProperties } from "react";
 import { notFound } from "next/navigation";
 import { Footer } from "@/components/Footer";
 import { projectChapter, nextProject } from "@/components/eras/chapters";
@@ -15,7 +14,6 @@ import { ProjectFacts, projectMeta } from "@/components/sections/ProjectFacts";
 import { baseOpenGraph } from "@/content/seo";
 import { site } from "@/content/site";
 import { TIERS } from "@/lib/tier";
-import { ERAS } from "@/theme/eras";
 
 type Params = { tier: string; slug: string };
 
@@ -62,9 +60,9 @@ export default async function ProjectPanel({ params }: { params: Promise<Params>
         <section
           aria-labelledby="panel-title"
           data-era={ch.id}
+          data-swatch={ch.id}
           data-light={ch.light ? "" : undefined}
           className="pk-era pk-project"
-          style={{ "--pk-era-ground": ERAS[ch.id].tint } as CSSProperties}
         >
           <div className="shell pk-project__grid">
             <div className="pk-project__head">

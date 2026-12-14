@@ -2,7 +2,6 @@ import type { CSSProperties } from "react";
 import type { When } from "@/content/career";
 import { formatRange } from "@/content/format";
 import { site } from "@/content/site";
-import { ERAS } from "@/theme/eras";
 import { pad, SectionLabel } from "../SectionLabel";
 import { RolesSync } from "./RolesSync";
 
@@ -59,7 +58,7 @@ export function Roles() {
                 data-role={role.id}
                 data-now={role.end === null ? "" : undefined}
                 data-fold={folded ? "" : undefined}
-                style={{ "--dot": ERAS[ch.id].dot } as CSSProperties}
+                data-swatch={ch.id}
               >
                 <p className="pk-roles__when label-mono">{formatRange(role.start, role.end, months, roles.present)}</p>
                 <h3 className="pk-roles__title">
@@ -100,7 +99,8 @@ export function Roles() {
                     data-role={role.id}
                     data-fold={folded ? "" : undefined}
                     data-long={!folded && role.end && at(role.end) - at(role.start) >= 6 ? "" : undefined}
-                    style={{ "--y0": y(from), "--y1": y(to), "--dot": ERAS[ch.id].dot } as CSSProperties}
+                    data-swatch={ch.id}
+                    style={{ "--y0": y(from), "--y1": y(to) } as CSSProperties}
                   >
                     <i className="pk-gantt__fill" aria-hidden="true" />
                     <a href={`#era-${ch.id}`} className="pk-gantt__bar" tabIndex={-1}>

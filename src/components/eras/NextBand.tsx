@@ -1,7 +1,6 @@
-import type { CSSProperties } from "react";
 import type { Project } from "@/content/career";
 import { site } from "@/content/site";
-import { corridorGradient, ERAS } from "@/theme/eras";
+import { ERAS } from "@/theme/eras";
 import { ArrowRight } from "../icons";
 import { TransitionLink } from "../nav/TransitionLink";
 import { pad } from "../SectionLabel";
@@ -27,21 +26,17 @@ export function NextBand({ from, to }: { from: Project; to: Project }) {
           className="pk-next__ramp"
           data-ramp={ramp.dir}
           data-ramp-era={ramp.era}
-          style={
-            {
-              background: corridorGradient(ERAS[ramp.era].ramps![ramp.dir], ramp.dir),
-              "--pk-ramp-from": ERAS[a.id].tint,
-              "--pk-ramp-to": ERAS[b.id].tint,
-            } as CSSProperties
-          }
-        />
+        >
+          <i className="pk-next__edge" data-edge="top" data-swatch={a.id} />
+          <i className="pk-next__edge" data-edge="bottom" data-swatch={b.id} />
+        </div>
       )}
       <section
         data-era={b.id}
+        data-swatch={b.id}
         data-light={b.light ? "" : undefined}
         aria-label={wraps ? work.panel.start : work.panel.next}
         className="pk-era pk-next"
-        style={{ "--pk-era-ground": ERAS[b.id].tint } as CSSProperties}
       >
         <TransitionLink href={`/work/${to.slug}`} slug={to.slug} ret="next" className="pk-next__link shell">
           <span className="pk-next__meta label-mono">
