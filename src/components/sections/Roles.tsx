@@ -19,7 +19,8 @@ function span(start: When, end: When, y: string, m: string) {
  * Roles as a compact index: one line per job, era by era, newest first, each linking to the era that holds
  * it. A short role folded into an era follows the era's own role, marked. Beside it on wide screens, the same
  * jobs on a vertical timeline (newest year at the top, a tick a year): a bar per job in its era's colour, the folded
- * ones hollow beside their era's. A row and its bar light together.
+ * ones hollow beside their era's. A row and its bar light together. The bars are a pointer-only mirror of the row
+ * links (hidden from assistive tech, out of the tab order), and the open end reads "Now" once, on the axis.
  */
 export function Roles() {
   const { roles, career, months } = site;
@@ -69,7 +70,7 @@ export function Roles() {
               </li>
             ))}
           </ol>
-          <nav className="pk-gantt" aria-label={roles.timelineLabel}>
+          <nav className="pk-gantt" aria-hidden="true">
             <div className="pk-gantt__axis" aria-hidden="true">
               <span className="pk-gantt__now">{roles.present}</span>
               {years.map((year) => (
@@ -91,19 +92,15 @@ export function Roles() {
                     style={{ "--y0": y(from), "--y1": y(to), "--dot": ERAS[ch.id].dot } as CSSProperties}
                   >
                     <i className="pk-gantt__fill" aria-hidden="true" />
-                    <a href={`#era-${ch.id}`} className="pk-gantt__bar">
-                      <span className="sr-only">
-                        {role.org}, {role.title}, {formatRange(role.start, role.end, months, roles.present)},{" "}
-                        {folded && `${roles.foldedLink.replace("{n}", pad(ch.n))}, ${ch.name}`}
-                      </span>
+                    <a href={`#era-${ch.id}`} className="pk-gantt__bar" tabIndex={-1}>
                       {!folded && (
                         <span className="pk-gantt__label">
                           <span className="pk-gantt__era">
                             {pad(ch.n)} {ch.name}
                           </span>
-                          <span className="pk-gantt__dur label-mono">
-                            {role.end ? span(role.start, role.end, roles.yearUnit, roles.monthUnit) : roles.present}
-                          </span>
+                          {role.end && (
+                            <span className="pk-gantt__dur label-mono">{span(role.start, role.end, roles.yearUnit, roles.monthUnit)}</span>
+                          )}
                         </span>
                       )}
                     </a>

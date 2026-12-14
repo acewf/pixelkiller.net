@@ -444,6 +444,8 @@
   inset: 0;
   z-index: -1;
   background: color-mix(in srgb, var(--ro-ground, var(--pk-ground)) 85%, transparent);
+  /* At 85% the copy under it still shows through as a ghost; the blur smears it into the plate. */
+  backdrop-filter: blur(6px);
 }
 
 /* Over a ramp or a light era (ground.ts has written the plate) the plate is solid: its ink was picked for 4.5:1 on the plate alone. */
@@ -537,6 +539,14 @@ html[style*="--ro-ground"] .pk-hud::before {
   text-transform: uppercase;
   color: var(--ro-ink, var(--pk-muted));
   cursor: pointer;
+  position: relative;
+}
+
+/* A larger touch target than the 11px text: the hit area reaches 44px tall. */
+.pk-snd::after {
+  content: "";
+  position: absolute;
+  inset: -9px -4px;
 }
 
 .pk-snd[aria-pressed="true"] {
@@ -714,7 +724,7 @@ html[style*="--ro-ground"] .pk-hud::before {
 }
 
 .pk-header[data-scrolled] {
-  background: color-mix(in srgb, var(--pk-ground) 84%, transparent);
+  background: color-mix(in srgb, var(--pk-ground) 92%, transparent);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
@@ -1716,6 +1726,16 @@ html[data-tier="css"] {
   color: var(--pk-muted);
 }
 
+/* The separators are drawn, not typed, so a wrapped line never starts with a dot and the text stays clean. */
+.pk-era__meta > span + span::before {
+  content: "·";
+  margin-inline-end: 0.9em;
+}
+
+.pk-era__meta > span {
+  white-space: nowrap;
+}
+
 /* The Signal's orange pixel opens every era, whatever its palette. */
 .pk-era__meta::before {
   content: "";
@@ -2602,6 +2622,13 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   z-index: 1;
 }
 
+/* A pointer-only mirror of the row links: the short bars (a month or two) get a 24px-plus hit area around them. */
+.pk-gantt__bar::after {
+  content: "";
+  position: absolute;
+  inset: -6px -8px;
+}
+
 /* The band behind a lit bar: its span of years across the whole column. */
 .pk-gantt__bar::before {
   content: "";
@@ -3156,6 +3183,19 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   visibility: hidden;
 }
 
+/* The inline "Copied" chip beside the email: empty (and so invisible) until a click copies the address. */
+.pk-copied {
+  display: inline-block;
+  margin-inline-start: 14px;
+  padding: 4px 8px;
+  vertical-align: middle;
+  font: 500 13px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pk-ground);
+  background: var(--pk-accent);
+}
+
 /* ---- the eras' type accents, each scaled by --w */
 
 /* 01 Undrd: a cyan accent word, a dimension line under the title, dashed row rules with corner ticks. */
@@ -3459,7 +3499,8 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 .pk-era[data-era="leo-burnett"] .pk-era__title {
   text-transform: uppercase;
   font-weight: 900;
-  font-size: clamp(48px, 7vw, 112px);
+  font-size: clamp(36px, 7vw, 112px);
+  overflow-wrap: anywhere;
 }
 
 /* The slant is on the inner line, so the title's reveal (a transform on the h3) leaves it alone. */
@@ -4125,7 +4166,9 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   #work,
   #craft,
   #practices,
-  [data-ramp] {
+  [data-ramp],
+  footer a[href="#top"],
+  footer p.label-mono {
     display: none !important;
   }
 

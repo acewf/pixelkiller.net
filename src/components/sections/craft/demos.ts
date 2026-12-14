@@ -353,6 +353,7 @@ export function mountCraft(section: HTMLElement): () => void {
     const id = frame.dataset.fig!;
     const figure = frame.closest("figure");
     const status = figure?.querySelector<HTMLElement>("[data-status]");
+    const live = figure?.querySelector<HTMLElement>("[data-status-live]");
     const button = section.querySelector<HTMLButtonElement>(`[aria-controls="${figure?.id}"]`);
     const text = button?.querySelector<HTMLElement>("[data-try-label]");
     const box = frame.getBoundingClientRect();
@@ -363,7 +364,10 @@ export function mountCraft(section: HTMLElement): () => void {
       still,
       say: (done) => {
         const line = done ? status?.dataset.done : status?.dataset.idle;
-        if (status && line && status.textContent !== line) status.textContent = line;
+        if (status && line && status.textContent !== line) {
+          status.textContent = line;
+          if (live) live.textContent = line;
+        }
       },
       label: (alt) => {
         if (text && button) text.textContent = (alt && button.dataset.alt) || button.dataset.label || "";

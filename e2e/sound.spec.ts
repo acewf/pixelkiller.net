@@ -71,7 +71,7 @@ async function stubAudio(page: Page) {
 }
 
 const spy = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify((window as unknown as { __audio: Spy }).__audio)) as Spy);
-const toggle = (page: Page) => page.getByRole("button", { name: /^snd/i });
+const toggle = (page: Page) => page.getByRole("button", { name: /^sound/i });
 
 const mounted = (page: Page) =>
   page.waitForFunction(() => {
