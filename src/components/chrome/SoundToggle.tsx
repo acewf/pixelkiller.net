@@ -16,7 +16,7 @@ const read = (): boolean => {
 };
 
 /**
- * `SND OFF` / `SND ON` beside the readout: a real button with aria-pressed. Sound is off until it is pressed,
+ * `SND OFF` / `SND ON` on the readout's baseline (beside the era number on mobile): a real button with aria-pressed. Sound is off until it is pressed,
  * and the choice is kept in localStorage. Only when it is on does the page import the sound module (and, through
  * it, the synth), so nothing audio-related loads for a visitor who leaves it off.
  */
@@ -57,7 +57,10 @@ export function SoundToggle() {
 
   return (
     <button type="button" className="pk-snd" aria-pressed={on} data-sound={on ? "on" : "off"} onClick={toggle}>
-      {copy.label} {on ? copy.on : copy.off}
+      <span className="sr-only">{copy.name}</span>
+      <span aria-hidden="true">
+        {copy.label} {on ? copy.on : copy.off}
+      </span>
     </button>
   );
 }

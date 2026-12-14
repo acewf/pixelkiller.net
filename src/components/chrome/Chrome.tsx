@@ -6,15 +6,17 @@ import { Registration } from "./Registration";
 import { Ruler } from "./Ruler";
 import { SoundToggle } from "./SoundToggle";
 
-/** The page-wide detail layer: grain, corner marks, ruler, readout and the cursor. All decorative and none clickable, except the sound toggle. */
+/** The page-wide detail layer: grain, corner marks, ruler, readout and the cursor. All decorative and none clickable, except the sound toggle, which shares the readout's chip. */
 export function Chrome() {
   return (
     <>
       <Grain />
       <Registration />
       <Ruler />
-      <Readout />
-      <SoundToggle />
+      <div className="pk-hud">
+        <Readout />
+        <SoundToggle />
+      </div>
       <PointerEdge />
       <Cursor />
     </>

@@ -423,23 +423,45 @@
   to { translate: 0 calc(100cqh - 2px); }
 }
 
+/* The readout and the sound toggle share one chip, bottom right: the ground at 85% (the plate ground.ts writes
+   over a light era or a ramp), 6px round. They sit on one baseline; the chip clears the corner cross. */
+.pk-hud {
+  position: fixed;
+  z-index: 91;
+  right: 38px;
+  bottom: 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px;
+  pointer-events: none;
+  isolation: isolate;
+}
+
+.pk-hud::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--ro-ground, var(--pk-ground)) 85%, transparent);
+}
+
+/* Over a ramp or a light era (ground.ts has written the plate) the plate is solid: its ink was picked for 4.5:1 on the plate alone. */
+html[style*="--ro-ground"] .pk-hud::before {
+  background: var(--ro-ground);
+}
+
 .pk-readout {
-  right: 18px;
-  bottom: 18px;
-  /* Clears the bottom-right registration cross. */
-  padding-right: 26px;
+  position: relative;
   display: flex;
   gap: 14px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   white-space: nowrap;
-  /* Over a light era or a ramp, ground.ts gives the readout a plate (the box-shadow widens it without moving the text). */
   color: var(--ro-ink, var(--pk-muted));
-  background: var(--ro-ground, transparent);
-  box-shadow: 0 0 0 4px var(--ro-ground, transparent);
 }
 
 .pk-readout__cells::before,
@@ -475,7 +497,7 @@
 
 .pk-readout__live {
   position: absolute;
-  right: 26px;
+  right: 0;
   top: 0;
   max-width: calc(100vw - 100px);
   overflow: hidden;
@@ -499,41 +521,50 @@
   }
 }
 
-/* The sound toggle: the one clickable thing in the chrome layer, just above the readout. */
+/* The sound toggle: the one clickable thing in the chrome layer, at the end of the readout's line. A 24px
+   target, in the readout's ink (4.5:1 on its plate on every ground). */
 .pk-snd {
-  position: fixed;
-  z-index: 91;
-  right: 44px;
-  bottom: 36px;
-  padding: 4px 6px;
+  pointer-events: auto;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 7px 4px;
   border: 1px solid transparent;
   background: none;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--chrome-bot) 72%, transparent);
+  color: var(--ro-ink, var(--pk-muted));
   cursor: pointer;
 }
 
 .pk-snd[aria-pressed="true"] {
-  color: var(--pk-accent, var(--pk-ink));
+  color: var(--ro-ink, var(--pk-ink));
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .pk-snd:hover {
-  color: var(--chrome-bot);
+  color: var(--ro-ink, var(--pk-ink));
 }
 
 .pk-snd:focus-visible {
-  outline: 1px solid var(--chrome-bot);
-  outline-offset: 2px;
+  outline: 1px solid var(--ro-ink, var(--pk-ink));
+  outline-offset: -1px;
 }
 
-@media (max-width: 719.98px) {
-  .pk-snd {
-    right: 24px;
-    bottom: 14px;
+/* A short viewport (a desktop zoomed to 200% or more): the readout would sit on the headline, so only the sound toggle stays;
+   below 400px tall (zoom 400%) the header scrolls away with the page instead of taking 40% of the screen. */
+@media (max-height: 600px) {
+  .pk-readout {
+    display: none;
+  }
+}
+
+@media (max-height: 400px) {
+  .pk-header {
+    position: absolute;
   }
 }
 
@@ -552,12 +583,13 @@
     display: none;
   }
 
-  /* The kill count moves up beside the header, clear of the plan view at the fold. */
-  .pk-readout {
-    top: 8px;
+  /* The readout and the sound toggle move up into the header row, clear of the plan view at the fold. */
+  .pk-hud {
+    top: 4px;
     bottom: auto;
-    right: 24px;
-    padding-right: 0;
+    right: 18px;
+    padding-block: 2px;
+    align-items: center;
   }
 
   /* Corners and the kill count only (in Work, the era's number only): no separator in front of it. */
@@ -590,6 +622,7 @@
     }
 
     .pk-readout,
+    .pk-hud::before,
     .pk-reg--bl,
     .pk-reg--br {
       animation: pk-fade linear reverse both;
@@ -1319,6 +1352,19 @@ html[data-cursor="on"] .pk-cursor {
   }
 }
 
+/* Dual-tone: an ivory face with a dark halo (four 1px offsets), so it reads on the light eras, the bright
+   scene and the era ramps alike. The ticks keep the accent only in the label. */
+.pk-cursor {
+  --cur-face: #fbf6ee;
+  --cur-halo: #0b0c0e;
+}
+
+.pk-cursor__dot,
+.pk-cursor__box {
+  filter: drop-shadow(1px 0 0 var(--cur-halo)) drop-shadow(-1px 0 0 var(--cur-halo)) drop-shadow(0 1px 0 var(--cur-halo))
+    drop-shadow(0 -1px 0 var(--cur-halo));
+}
+
 .pk-cursor__dot {
   position: absolute;
   left: -2px;
@@ -1326,7 +1372,7 @@ html[data-cursor="on"] .pk-cursor {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--cur-face);
   will-change: transform;
 }
 
@@ -1342,42 +1388,37 @@ html[data-cursor="on"] .pk-cursor {
   transition: color var(--pk-dur-2) var(--pk-ease-out);
 }
 
-.pk-cursor[data-mode="cell"] .pk-cursor__box,
-.pk-cursor[data-mode="link"] .pk-cursor__box {
-  color: var(--pk-accent);
-}
-
 .pk-cursor__tick {
   position: absolute;
   left: 0;
   top: 0;
   width: 5px;
   height: 5px;
-  border: 0 solid currentColor;
+  border: 0 solid var(--cur-face);
 }
 
 .pk-cursor__tick--tl {
   translate: calc(var(--w) / -2) calc(var(--h) / -2);
-  border-top-width: 1px;
-  border-left-width: 1px;
+  border-top-width: 2px;
+  border-left-width: 2px;
 }
 
 .pk-cursor__tick--tr {
   translate: calc(var(--w) / 2 - 5px) calc(var(--h) / -2);
-  border-top-width: 1px;
-  border-right-width: 1px;
+  border-top-width: 2px;
+  border-right-width: 2px;
 }
 
 .pk-cursor__tick--bl {
   translate: calc(var(--w) / -2) calc(var(--h) / 2 - 5px);
-  border-bottom-width: 1px;
-  border-left-width: 1px;
+  border-bottom-width: 2px;
+  border-left-width: 2px;
 }
 
 .pk-cursor__tick--br {
   translate: calc(var(--w) / 2 - 5px) calc(var(--h) / 2 - 5px);
-  border-bottom-width: 1px;
-  border-right-width: 1px;
+  border-bottom-width: 2px;
+  border-right-width: 2px;
 }
 
 .pk-cursor__label {
@@ -1391,8 +1432,8 @@ html[data-cursor="on"] .pk-cursor {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   white-space: nowrap;
-  color: var(--pk-accent);
-  background: color-mix(in srgb, var(--pk-ground) 82%, transparent);
+  color: var(--cur-face);
+  background: var(--cur-halo);
   will-change: transform;
 }
 
@@ -1577,6 +1618,28 @@ html[data-tier="css"] {
   animation-range: entry 0px entry 90px;
 }
 
+/* A project row rises 24px and fades in as 15% of it is in view, so it never stands grey at the fold. The
+   anchor (#project-<slug>) is the li; the transform is on the article inside it. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pk-row > .reveal {
+      animation-name: pk-reveal-row;
+      animation-range: entry 0% entry 15%;
+    }
+  }
+}
+
+@keyframes pk-reveal-row {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .pk-era__meta {
   display: flex;
   flex-wrap: wrap;
@@ -1639,15 +1702,23 @@ html[data-tier="css"] {
   text-wrap: pretty;
 }
 
+/* The folded-in roles: the label stays mono caps, the sentence is body text. */
 .pk-era__also {
   margin-top: 14px;
-  max-width: 44em;
+  max-width: 60ch;
+  font-size: 14px;
+  line-height: 1.55;
   color: var(--pk-muted);
-  line-height: 1.7;
+  text-wrap: pretty;
+}
+
+.pk-era__also-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
 }
 
 .pk-era__also b {
-  font-weight: 400;
+  font-weight: 600;
   color: var(--pk-ink-soft);
 }
 
@@ -1867,9 +1938,100 @@ html[data-tier="css"] {
   height: var(--pk-corridor);
 }
 
+.pk-corridor {
+  position: relative;
+  view-timeline: --pk-corr block;
+}
+
 .pk-corridor[data-ramp] {
   height: var(--pk-corridor-light);
   background: var(--pk-ramp);
+}
+
+/* ---- the year odometer: the left column of a corridor, a year in the display face (outline in the incoming
+   era's accent, a 10% fill) that rolls from the era behind to the era ahead as the corridor scrolls past, and a
+   mono line under it. It stands where the ground is dark (the upper part after a dawn, the lower after a dusk) so
+   the ink reads on it, and fades out over the corridor's last 15svh so it never meets the era title. */
+.pk-odo {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  pointer-events: none;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 15svh), transparent);
+}
+
+.pk-odo[data-spot="dawn"] {
+  justify-content: flex-start;
+  padding-top: 6%;
+}
+
+.pk-odo[data-spot="dusk"] {
+  justify-content: flex-end;
+  padding-bottom: 17%;
+}
+
+.pk-odo > .shell {
+  width: 100%;
+}
+
+.pk-odo__year {
+  display: flex;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 62%;
+  font-size: min(26vw, 52svh);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--odo) 10%, transparent);
+  -webkit-text-stroke: 1px var(--odo);
+}
+
+.pk-odo__d {
+  display: block;
+  height: 1em;
+  overflow: clip;
+}
+
+.pk-odo__strip {
+  display: block;
+  /* At rest the destination year; `--p` (0..1) is the fallback script's progress, the animation below the scrub. */
+  transform: translateY(calc(var(--p, 1) * var(--steps) * -1em));
+}
+
+.pk-odo__strip > i {
+  display: block;
+  height: 1em;
+  font-style: normal;
+}
+
+.pk-odo__line {
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--pk-ink);
+}
+
+@media (max-width: 719.98px) {
+  .pk-odo__year {
+    font-size: min(34vw, 30svh);
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    html:not([data-tier="css"]) .pk-odo__strip {
+      animation: pk-odo linear both;
+      animation-timeline: --pk-corr;
+      animation-range: cover 20% cover 75%;
+    }
+  }
+}
+
+@keyframes pk-odo {
+  from { transform: none; }
 }
 
 /* The era stage draws the same ramp, bound to the corridor, once it runs there. */
@@ -1897,6 +2059,9 @@ main > #work ~ section {
   display: block;
   width: 100%;
   height: 100%;
+  /* The large viewport (spec 8): a mobile toolbar that shows or hides leaves the box, and so the drawing buffer,
+     as it is, rather than reallocating it on every frame of the toolbar's slide. */
+  height: 100lvh;
   pointer-events: none;
   visibility: hidden;
 }
@@ -2154,13 +2319,17 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   from { opacity: 0; }
 }
 
-/* ---- roles, compact: one line per job, each pointing at its era */
-.pk-roles {
+/* ---- roles, compact: one line per job, each pointing at its era. Beside it on wide screens, the timeline. */
+.pk-roles-grid {
   margin-top: clamp(40px, 5vw, 64px);
+}
+
+.pk-roles {
   max-width: 720px;
 }
 
 .pk-roles li {
+  position: relative;
   display: grid;
   grid-template-columns: 168px 1fr auto;
   gap: 4px 28px;
@@ -2194,7 +2363,7 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   line-height: 1.2;
 }
 
-.pk-roles__title span {
+.pk-roles__role {
   display: block;
   font-size: 15px;
   font-weight: 500;
@@ -2230,6 +2399,220 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   color: var(--pk-accent);
 }
 
+/* A lit row (its bar is pointed at or focused, or the row itself): a wash of its era's colour. */
+.pk-roles li[data-lit] {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--dot) 14%, transparent), transparent 70%);
+}
+
+.pk-roles li[data-lit] .pk-roles__to {
+  color: var(--pk-ink);
+}
+
+/* Below the timeline's breakpoint, each row carries its era's colour as a 6px bar at its left; a folded role's is hollow. */
+@media (max-width: 1039.98px) {
+  .pk-roles li,
+  .pk-roles li[data-fold] {
+    padding-left: 20px;
+  }
+
+  .pk-roles li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 14px;
+    bottom: 14px;
+    width: 6px;
+    background: var(--dot);
+  }
+
+  .pk-roles li[data-fold]::before {
+    left: 6px;
+    background: none;
+    border: 1px solid var(--dot);
+  }
+
+  .pk-gantt {
+    display: none;
+  }
+}
+
+/* The timeline: 2026 at the top, the first year at the bottom, a tick a year. Each job is a 14px bar in its era's
+   colour, from its start (bottom) to its end (top); a role folded into an era is a hollow bar beside its era's.
+   Every bar is a link to its era. Positions come from Roles.tsx as percentages of the list's height. */
+@media (min-width: 1040px) {
+  .pk-roles-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 720px) minmax(0, 1fr);
+    column-gap: clamp(40px, 5vw, 88px);
+  }
+
+  .pk-gantt {
+    --lane: 14px;
+    --lane-gap: 6px;
+    --axis: 64px;
+    position: relative;
+    border-top: 1px solid color-mix(in srgb, var(--pk-line) 16%, transparent);
+  }
+}
+
+.pk-gantt__axis,
+.pk-gantt__bars {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pk-gantt__year {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--y);
+  border-top: 1px solid color-mix(in srgb, var(--pk-line) 8%, transparent);
+}
+
+.pk-gantt__year i {
+  position: absolute;
+  left: 0;
+  top: calc(var(--mid) - var(--y));
+  translate: 0 -50%;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: var(--pk-muted);
+}
+
+/* Every fifth year reads a step brighter, so the decades are easy to find. */
+.pk-gantt__year:nth-child(5n + 2) i {
+  color: var(--pk-ink-soft);
+}
+
+.pk-gantt__bars li {
+  position: absolute;
+  top: var(--y0);
+  height: calc(var(--y1) - var(--y0));
+  left: var(--axis);
+  right: 0;
+}
+
+.pk-gantt__bar {
+  position: absolute;
+  inset: 0 0 auto;
+  display: block;
+  height: max(100%, 24px);
+  color: var(--pk-muted);
+}
+
+.pk-gantt__bars li[data-fold] {
+  right: auto;
+  left: calc(var(--axis) + var(--lane) + var(--lane-gap));
+  width: var(--lane);
+  z-index: 1;
+}
+
+/* The band behind a lit bar: its span of years across the whole column. */
+.pk-gantt__bar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  height: 100%;
+  left: calc(-1 * var(--axis));
+  right: 0;
+  background: color-mix(in srgb, var(--dot) 12%, transparent);
+  border-block: 1px solid color-mix(in srgb, var(--dot) 40%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pk-gantt__bars li[data-fold] .pk-gantt__bar::before {
+  content: none;
+}
+
+/* The fill keeps the job's own length; the link over it is at least 24px tall, a usable target. */
+.pk-gantt__fill {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: var(--lane);
+  height: 100%;
+  min-height: 2px;
+  pointer-events: none;
+  background: var(--dot);
+  transform-origin: 50% 0;
+}
+
+.pk-gantt__bars li[data-fold] .pk-gantt__fill {
+  background: none;
+  border: 2px solid var(--dot);
+}
+
+.pk-gantt__label {
+  position: absolute;
+  left: calc(2 * var(--lane) + 2 * var(--lane-gap) + 8px);
+  top: 0;
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.pk-gantt__bar:hover,
+.pk-gantt__bar:focus-visible,
+.pk-gantt__bars li[data-lit] .pk-gantt__bar {
+  color: var(--pk-ink);
+}
+
+.pk-gantt__bars li[data-lit] .pk-gantt__bar::before {
+  opacity: 1;
+}
+
+.pk-gantt__bars li[data-lit] .pk-gantt__fill {
+  box-shadow: 0 0 18px color-mix(in srgb, var(--dot) 70%, transparent);
+}
+
+.pk-gantt__bar:focus-visible {
+  outline: 2px solid var(--pk-accent);
+  outline-offset: 2px;
+}
+
+/* While one job is lit, the other bars step back (their labels keep their contrast). */
+.pk-roles-grid[data-lit] .pk-gantt__bars li:not([data-lit]) .pk-gantt__fill {
+  opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-roles li,
+  .pk-gantt__bars li,
+  .pk-gantt__bar,
+  .pk-gantt__bar::before,
+  .pk-gantt__fill {
+    transition:
+      opacity var(--pk-dur-2) var(--pk-ease-out),
+      background-color var(--pk-dur-2) var(--pk-ease-out),
+      color var(--pk-dur-2) var(--pk-ease-out),
+      box-shadow var(--pk-dur-2) var(--pk-ease-out);
+  }
+}
+
+/* The bars draw down from their end as the timeline scrolls in. Static under reduced motion and without support. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pk-gantt__fill {
+      animation: pk-gantt-draw linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 30%;
+    }
+  }
+}
+
+@keyframes pk-gantt-draw {
+  from {
+    scale: 1 0;
+  }
+}
+
 @media (max-width: 719.98px) {
   /* The era list's cells are narrow: the years go under the number, in smaller type. */
   .pk-era-list a {
@@ -2257,6 +2640,375 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   .pk-roles__when {
     grid-column: 1 / -1;
   }
+}
+
+/* ---- a project's panel (/work/<slug>), in its era's world. The section wears the era's tokens and stands on the era's
+   ground at full build (--pk-era-ground: its tint in eras.ts, set on the element); its title takes the era's type; its
+   scene is docked at the right (EraDock: the era stage at its peak build, over the era's plate); its outcome's figure is
+   set large; and the Next band closes the page in the next era's ground, ramping as a corridor does where a light era is
+   on either side. */
+.pk-project,
+.pk-next {
+  background: var(--pk-era-ground, var(--pk-ground));
+  color: var(--pk-ink);
+}
+
+.pk-project {
+  padding: 136px 0 clamp(72px, 9vw, 128px);
+}
+
+.pk-project__grid {
+  display: grid;
+  gap: 36px;
+  grid-template-areas: "head" "dock" "body";
+}
+
+.pk-project__head {
+  grid-area: head;
+}
+
+.pk-project__dock {
+  grid-area: dock;
+}
+
+.pk-project__body {
+  grid-area: body;
+}
+
+@media (min-width: 900px) {
+  .pk-project__grid {
+    grid-template-columns: minmax(0, 1fr) 45%;
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "head dock" "body dock";
+    column-gap: clamp(32px, 4vw, 72px);
+    row-gap: 12px;
+  }
+
+  /* The scene stays beside the text as it is read. */
+  .pk-project__dock {
+    position: sticky;
+    top: 16svh;
+    align-self: start;
+  }
+}
+
+.pk-figure {
+  display: grid;
+  gap: 8px;
+  margin-top: 28px;
+}
+
+.pk-figure__label {
+  color: var(--pk-muted);
+}
+
+/* The outcome as a numeral: large text, in the era's title accent (3:1 and up on every era's ground). */
+.pk-figure__value {
+  font-family: var(--font-mono);
+  font-size: clamp(44px, 7vw, 112px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  word-spacing: -0.4em;
+  font-variant-numeric: tabular-nums;
+  color: var(--acc);
+}
+
+.pk-dock__scene {
+  position: relative;
+  height: 60svh;
+  min-height: 320px;
+  overflow: hidden;
+}
+
+@media (max-width: 899.98px) {
+  .pk-dock__scene {
+    height: 46svh;
+    min-height: 280px;
+    margin-inline: calc(-1 * clamp(16px, 4vw, 48px));
+  }
+}
+
+.pk-dock__plate {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 6%;
+  color: var(--pk-ink);
+}
+
+.pk-dock__plate .pk-plate__svg {
+  width: min(100%, 560px);
+}
+
+/* Docked, the stage and its props fill the scene's box instead of the screen; the canvas's edges fade into the page's
+   own ground (its vignette would otherwise draw the box), and once it shows, the plate under it is not drawn. */
+.pk-dock .pk-era-stage,
+.pk-dock .pk-era-props {
+  position: absolute;
+  inset: 0;
+  z-index: auto;
+}
+
+.pk-dock .pk-era-stage {
+  mask:
+    linear-gradient(to right, transparent, #000 9%, #000 91%, transparent),
+    linear-gradient(to bottom, transparent, #000 9%, #000 91%, transparent);
+  mask-composite: intersect;
+}
+
+.pk-dock__scene:has(> .pk-era-stage[data-stage="on"][style*="visible"]) > .pk-dock__plate {
+  visibility: hidden;
+}
+
+.pk-dock__under {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.pk-dock__under .pk-toy-row {
+  margin-top: 18px;
+}
+
+.pk-dock__cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  color: var(--pk-muted);
+}
+
+/* The project's cell on its layer of the plan (z down the page, as the plan view draws it), lit in the era's accent. */
+.pk-dock__plan {
+  display: grid;
+  grid-template-columns: repeat(3, 9px);
+  gap: 2px;
+}
+
+.pk-dock__plan i {
+  width: 9px;
+  height: 9px;
+  border: 1px solid color-mix(in srgb, var(--pk-ink) 42%, transparent);
+}
+
+.pk-dock__plan i[data-cell="solid"] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--pk-ink) 42%, transparent);
+}
+
+.pk-dock__plan i[data-cell="lit"] {
+  border-color: var(--acc);
+  background: var(--acc);
+}
+
+.pk-dock__plan i[data-cell="none"] {
+  border-color: transparent;
+}
+
+.pk-next__ramp {
+  height: clamp(120px, 22svh, 240px);
+}
+
+/* A corridor's ramp starts and ends on the Signal ground; here it is met by the two eras' own grounds. */
+.pk-next__ramp::before {
+  content: "";
+  display: block;
+  height: 100%;
+  background:
+    linear-gradient(to bottom, var(--pk-ramp-from), transparent 14%),
+    linear-gradient(to top, var(--pk-ramp-to), transparent 14%);
+}
+
+.pk-next {
+  padding: 0;
+  border-top: 1px solid color-mix(in srgb, var(--acc) 40%, transparent);
+}
+
+.pk-next__link {
+  display: grid;
+  gap: 16px;
+  padding-block: clamp(56px, 8vw, 112px);
+}
+
+.pk-next__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6em;
+  color: var(--pk-muted);
+}
+
+.pk-next__label,
+.pk-next__meta b {
+  font-weight: 400;
+  color: var(--pk-accent);
+}
+
+.pk-next__title {
+  font-family: var(--font-display);
+  font-size: clamp(40px, 6.6vw, 96px);
+  font-weight: 780;
+  font-stretch: 118%;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+/* The arrow rides the title's last line. */
+.pk-next__arrow {
+  display: inline-block;
+  margin-left: 0.25em;
+  vertical-align: -0.02em;
+  width: 0.62em;
+  height: 0.62em;
+  color: var(--acc);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .pk-next__link:hover .pk-next__arrow,
+  .pk-next__link:focus-visible .pk-next__arrow {
+    translate: 0.2em 0;
+  }
+}
+
+/* ---- practices: seven cards; the last spans the row with this site's real budgets */
+.pk-practices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 40px;
+}
+
+.pk-practice {
+  border-top: 1px solid color-mix(in srgb, var(--pk-line) 14%, transparent);
+  padding-top: 22px;
+}
+
+.pk-practice[data-wide] {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 32px clamp(40px, 5vw, 88px);
+  margin-top: clamp(8px, 2vw, 32px);
+  border-top-color: var(--pk-accent);
+}
+
+@media (min-width: 1040px) {
+  .pk-practice[data-wide] {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  }
+}
+
+/* "Not when": the accent label behind a 1px accent rule. */
+.pk-practice__not {
+  padding-left: 14px;
+  border-left: 1px solid var(--pk-accent);
+}
+
+/* The 3 x 3 mark: lit cells in the accent, the rest outlined. */
+.pk-glyph {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 6px);
+  gap: 2px;
+}
+
+.pk-glyph i {
+  width: 6px;
+  height: 6px;
+  border: 1px solid color-mix(in srgb, var(--pk-line) 28%, transparent);
+}
+
+.pk-glyph i[data-on] {
+  border-color: var(--pk-accent);
+  background: var(--pk-accent);
+}
+
+/* The budgets: Craft's orange mono numerals, two to a row, four on wide screens (eight budgets, no orphans). */
+.pk-budgets dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid color-mix(in srgb, var(--pk-line) 14%, transparent);
+}
+
+@media (min-width: 1040px) {
+  .pk-budgets dl {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.pk-budget {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 20px 20px 22px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--pk-line) 14%, transparent);
+}
+
+.pk-budget__figure {
+  font-family: var(--font-mono);
+  font-size: 48px;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  color: var(--pk-accent);
+  white-space: nowrap;
+}
+
+.pk-budget__figure small {
+  font-size: 20px;
+  letter-spacing: 0;
+}
+
+.pk-budget__label {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--pk-ink-soft);
+  text-wrap: pretty;
+}
+
+.pk-budget__source {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  color: var(--pk-muted);
+}
+
+/* ---- contact: the closing headline's letters part around the pointer (MoveHeadline.tsx) */
+.pk-move__word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.pk-move__l {
+  display: inline-block;
+  will-change: translate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-move__l {
+    translate: none !important;
+    will-change: auto;
+  }
+}
+
+/* The readout's answer to an action (COPIED, from Contact's email): shown over everything else, and kept in view at
+   the foot of the page, where the readout otherwise fades for the footer. */
+.pk-readout[data-mode="notice"] {
+  animation: none;
+  opacity: 1;
+}
+
+.pk-readout[data-mode="notice"] .pk-readout__live {
+  display: block;
+  visibility: visible;
+  color: var(--pk-accent);
+}
+
+.pk-readout[data-mode="notice"] > :not(.pk-readout__live) {
+  visibility: hidden;
 }
 
 /* ---- the eras' type accents, each scaled by --w */
@@ -2421,11 +3173,20 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 }
 
 .pk-era[data-era="gamesys"] .pk-era__title .a {
+  /* An ivory face on a stacked lacquer-red extrude (the era's #e43229 in the first layers, darker beneath), with a
+     near-black keyline (the stroke) round the face, so the letters lift off the red floor rays. */
+  color: #f6ece4;
+  paint-order: stroke fill;
+  -webkit-text-stroke: calc(var(--w) * 3px) #120203;
   text-shadow:
-    0 calc(var(--w) * -1px) 0 rgb(255 236 228 / calc(var(--w) * 0.55)),
-    calc(var(--w) * 3px) calc(var(--w) * 3px) 0 #9c1c18,
+    calc(var(--w) * 1px) calc(var(--w) * 1px) 0 #e43229,
+    calc(var(--w) * 2px) calc(var(--w) * 2px) 0 #e43229,
+    calc(var(--w) * 3px) calc(var(--w) * 3px) 0 #c02720,
+    calc(var(--w) * 4px) calc(var(--w) * 4px) 0 #9c1c18,
+    calc(var(--w) * 5px) calc(var(--w) * 5px) 0 #6e1210,
     calc(var(--w) * 6px) calc(var(--w) * 6px) 0 #3d0607,
-    0 0 calc(var(--w) * 44px) rgb(228 50 41 / 0.32);
+    calc(var(--w) * 7px) calc(var(--w) * 7px) 0 #120203,
+    0 0 calc(var(--w) * 40px) rgb(10 1 2 / calc(var(--w) * 0.55));
 }
 
 /* The chasing-bulb rule sits on the row's own rule (the li), clear of the meta line under it. */
@@ -2734,4 +3495,484 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 @keyframes pk-strip {
   from { translate: 0 0; }
   to { translate: -25% 0; }
+}
+
+/* ------------------------------------------------------------ craft figures --
+   Each Craft row's live figure (components/sections/craft): a 320 x 200 frame under
+   the number, drawn as its still (the end state) until the figures' script runs. */
+.pk-fig {
+  width: 100%;
+  max-width: 360px;
+  margin: 0;
+}
+
+.pk-fig__frame {
+  position: relative;
+  aspect-ratio: 8 / 5;
+  overflow: hidden;
+  border: 1px solid var(--pk-hairline);
+  background:
+    linear-gradient(var(--pk-hairline) 1px, transparent 1px) 0 0 / 20px 20px,
+    linear-gradient(90deg, var(--pk-hairline) 1px, transparent 1px) 0 0 / 20px 20px,
+    var(--pk-inset);
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  font: 500 11px/1.2 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pk-muted);
+}
+
+.pk-fig__status {
+  margin-top: 12px;
+  min-height: 3em;
+  font: 400 12px/1.5 var(--font-mono);
+  color: var(--pk-ink-quiet);
+  text-wrap: pretty;
+}
+
+.pk-fig__tag {
+  position: absolute;
+  z-index: 2;
+  white-space: nowrap;
+}
+
+.pk-fig__tag b {
+  font-weight: 500;
+  color: var(--pk-ink);
+}
+
+.pk-fig__tag--tl { top: 10px; left: 12px; }
+.pk-fig__tag--tr { top: 10px; right: 12px; }
+.pk-fig__tag--bl { bottom: 10px; left: 12px; }
+.pk-fig__tag--br { bottom: 10px; right: 12px; }
+
+/* The cube: solid cells in the mark's three tones, the newest project's in the accent, hollow ones as wire. */
+.pk-fig__cube {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.pk-fig__cell polygon {
+  stroke: var(--pk-inset);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.pk-fig__cell--solid [data-face="top"] { fill: var(--pk-ink); }
+.pk-fig__cell--solid [data-face="left"] { fill: var(--pk-muted); }
+.pk-fig__cell--solid [data-face="right"] { fill: color-mix(in srgb, var(--pk-ink) 40%, var(--pk-inset)); }
+.pk-fig__cell--accent [data-face="top"] { fill: var(--pk-accent); }
+.pk-fig__cell--accent [data-face="left"] { fill: color-mix(in srgb, var(--pk-accent) 78%, var(--pk-inset)); }
+.pk-fig__cell--accent [data-face="right"] { fill: color-mix(in srgb, var(--pk-accent) 56%, var(--pk-inset)); }
+
+.pk-fig__cell--wire polygon {
+  fill: none;
+  stroke: color-mix(in srgb, var(--pk-ink) 34%, transparent);
+}
+
+/* The loader: three floor plans of nine, the three jobs, and the 0 to cap track with the minimum marked. */
+.pk-fig__intro {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 34px 16px 14px;
+}
+
+.pk-fig__plan {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+
+.pk-fig__layer {
+  display: grid;
+  grid-template-columns: repeat(3, 17px);
+  gap: 4px;
+}
+
+.pk-fig__layer i,
+.pk-fig__steps i {
+  display: block;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border: 1px dashed color-mix(in srgb, var(--pk-ink) 22%, transparent);
+}
+
+.pk-fig__layer i[data-on] {
+  border: 1px solid color-mix(in srgb, var(--pk-ink) 52%, transparent);
+  background: color-mix(in srgb, var(--pk-ink) 22%, transparent);
+}
+
+/* Once loaded, the newest project's cell lights, as the accent cell ignites at the end of the real intro. */
+[data-loaded] .pk-fig__layer:first-child i:first-child[data-on] {
+  border-color: var(--pk-accent);
+  background: var(--pk-accent);
+}
+
+.pk-fig__jobs {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.pk-fig__jobs li::before,
+.pk-fig__checks li::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  vertical-align: 1px;
+  border: 1px solid currentColor;
+}
+
+.pk-fig__jobs li[data-on],
+.pk-fig__checks li[data-on] {
+  color: var(--pk-ink);
+}
+
+.pk-fig__jobs li[data-on]::before,
+.pk-fig__checks li[data-on]::before {
+  border-color: var(--pk-accent);
+  background: var(--pk-accent);
+}
+
+.pk-fig__track {
+  position: relative;
+  height: 30px;
+  border-top: 1px solid color-mix(in srgb, var(--pk-ink) 24%, transparent);
+}
+
+.pk-fig__fill {
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--pk-accent);
+  transform: scaleX(var(--t));
+  transform-origin: left;
+}
+
+.pk-fig__minmark {
+  position: absolute;
+  top: -5px;
+  left: calc(var(--min) * 100%);
+  width: 1px;
+  height: 9px;
+  background: var(--pk-ink);
+}
+
+.pk-fig__mintext,
+.pk-fig__captext {
+  position: absolute;
+  top: 10px;
+}
+
+.pk-fig__mintext { left: calc(var(--min) * 100%); translate: -50% 0; }
+.pk-fig__captext { right: 0; }
+[data-capped] .pk-fig__captext { color: var(--pk-accent); }
+
+/* The kill: a dummy tile, its hollow outline once killed, and the voxels it breaks into. */
+.pk-fig__kill {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+
+.pk-fig__tile,
+.pk-fig__hollow {
+  position: absolute;
+  inset: 26% 17% 18%;
+}
+
+.pk-fig__tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 14px;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--pk-ink) 30%, transparent);
+  background: var(--pk-raised);
+}
+
+.pk-fig__tilecell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pk-fig__tilecell i {
+  width: 8px;
+  height: 8px;
+  background: var(--pk-accent);
+}
+
+.pk-fig__tiletitle {
+  font: 700 20px/1.05 var(--font-display);
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--pk-ink);
+}
+
+.pk-fig__hollow {
+  display: none;
+  border: 1px dashed color-mix(in srgb, var(--pk-ink) 30%, transparent);
+}
+
+[data-stage][data-dead] > .pk-fig__hollow { display: block; }
+[data-stage][data-dead] > .pk-fig__tile,
+[data-stage][data-shattering] > .pk-fig__tile { visibility: hidden; }
+
+.pk-fig__shards {
+  position: absolute;
+  pointer-events: none;
+}
+
+.pk-fig__shards > i {
+  position: absolute;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--pk-accent) 70%, transparent);
+}
+
+.pk-fig__shards > i > * {
+  position: absolute;
+}
+
+/* The frame times: two bars on one axis, to scale. */
+.pk-fig__bars {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  padding: 30px 16px 8px;
+}
+
+.pk-fig__barrow {
+  display: grid;
+  gap: 6px;
+}
+
+.pk-fig__barlabel {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pk-fig__barlabel b {
+  font-weight: 500;
+  color: var(--pk-ink);
+}
+
+.pk-fig__bar {
+  display: block;
+  height: 12px;
+  background: color-mix(in srgb, var(--pk-ink) 8%, transparent);
+  position: relative;
+}
+
+.pk-fig__bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: scaleX(var(--v));
+  transform-origin: left;
+}
+
+.pk-fig__bar--fast::before { background: var(--pk-accent); }
+.pk-fig__bar--slow::before { background: var(--pk-muted); }
+
+.pk-fig__axis {
+  position: relative;
+  height: 14px;
+  margin-top: -4px;
+  border-top: 1px solid color-mix(in srgb, var(--pk-ink) 24%, transparent);
+}
+
+.pk-fig__axis span {
+  position: absolute;
+  top: 4px;
+  left: calc(var(--at) * 100%);
+  translate: calc(var(--at) * -100%) 0;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+/* The gates: three plan cells, the four checks under the build, and the stamp. */
+.pk-fig__gates {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 18px;
+  padding: 26px 16px 14px;
+}
+
+.pk-fig__steps {
+  display: flex;
+  align-items: flex-start;
+  gap: 30px;
+}
+
+.pk-fig__steps li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.pk-fig__steps i {
+  width: 46px;
+}
+
+/* The arrow to the next gate. */
+.pk-fig__steps li + li::before {
+  content: "";
+  position: absolute;
+  top: 23px;
+  right: calc(100% + 6px);
+  width: 18px;
+  height: 1px;
+  background: color-mix(in srgb, var(--pk-ink) 30%, transparent);
+}
+
+.pk-fig__steps li[data-on] i {
+  border: 1px solid var(--pk-accent);
+  background: color-mix(in srgb, var(--pk-accent) 32%, transparent);
+}
+
+.pk-fig__steps li[data-on] {
+  color: var(--pk-ink);
+}
+
+.pk-fig__steps li[data-on] + li::before {
+  background: var(--pk-accent);
+}
+
+.pk-fig__checks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+}
+
+.pk-fig__stamp {
+  padding: 3px 6px;
+  border: 1px solid currentColor;
+  visibility: hidden;
+}
+
+.pk-fig__stamp[data-on] {
+  visibility: visible;
+  color: var(--pk-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-fig__layer i,
+  .pk-fig__steps i,
+  .pk-fig__jobs li::before,
+  .pk-fig__checks li::before {
+    transition:
+      background-color var(--pk-dur-2) var(--pk-ease-out),
+      border-color var(--pk-dur-2) var(--pk-ease-out);
+  }
+
+  .pk-fig__stamp[data-on] {
+    animation: pk-stamp var(--pk-dur-3) var(--pk-ease-snap) both;
+  }
+}
+
+/* The row's button: the old "Try" line, now the figure's control, bordered in the accent. */
+.pk-try {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 16px;
+  font: 500 12px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pk-accent);
+  background: transparent;
+  border: 1px solid var(--pk-accent);
+  cursor: pointer;
+}
+
+.pk-try__key {
+  padding-right: 12px;
+  border-right: 1px solid currentColor;
+}
+
+/* Disabled only until the figures' script runs: it looks the same, it just does not take the press yet. */
+.pk-try:disabled {
+  cursor: default;
+}
+
+.pk-try:not(:disabled):is(:hover, :focus-visible) {
+  color: var(--pk-on-accent);
+  background: var(--pk-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-try {
+    transition:
+      color var(--pk-dur-2) var(--pk-ease-out),
+      background-color var(--pk-dur-2) var(--pk-ease-out);
+  }
+}
+
+/* ------------------------------------------------------------------- print --
+   The cube, the chrome and the long Work, Craft and Practices sections are screen things: on paper, the headline,
+   the roles and the contact lines, black on white. */
+@media print {
+  *,
+  *::before,
+  *::after {
+    color: #000 !important;
+    background: none !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  canvas,
+  .pk-hud,
+  .pk-ruler,
+  .pk-reg,
+  .pk-grain,
+  .pk-cursor,
+  .pk-header,
+  .pk-plan,
+  .css-hero,
+  #work,
+  #craft,
+  #practices,
+  [data-ramp] {
+    display: none !important;
+  }
+
+  a[href^="https:"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.8em;
+  }
 }

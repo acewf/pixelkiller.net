@@ -32,7 +32,7 @@ import type { createStage, Stage, StageFrame } from "../core/stage";
 import type { QualityLevel, SceneRenderer } from "../core/types";
 import { backAt, killAt } from "../scene/killFx";
 import { clamp01, hAt, hSpan, ss, stages, wAt, type Extent } from "./build";
-import { BASE_POSE, blendPoses, floorAt, makeCamera, NARROW, POINTER_PITCH, POINTER_YAW, viewFor, type Camera, type Pose, type View } from "./camera";
+import { BASE_POSE, blendPoses, dockView, floorAt, makeCamera, NARROW, POINTER_PITCH, POINTER_YAW, viewFor, type Camera, type Pose, type View } from "./camera";
 import { FLOOR_UNIFORMS, FLOOR_VERTEX, floorFragment, type FloorUniform } from "./floor";
 import { LIGHT_ERAS, NO_BAND } from "./ramps";
 import { ERA_MODULES, eraColours, eraTint } from "./registry";
@@ -72,6 +72,8 @@ const POINTER_FOLLOW = 0.12;
 const NEAR = 1.5;
 /** Builds are reported to the chrome to this step. */
 const BUILD_STEP = 100;
+/** A docked light era's band: the whole canvas lies past its dawn and before its dusk, on its own ground. */
+const FULL_BAND = [-2, -1, 1e6, 1e6 + 1] as const;
 
 /** The quality this session has settled at: the ladder only steps down. */
 let sessionQuality: QualityLevel = 2;
@@ -90,6 +92,12 @@ export interface EraEnv {
    * canvas: imported here as well, the bundler would ship a second copy in this chunk.
    */
   createStage: typeof createStage;
+  /**
+   * Docked (a project page): the stage draws this era alone, at its peak build (1, never read from the scroll), in a
+   * canvas that is a box on the page rather than the screen. `work` is that box (the stage draws while it is on screen),
+   * `sections` is empty, and there is no text column to keep clear, no hand-over and no light era's ramp to follow.
+   */
+  fixed?: ChapterId;
 }
 
 interface Program {
@@ -197,7 +205,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
 
       const slots: Slot[] = career.chapters.map((ch, i) => ({
         id: ch.id,
-        el: env.sections[i],
+        el: env.sections[i] ?? env.work,
         ext: { top: 0, bot: 0 },
         w: 0,
         colours: eraColours(ch.id),
@@ -211,6 +219,11 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         written: "",
       }));
       const datumColours = eraColours(null);
+      /** The docked era, and its place among the light eras (-1 for a dark one). */
+      const fixed = env.fixed ? (slots.find((s) => s.id === env.fixed) ?? null) : null;
+      const fixedLight = fixed ? LIGHT_ERAS.indexOf(fixed.id) : -1;
+      /** How much of the scene is kept quiet beside the text column: none on a phone, or where the stage is docked. */
+      const safeZ = (view: View) => (fixed || view.width < NARROW ? 0 : 0.72);
       /** Object o: 0 and 10 the bare floor, 1..9 the eras. */
       const slotOf = (o: number): Slot | null => (o >= 1 && o <= slots.length ? slots[o - 1] : null);
       const pairs = slots.length + 1;
@@ -220,7 +233,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       let vh = window.innerHeight;
       let safeX = 0;
       let runs: [number, number][] = [];
-      const lights: Light[] = LIGHT_ERAS.map((id, index) => {
+      const lights: Light[] = (fixed ? [] : LIGHT_ERAS).map((id, index) => {
         const corridor = (dir: string) => env.work.querySelector<HTMLElement>(`.pk-corridor[data-ramp="${dir}"][data-ramp-era="${id}"]`);
         const els = [env.sections[slots.findIndex((s) => s.id === id)], corridor("dawn"), corridor("dusk")].filter((el): el is HTMLElement => !!el);
         return { index, els, band: [0, 0, 0, 0], top: 0, bot: 0 };
@@ -228,6 +241,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const measure = () => {
         const sy = window.scrollY;
         vh = window.innerHeight;
+        if (fixed) return;
         for (const l of lights) {
           const [section, dawn, dusk] = l.els.map((el) => el.getBoundingClientRect());
           const inset = (r: DOMRect | undefined, at: number) => (r ? r.top + sy + r.height * (at ? 1 - RAMP_INSET : RAMP_INSET) : NaN);
@@ -287,11 +301,13 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const onScroll = () => wake();
       const onMove = (event: PointerEvent) => {
         if (event.pointerType === "touch") return;
-        pointer.x = event.clientX;
-        pointer.y = event.clientY;
-        pointer.tpx = (event.clientX / window.innerWidth) * 2 - 1;
-        pointer.tpy = (event.clientY / window.innerHeight) * 2 - 1;
-        pointer.ton = 1;
+        // Docked, the pointer is read in the canvas's own box.
+        const box = fixed ? canvas.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+        pointer.x = event.clientX - box.left;
+        pointer.y = event.clientY - box.top;
+        pointer.tpx = Math.max(-1, Math.min(1, (pointer.x / box.width) * 2 - 1));
+        pointer.tpy = Math.max(-1, Math.min(1, (pointer.y / box.height) * 2 - 1));
+        pointer.ton = Math.abs(pointer.tpx) < 1 && Math.abs(pointer.tpy) < 1 ? 1 : 0;
         wake();
       };
       const onLeave = () => {
@@ -438,7 +454,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const drawMeshes = (pic: Picture, cam: Camera, view: View, f: StageFrame, shared: Shared) => {
         const s = pic.slot;
         const mod = s?.module;
-        const narrow = view.width < NARROW;
+        const narrow = !fixed && view.width < NARROW;
         if (!s?.model || !meshes || !mod || !modelReady(s, narrow)) return;
         const want: Lod = quality < 2 ? "lo" : "hi";
         const set = s.model.sets[want] ?? s.model.sets[want === "hi" ? "lo" : "hi"];
@@ -453,7 +469,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         gl.uniform3fv(at.uF, cam.f);
         gl.uniform2f(at.uShift, view.shift[0], view.shift[1]);
         gl.uniform2f(at.uRes, f.width, f.height);
-        gl.uniform3f(at.uSafe, safeX * f.dpr, 70 * f.dpr, view.width < NARROW ? 0 : 0.72);
+        gl.uniform3f(at.uSafe, safeX * f.dpr, 70 * f.dpr, safeZ(view));
         gl.uniform4f(at.uText, ...shared.text);
         gl.uniform1f(at.uPx, f.dpr);
         gl.uniform4f(at.uBand, ...shared.band);
@@ -515,7 +531,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         gl.uniform3fv(at.uF, cam.f);
         gl.uniform2f(at.uShift, view.shift[0], view.shift[1]);
         gl.uniform2f(at.uRes, width, height);
-        gl.uniform3f(at.uSafe, safeX * dpr, 70 * dpr, view.width < NARROW ? 0 : 0.72);
+        gl.uniform3f(at.uSafe, safeX * dpr, 70 * dpr, safeZ(view));
         gl.uniform4f(at.uText, ...shared.text);
         gl.uniform1f(at.uPx, dpr);
         gl.uniform1f(at.uTime, shared.time);
@@ -570,8 +586,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
 
       const render = (f: StageFrame): boolean => {
         const { width, height, dpr, still } = f;
-        const view = viewFor(width / dpr, height / dpr);
-        const narrow = view.width < NARROW;
+        const view = (fixed ? dockView : viewFor)(width / dpr, height / dpr);
+        const narrow = !fixed && view.width < NARROW;
         if (narrow !== lastNarrow) {
           lastNarrow = narrow;
           loadedPair = "";
@@ -592,7 +608,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         for (const s of slots) {
           if (s.requested) continue;
           const dist = Math.max(s.ext.top - (sy + vh), sy - s.ext.bot, 0);
-          if (dist <= NEAR * vh) request(s);
+          if (fixed ? s === fixed : dist <= NEAR * vh) request(s);
         }
 
         // The pointer, eased.
@@ -639,8 +655,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             lightDist = d;
           }
         }
-        const band: readonly [number, number, number, number] = light ? (light.band.map((y) => (y - sy) * dpr) as [number, number, number, number]) : NO_BAND;
-        const ramp = light?.index ?? 0;
+        const band: readonly [number, number, number, number] =
+          fixedLight >= 0 ? FULL_BAND : light ? (light.band.map((y) => (y - sy) * dpr) as [number, number, number, number]) : NO_BAND;
+        const ramp = fixedLight >= 0 ? fixedLight : (light?.index ?? 0);
         lit = light?.index ?? -1;
         const cursor = [pointer.x, pointer.y] as const;
         const base = { time: f.time, dt: still ? 0 : dt, real, still, quality, pointer: [0, 0, 0] as const, cursor, narrow };
@@ -657,7 +674,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         chipCubes = 0;
         let wNow: number[];
 
-        if (!still) {
+        if (!still && !fixed) {
           // Builds and hand-overs, pure functions of scroll, eased so a jump reads as a quick scrub.
           const k = snap ? 1 : 1 - Math.exp(-dt / FOLLOW);
           for (const s of slots) {
@@ -744,7 +761,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             gl.uniform3f(at.uFlash, ...lerp3(glow, [1, 1, 1], 0.35));
             const curSeep = curSlot ? ss(0, 0.5, curSlot.w) : 0;
             gl.uniform3f(at.uTint, ...lerp3([0, 0, 0], curSlot?.tint ?? [0, 0, 0], curSeep));
-            gl.uniform3f(at.uSafe, safeX * dpr, 70 * dpr, narrow ? 0 : 0.72);
+            gl.uniform3f(at.uSafe, safeX * dpr, 70 * dpr, safeZ(view));
             gl.uniform4f(at.uText, ...text);
             gl.uniform1f(at.uPx, dpr);
             gl.uniform4f(at.uBand, ...band);
@@ -781,10 +798,14 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           }
         } else {
           // Reduced motion: one still frame per era, fully built, cross-faded when the era under the centre changes.
+          // Docked: the one era at its peak, live (its time, its toy, the pointer and a kill's dip) unless motion is reduced.
+          const live = !!fixed && !still;
           let under = -1;
-          slots.forEach((s, i) => {
-            if (c > s.ext.top - 0.4 * vh && c < s.ext.bot + 0.3 * vh) under = i;
-          });
+          if (fixed) under = slots.indexOf(fixed);
+          else
+            slots.forEach((s, i) => {
+              if (c > s.ext.top - 0.4 * vh && c < s.ext.bot + 0.3 * vh) under = i;
+            });
           if (snap) {
             RM.from = RM.to = under;
             RM.f = 1;
@@ -798,18 +819,27 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             more = true;
           }
           wNow = slots.map(() => 1);
-          const shared: Shared = { time: 0, text, band, ramp, ptr: [0, 0, 0], cloud: [0, 0, 0, 0], hand: 0, light: fs.light };
+          const shared: Shared = { time: live ? time : 0, text, band, ramp, ptr: [0, 0, 0], cloud: [0, 0, 0, 0], hand: 0, light: (live ? dim : 1) * fs.light };
           const picture = (i: number, alpha: number, blend: boolean) => {
             const s = i >= 0 ? slots[i] : null;
-            const cam = makeCamera(poseOf(s, narrow), view);
+            const pose = { ...poseOf(s, narrow) };
+            if (live) {
+              pose.yaw += pointer.px * POINTER_YAW;
+              pose.pitch -= pointer.py * POINTER_PITCH;
+            }
+            const cam = makeCamera(pose, view);
+            if (live) {
+              const fl = pointer.x >= 0 ? floorAt(cam, view, pointer.x, pointer.y) : null;
+              shared.ptr = fl ? [fl[0], fl[1], pointer.on] : [0, 0, 0];
+            }
             if (blend) {
               gl.enable(gl.BLEND);
               gl.blendColor(0, 0, 0, alpha);
               gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
             } else gl.disable(gl.BLEND);
             if (s?.full && s.module) {
-              const ef = eraFrame(s, 1, c, base);
-              s.module.update(ef);
+              const ef = eraFrame(s, 1, c, live ? { ...base, pointer: shared.ptr } : base);
+              if (s.module.update(ef) && live) more = true;
               if (s.props) shownProps.push({ slot: s, cam, alpha, frame: ef });
             }
             const at: Picture = { slot: s, w: s ? 1 : 0, vin: s ? 1 : fs.vin0, vout: 0, fade: 1 };
@@ -835,7 +865,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         // --w on each section (1 under reduced motion: every type accent in full), and the builds for the readout.
         // Only on the sections on screen: some accents change a title's width, and a section re-laid out off screen
         // above would move what the visitor is reading (a deep link lands, and stays, where it landed).
+        // Docked, the page's own `--w` (1) stands, and the chrome reports no builds.
         slots.forEach((s, i) => {
+          if (fixed) return;
           const v = wNow[i].toFixed(3);
           const onScreen = s.ext.bot > sy - 0.1 * vh && s.ext.top < sy + 1.1 * vh;
           if (onScreen && v !== s.written) {
@@ -843,7 +875,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             s.el.style.setProperty("--w", v);
           }
         });
-        chromeState.setBuilds(wNow.map((w) => Math.round(w * BUILD_STEP) / BUILD_STEP));
+        if (!fixed) chromeState.setBuilds(wNow.map((w) => Math.round(w * BUILD_STEP) / BUILD_STEP));
         snap = false;
         return more;
       };
@@ -856,12 +888,14 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const more = render(f);
         timer?.end();
         frames++;
-        if (!drawnOnce) {
+        // Docked, the frame counts once the era's own module draws it: until then the page keeps its plate.
+        const ready = !fixed || !!fixed.full;
+        if (!drawnOnce && ready) {
           drawnOnce = true;
           show();
         }
         markLight(lit);
-        env.onDrawn();
+        if (ready) env.onDrawn();
         const gpu = timer?.drain() ?? { latest: null, all: [] };
         // Quality ladder: judged on what a frame costs, not on how often the browser asked for one.
         const gap = f.time - (lastLadder || f.time);

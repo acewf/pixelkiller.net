@@ -10,30 +10,52 @@ import { EraToy } from "./EraToy";
 /** Eras whose title is set letter by letter (each letter wobbles). */
 const LETTERED = new Set<Chapter["id"]>(["nutri-ventures"]);
 
-function Title({ ch }: { ch: Chapter }) {
-  const at = ch.title.indexOf(ch.accent);
-  const before = ch.title.slice(0, at);
-  const after = ch.title.slice(at + ch.accent.length);
-  const lettered = LETTERED.has(ch.id);
+/**
+ * A title in its era's type: `accent` (a part of `text`, or all of it) takes the era's accent treatment, and in a
+ * lettered era each of its letters is set apart (the wobble). The era's section (`.pk-era[data-era]`) styles it: an era's
+ * own header, and a project's panel.
+ */
+export function EraTitle({
+  era,
+  text,
+  accent,
+  id,
+  as: Tag = "h3",
+  className = "",
+  panel,
+}: {
+  era: Chapter["id"];
+  text: string;
+  accent: string;
+  id: string;
+  as?: "h1" | "h3";
+  className?: string;
+  /** The project panel's heading (`data-panel-heading`). */
+  panel?: boolean;
+}) {
+  const at = Math.max(0, text.indexOf(accent));
+  const before = text.slice(0, at);
+  const after = text.slice(at + accent.length);
+  const lettered = LETTERED.has(era);
   // Lettered: each word (split after a hyphen too) holds its letters together, so a line breaks only between words.
   let i = 0;
-  const letters = ch.accent.split(/(?<=[-\s])/).map((word) => (
+  const letters = accent.split(/(?<=[-\s])/).map((word) => (
     <span key={i} className="pk-word">
       {[...word].map((c) => (
         <i key={i} className="pk-l" style={{ "--i": i++ } as CSSProperties}>
-          {c}
+          {c === " " ? "\u00a0" : c}
         </i>
       ))}
     </span>
   ));
   return (
-    <h3 id={`era-${ch.id}-title`} className="pk-era__title reveal" aria-label={lettered ? ch.title : undefined}>
+    <Tag id={id} className={`pk-era__title ${className}`.trim()} aria-label={lettered ? text : undefined} data-panel-heading={panel ? "" : undefined}>
       <span className="pk-era__t">
         {before}
-        <span className="a">{lettered ? letters : ch.accent}</span>
+        <span className="a">{lettered ? letters : accent}</span>
         {after}
       </span>
-    </h3>
+    </Tag>
   );
 }
 
@@ -54,7 +76,7 @@ export function EraHeader({ ch }: { ch: Chapter }) {
         <span>· {chapterYears(ch)}</span>
         {role.place && <span>· {role.place}</span>}
       </p>
-      <Title ch={ch} />
+      <EraTitle era={ch.id} text={ch.title} accent={ch.accent} id={`era-${ch.id}-title`} className="reveal" />
       {ch.id === "ledger" && (
         <p className="pk-era__chip label-mono" aria-hidden="true">
           {fill(work.eras.toys.ledger.chip, { block: group(LEDGER_BLOCK) })}
@@ -71,8 +93,9 @@ export function EraHeader({ ch }: { ch: Chapter }) {
       </p>
       <p className="pk-era__remit reveal">{role.remit}</p>
       {alsoRoles(ch).map((r) => (
-        <p key={r.id} className="pk-era__also label-mono">
-          {work.eras.also} · <b>{r.org}</b>, {r.title}, {formatRange(r.start, r.end, months, roles.present)}. {r.remit}
+        <p key={r.id} className="pk-era__also">
+          <span className="pk-era__also-label label-mono">{work.eras.also} ·</span>{" "}
+          <b>{r.org}</b>, {r.title}, {formatRange(r.start, r.end, months, roles.present)}. {r.remit}
         </p>
       ))}
       <div className="reveal">

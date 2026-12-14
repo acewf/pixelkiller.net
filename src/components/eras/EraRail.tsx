@@ -71,9 +71,9 @@ export function EraRail() {
   }, []);
 
   return (
-    <nav ref={ref} aria-label={work.eras.railLabel} className="pk-rail">
+    <nav ref={ref} aria-hidden="true" aria-label={work.eras.railLabel} className="pk-rail">
       {career.chapters.map((ch) => (
-        <a key={ch.id} href={`#era-${ch.id}`} data-rail={ch.id} style={{ "--dot": ERAS[ch.id].dot } as CSSProperties}>
+        <a key={ch.id} href={`#era-${ch.id}`} tabIndex={-1} data-rail={ch.id} style={{ "--dot": ERAS[ch.id].dot } as CSSProperties}>
           <span className="sr-only">
             {work.eras.meta} {pad(ch.n)}, {ch.name}
           </span>

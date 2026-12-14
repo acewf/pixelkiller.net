@@ -51,6 +51,14 @@ export function viewFor(width: number, height: number): View {
   };
 }
 
+/**
+ * A docked stage's screen (a project page): the canvas is a box beside the text, not the whole screen, so the plan sits
+ * at its centre and fills about four fifths of its width, as a phone's full-screen view does.
+ */
+export function dockView(width: number, height: number): View {
+  return { width, height, unit: Math.min(width * 0.13, height * 0.17), shift: [0, -0.04] };
+}
+
 type V3 = [number, number, number];
 
 export interface Camera {

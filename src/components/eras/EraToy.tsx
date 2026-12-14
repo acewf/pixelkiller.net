@@ -49,14 +49,14 @@ interface ShellProps {
   label: string;
   status: string;
   onPress: () => void;
-  pressed?: boolean;
   state?: string;
   children?: ReactNode;
 }
 
 /** The toy row: one real button and the status line that announces what it did. */
-function Shell({ era, label, status, onPress, pressed, state, children }: ShellProps) {
+function Shell({ era, label, status, onPress, state, children }: ShellProps) {
   const ready = useHydrated();
+  const name = site.career.chapters.find((c) => c.id === era)?.name;
   return (
     <div className="pk-toy-row">
       <button
@@ -64,14 +64,15 @@ function Shell({ era, label, status, onPress, pressed, state, children }: ShellP
         className="pk-toy"
         id={`toy-${era}`}
         disabled={!ready}
-        aria-pressed={pressed}
         data-state={state}
+        aria-describedby={`toy-${era}-status`}
         onClick={onPress}
       >
         <i aria-hidden="true" />
         <span>{label}</span>
       </button>
-      <p className="pk-toy__status label-mono" role="status" id={`toy-${era}-status`}>
+      <p className="pk-toy__status label-mono" role="status" aria-live="polite" aria-atomic="true" id={`toy-${era}-status`}>
+        <span className="sr-only">{name}: </span>
         {status}
       </p>
       {children}
@@ -86,7 +87,7 @@ function Undrd() {
     setHeld(!held);
     announceToy({ era: "undrd", action: held ? "start" : "hold" });
   };
-  return <Shell era="undrd" label={held ? c.alt : c.label} status={held ? c.held : c.idle} pressed={held} onPress={press} />;
+  return <Shell era="undrd" label={held ? c.alt : c.label} status={held ? c.held : c.idle} onPress={press} />;
 }
 
 function Ledger() {
@@ -213,7 +214,7 @@ function Pkage() {
   };
   const status = playing ? c.playing : pressed ? c.paused : c.idle;
   return (
-    <Shell era="pkage" label={playing ? c.alt : c.label} status={status} pressed={playing} state={playing ? "playing" : undefined} onPress={press}>
+    <Shell era="pkage" label={playing ? c.alt : c.label} status={status} state={playing ? "playing" : undefined} onPress={press}>
       <span className="pk-preload label-mono" aria-hidden="true" style={{ "--p": elapsed / LOOP_SECONDS } as CSSProperties}>
         <span className="pk-preload__bar" />
         <span className="pk-preload__text">{fill(c.track, { time: clock(elapsed), total: clock(LOOP_SECONDS) })}</span>
