@@ -686,7 +686,7 @@ test.describe("era stage", () => {
         await expect.poll(async () => (await stateOf<Course>(page, "novabase")).modules).toBe(12);
         await expect.poll(async () => (await stateOf<Course>(page, "novabase")).tiles).toBe(9);
         expect(before).toBeLessThan(9);
-        await expect(page.locator("#toy-novabase-status")).toHaveText("Module 12 of 12 complete. Course complete.");
+        await expect(page.locator("#toy-novabase-status")).toHaveText("Novabase: Module 12 of 12 complete. Course complete."); // the era name is the status line's sr-only lead-in
       });
 
       test("what stands on the floor is gone while a hand-over touching its era is in flight", async ({ page }) => {
