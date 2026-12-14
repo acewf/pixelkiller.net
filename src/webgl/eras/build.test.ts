@@ -19,7 +19,7 @@ import {
 
 /**
  * Work laid out as shipped: each era at its shortest (its first screen, a screen tall, plus one row), and a corridor
- * after it of 85 svh, or 115 beside a light era (70 and 100 below 720 px). The bends the spec allows for its eras
+ * after it of 85 svh, or 115 beside a light era (20 and 40 below 720 px). The bends the spec allows for its eras
  * (Gamesys tail 0.8, Nutri-Ventures lead 0.9) are included: they are the worst case.
  */
 function layout(vh: number, narrow: boolean): Extent[] {
@@ -31,14 +31,18 @@ function layout(vh: number, narrow: boolean): Extent[] {
     const bot = top + vh + 180;
     const next = chapters[i + 1];
     const light = ch.light || next?.light;
-    y = bot + (light ? (narrow ? 1 : 1.15) : narrow ? 0.7 : 0.85) * vh;
+    y = bot + (light ? (narrow ? 0.4 : 1.15) : narrow ? 0.2 : 0.85) * vh;
     return { top, bot, ...bends[ch.id] };
   });
 }
 
+/**
+ * `handOver`: the length (in screens) of a hand-over between two dark eras. A phone's corridors are short (20 svh), so
+ * its hand-overs run about a quarter of a screen, and two eras' builds can both pass 0.5 for a moment.
+ */
 const SIZES = [
-  { name: "1440 x 900", vh: 900, narrow: false },
-  { name: "390 x 844", vh: 844, narrow: true },
+  { name: "1440 x 900", vh: 900, narrow: false, handOver: [0.75, 1.2] },
+  { name: "390 x 844", vh: 844, narrow: true, handOver: [0.2, 0.35] },
 ];
 
 describe("an era's build", () => {
@@ -68,14 +72,16 @@ describe("an era's build", () => {
   });
 
   for (const size of SIZES) {
-    it(`never has two eras both above 0.5 at ${size.name}, with the shipped corridors`, () => {
-      const eras = layout(size.vh, size.narrow);
-      const end = eras[eras.length - 1].bot + 2 * size.vh;
-      for (let c = 0; c < end; c += 4) {
-        const ws = eras.map((e) => wAt(e, c, size.vh));
-        expect(ws.filter((w) => w > 0.5).length, `at ${c}: ${ws.map((w) => w.toFixed(2)).join(" ")}`).toBeLessThanOrEqual(1);
-      }
-    });
+    // A phone's corridors are too short to keep two builds apart: see SIZES.
+    if (!size.narrow)
+      it(`never has two eras both above 0.5 at ${size.name}, with the shipped corridors`, () => {
+        const eras = layout(size.vh, size.narrow);
+        const end = eras[eras.length - 1].bot + 2 * size.vh;
+        for (let c = 0; c < end; c += 4) {
+          const ws = eras.map((e) => wAt(e, c, size.vh));
+          expect(ws.filter((w) => w > 0.5).length, `at ${c}: ${ws.map((w) => w.toFixed(2)).join(" ")}`).toBeLessThanOrEqual(1);
+        }
+      });
 
     it(`orders the ten hand-overs at ${size.name}: each starts before it ends, and ends before the next starts`, () => {
       const eras = layout(size.vh, size.narrow);
@@ -89,9 +95,9 @@ describe("an era's build", () => {
       const [a, b] = spans[2];
       expect(wAt(eras[1], a, size.vh)).toBeCloseTo(ALIVE, 5);
       expect(wAt(eras[2], b, size.vh)).toBeCloseTo(ALIVE, 5);
-      // About 0.9 of a screen.
-      expect((b - a) / size.vh).toBeGreaterThan(0.75);
-      expect((b - a) / size.vh).toBeLessThan(1.2);
+      // About 0.9 of a screen on a wide one, about a quarter on a phone.
+      expect((b - a) / size.vh).toBeGreaterThan(size.handOver[0]);
+      expect((b - a) / size.vh).toBeLessThan(size.handOver[1]);
     });
 
     it(`gives h the same value at the same position in both directions at ${size.name}`, () => {

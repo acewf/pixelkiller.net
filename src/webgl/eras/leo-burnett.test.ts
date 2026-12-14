@@ -10,7 +10,7 @@ function layout(vh: number, narrow: boolean): Extent[] {
     const top = y;
     const bot = top + vh + 180;
     const light = ch.light || career.chapters[i + 1]?.light;
-    y = bot + (light ? (narrow ? 1 : 1.15) : narrow ? 0.7 : 0.85) * vh;
+    y = bot + (light ? (narrow ? 0.4 : 1.15) : narrow ? 0.2 : 0.85) * vh;
     return { top, bot, ...(ch.id === "gamesys" ? { tail: 0.8 } : ch.id === "nutri-ventures" ? { lead: 0.9 } : {}) };
   });
 }

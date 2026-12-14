@@ -1934,7 +1934,7 @@ main h1:focus {
    --w is an era's build, 0..1: 1 here, so without the era stage every type accent shows in full. */
 :root {
   /* An empty corridor between two eras: 85 svh between two dark eras and 115 svh beside a light one, where the era
-     stage runs (it needs about a screen to build an era and hand it over); 70 and 100 below 720px. The css tier has
+     stage runs (it needs about a screen to build an era and hand it over); 20 and 40 below 720px. The css tier has
      no stage: 24 svh. Keyed on the server-rendered data-tier, so the height never changes after load. */
   --pk-corridor: 85svh;
   --pk-corridor-light: 115svh;
@@ -1942,8 +1942,8 @@ main h1:focus {
 
 @media (max-width: 719.98px) {
   :root {
-    --pk-corridor: 70svh;
-    --pk-corridor-light: 100svh;
+    --pk-corridor: 20svh;
+    --pk-corridor-light: 40svh;
   }
 }
 
