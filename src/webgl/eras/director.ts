@@ -256,15 +256,12 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         }
         const column = env.sections[0]?.querySelector(".pk-era__col")?.getBoundingClientRect();
         safeX = column ? column.right + 30 : 0;
-        const run = (a: Element | null | undefined, b: Element | null | undefined): [number, number][] =>
-          a && b ? [[a.getBoundingClientRect().top + sy, b.getBoundingClientRect().bottom + sy]] : [];
-        const head = env.work.querySelector(":scope > .shell");
-        const roles = document.getElementById("roles");
-        runs = [
-          ...run(head, head),
-          ...env.sections.flatMap((s) => run(s.querySelector(".pk-era__meta"), s.querySelector(".pk-era__col"))),
-          ...run(roles, roles),
-        ];
+        // The runs of text the scene quiets under on phones: Work's head and Roles. An era's own text scrolls under the
+        // scene's band on its ground (globals.css), so the scene above it stays whole.
+        runs = [env.work.querySelector(":scope > .shell"), document.getElementById("roles")].flatMap((el) => {
+          const r = el?.getBoundingClientRect();
+          return r ? [[r.top + sy, r.bottom + sy] as [number, number]] : [];
+        });
         fold.measure(sy, slots[slots.length - 1].ext);
       };
       measure();
