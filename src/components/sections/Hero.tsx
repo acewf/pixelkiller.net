@@ -1,10 +1,20 @@
 import { site } from "@/content/site";
-import { ArrowRight, VoxelMark } from "../icons";
+import { rgbToCss } from "@/theme/eras";
+import { cellColours } from "@/webgl/scene/cellColours";
+import { ArrowRight } from "../icons";
 import { CubeStage } from "../scene/CubeStage";
 import { PlanView } from "../scene/PlanView";
+import { ScoreCube } from "../scene/ScoreCube";
 
-/** The css tier's plan grid while it loads: the cube seen from above, nine columns. */
-const PLAN_SQUARES = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
+/**
+ * The css tier's plan grid while it loads: the cube seen from above, nine columns, each flashing as it fills in the
+ * era colour of its topmost project, or in ink with none (#28).
+ */
+const colours = cellColours();
+const PLAN_SQUARES = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((column) => {
+  const c = [18, 9, 0].map((layer) => colours[layer + column]).find(Boolean);
+  return { column, style: { "--c": c ? rgbToCss(c) : "var(--pk-ink)" } as React.CSSProperties };
+});
 
 export function Hero() {
   const { hero } = site;
@@ -31,11 +41,11 @@ export function Hero() {
           </div>
           <div className="css-hero__front">
             <div className="css-hero__plan">
-              {PLAN_SQUARES.map((i) => (
-                <span key={i} data-plan-square />
+              {PLAN_SQUARES.map(({ column, style }) => (
+                <span key={column} data-plan-square style={style} />
               ))}
             </div>
-            <VoxelMark className="css-hero__cube" />
+            <ScoreCube variant="index" className="css-hero__cube" />
           </div>
         </div>
       </div>

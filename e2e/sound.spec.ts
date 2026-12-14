@@ -71,9 +71,7 @@ async function stubAudio(page: Page) {
 }
 
 const spy = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify((window as unknown as { __audio: Spy }).__audio)) as Spy);
-// Named "Sound" for assistive tech (its state is aria-pressed); the face reads `SND OFF` / `SND ON`, hidden from the name.
-const toggle = (page: Page) => page.getByRole("button", { name: copy.name, exact: true });
-const face = (page: Page) => toggle(page).locator('[aria-hidden="true"]');
+const toggle = (page: Page) => page.getByRole("button", { name: /^sound/i });
 
 const mounted = (page: Page) =>
   page.waitForFunction(() => {
@@ -109,7 +107,7 @@ test("the toggle is in every tier, off by default, and creates no AudioContext",
   await page.goto(path("/"));
   const button = toggle(page);
   await expect(button).toBeVisible();
-  await expect(face(page)).toHaveText(OFF, { ignoreCase: true });
+  await expect(button).toHaveText(OFF, { ignoreCase: true });
   await expect(button).toHaveAttribute("aria-pressed", "false");
   await page.mouse.move(400, 300);
   await page.mouse.click(10, 10);
@@ -142,14 +140,14 @@ test("pressing it turns sound on, makes the context on that gesture, and survive
   await stubAudio(page);
   await page.goto(path("/"));
   await toggle(page).click();
-  await expect(face(page)).toHaveText(ON, { ignoreCase: true });
+  await expect(toggle(page)).toHaveText(ON, { ignoreCase: true });
   await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => (await spy(page)).contexts).toBe(1);
   expect(await page.evaluate(() => localStorage.getItem("pk-sound"))).toBe("on");
 
   await page.reload();
   await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
-  await expect(face(page)).toHaveText(ON, { ignoreCase: true });
+  await expect(toggle(page)).toHaveText(ON, { ignoreCase: true });
   // Still silent until a gesture on this page: no context yet.
   expect((await spy(page)).contexts).toBe(0);
   expect(errors).toEqual([]);

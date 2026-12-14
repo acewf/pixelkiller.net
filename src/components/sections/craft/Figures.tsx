@@ -201,13 +201,14 @@ export function CraftFigure({ item }: { item: CraftItem }) {
       </div>
       <figcaption
         className="pk-fig__status"
-        role="status"
         data-status
         data-idle={fillFacts(item.demo.idle)}
         data-done={fillFacts(item.demo.done)}
       >
         {fillFacts(done ? item.demo.done : item.demo.idle)}
       </figcaption>
+      {/* The caption is plain text; changes to it are announced politely from this hidden twin (a figcaption takes no live role). */}
+      <p role="status" className="sr-only" data-status-live />
     </figure>
   );
 }

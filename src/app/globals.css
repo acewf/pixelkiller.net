@@ -258,6 +258,49 @@
   }
 }
 
+/* The intro (#28): the hero's type holds while the cube's cells land, and rises on the beat the last one does. Held,
+   each line is wholly out of its mask (never half-revealed), so a page that holds (`data-hold`, from the head script)
+   rises from there; the rest fade in from nothing. Leaving "load" swaps the animation's name, so it starts afresh,
+   staggered, on that beat. Should nothing move the intro on, the held animations run anyway after the loader's cap. */
+html[data-hold] #top .line-mask > span {
+  animation-name: pk-rise-in;
+}
+
+html[data-intro="load"] #top .line-mask > span {
+  animation-name: pk-rise-late;
+  animation-delay: calc(var(--pk-dur-6) * 2);
+}
+
+html[data-intro="load"] #top .fade-in {
+  animation-name: pk-fade-late;
+  animation-delay: calc(var(--pk-dur-6) * 2);
+}
+
+@keyframes pk-rise-in {
+  from {
+    transform: translateY(120%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes pk-rise-late {
+  from {
+    transform: translateY(120%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes pk-fade-late {
+  from {
+    opacity: 0;
+    translate: 14px 0;
+  }
+}
+
 @keyframes pk-rise {
   from {
     /* Starts partly inside the mask so the headline paints at t=0 (it is the LCP element). */
@@ -447,6 +490,8 @@
   inset: 0;
   z-index: -1;
   background: color-mix(in srgb, var(--ro-ground, var(--pk-ground)) 85%, transparent);
+  /* At 85% the copy under it still shows through as a ghost; the blur smears it into the plate. */
+  backdrop-filter: blur(6px);
 }
 
 /* Over a ramp or a light era (ground.ts has written the plate) the plate is solid: its ink was picked for 4.5:1 on the plate alone. */
@@ -540,6 +585,14 @@ html[style*="--ro-ground"] .pk-hud::before {
   text-transform: uppercase;
   color: var(--ro-ink, var(--pk-muted));
   cursor: pointer;
+  position: relative;
+}
+
+/* A larger touch target than the 11px text: the hit area reaches 44px tall. */
+.pk-snd::after {
+  content: "";
+  position: absolute;
+  inset: -9px -4px;
 }
 
 .pk-snd[aria-pressed="true"] {
@@ -717,7 +770,7 @@ html[style*="--ro-ground"] .pk-hud::before {
 }
 
 .pk-header[data-scrolled] {
-  background: color-mix(in srgb, var(--pk-ground) 84%, transparent);
+  background: color-mix(in srgb, var(--pk-ground) 92%, transparent);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
@@ -1141,8 +1194,8 @@ html:is([data-tier="css"], [data-gl="off"]) .css-hero {
 
 @keyframes pk-plan-flash {
   from {
-    border-color: var(--pk-accent);
-    background: var(--pk-accent);
+    border-color: var(--c, var(--pk-accent));
+    background: var(--c, var(--pk-accent));
   }
 }
 
@@ -1209,6 +1262,151 @@ html:is([data-tier="css"], [data-gl="off"])[data-intro="load"] .css-hero__cube {
 
 @keyframes pk-hero-leave {
   to { translate: 0 50svh; opacity: 0; }
+}
+
+/* The intro's count, the hero of the load (#28): `09 / 27`, the count large, over the cube while its cells land. The scene
+   says where the cube is (--ix, --iy); the css tier's hero leaves it over its plan. Gone as the last cell lands. It is
+   the hero's, so a page opened further down never shows it. */
+.pk-intro-count {
+  position: absolute;
+  /* Until the scene says, where the cube stands over the era stage's plan (scene/camera.ts). */
+  left: var(--ix, 71%);
+  top: var(--iy, 53svh);
+  z-index: 1;
+  margin: 0;
+  translate: -50% -50%;
+  font-family: var(--font-mono);
+  font-size: clamp(56px, 6.7vw, 96px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--pk-ink);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* The total rides small at the count's shoulder, so the count fits the cube's column beside the headline. */
+.pk-intro-count__of {
+  margin-left: 0.12em;
+  vertical-align: 0.62em;
+  font-size: 0.26em;
+  letter-spacing: 0.08em;
+  color: var(--pk-muted);
+}
+
+html[data-intro="load"] .pk-intro-count {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (max-width: 899.98px) {
+  .pk-intro-count {
+    left: var(--ix, 50%);
+    top: var(--iy, 28svh);
+  }
+}
+
+html:is([data-tier="css"], [data-gl="off"]) .pk-intro-count {
+  left: 72%;
+  top: 45%;
+}
+
+@media (max-width: 719.98px) {
+  html:is([data-tier="css"], [data-gl="off"]) .pk-intro-count {
+    left: 50%;
+    top: 27%;
+  }
+}
+
+/* The career cube in SVG, coloured by era (ScoreCube): the css tier's hero, and Contact's scoreboard. */
+.pk-score polygon {
+  fill: var(--pk-ink);
+  stroke: var(--c, transparent);
+  stroke-width: 0.05;
+  stroke-linejoin: round;
+}
+
+.pk-score--index [data-face="top"] {
+  fill: color-mix(in srgb, var(--c, var(--pk-ink)) 20%, var(--pk-ink));
+}
+
+.pk-score--index [data-face="z"] {
+  fill: var(--pk-muted);
+}
+
+.pk-score--index [data-face="x"] {
+  fill: color-mix(in srgb, var(--pk-ink) 40%, transparent);
+}
+
+.pk-score--score polygon,
+.pk-score [data-signal] {
+  fill: var(--c);
+}
+
+.pk-score--score [data-face="z"],
+.pk-score [data-signal][data-face="z"] {
+  fill: color-mix(in srgb, var(--c) 72%, var(--pk-ground));
+}
+
+.pk-score--score [data-face="x"],
+.pk-score [data-signal][data-face="x"] {
+  fill: color-mix(in srgb, var(--c) 48%, var(--pk-ground));
+}
+
+.pk-score [data-signal] {
+  --c: var(--pk-accent);
+}
+
+.pk-score polygon:is([data-hollow], [data-killed]) {
+  fill: none;
+  stroke-width: 0.07;
+}
+
+.pk-score polygon[data-hollow] {
+  stroke: color-mix(in srgb, var(--pk-ink) 40%, transparent);
+}
+
+/* A cell killed this visit: hollow, its era's colour broken into a cracked outline. */
+.pk-score polygon[data-killed] {
+  stroke-dasharray: 0.34 0.1 0.12 0.1;
+}
+
+/* Contact's box for the cube: the WebGL tiers draw it on the hero's canvas, the css tier shows the SVG. */
+.pk-finale {
+  flex: none;
+  width: clamp(200px, 22vw, 320px);
+  aspect-ratio: 0.871;
+  margin-inline: auto;
+  pointer-events: none;
+}
+
+.pk-finale > svg {
+  display: none;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+html:is([data-tier="css"], [data-gl="off"]) .pk-finale > svg {
+  display: block;
+}
+
+@media (min-width: 900px) {
+  .pk-finale {
+    margin-inline: 0;
+  }
+}
+
+/* Phones (r1 #9): the first screen ends on the hero's two buttons, and the plans under them wait below the fold. The
+   hero is laid out from its foot, so a hero one screen plus what follows the buttons tall puts the buttons at the fold;
+   the cube, placed by the camera, keeps clear of the type as it always does (cubeScene's framing). */
+@media (width < 720px) {
+  #top {
+    min-height: calc(100svh + var(--pk-hero-tail, 210px));
+  }
 }
 
 /* ------------------------------------------------------------------- stage --
@@ -1497,6 +1695,16 @@ html[data-cursor="on"] .pk-cursor {
   will-change: transform;
 }
 
+/* The era the hovered cell's colour stands for (#28), under the action: a mono chip in the era's colour. */
+.pk-cursor__chip {
+  display: block;
+  margin: 4px -5px -3px;
+  padding: 3px 5px 3px 4px;
+  border-left: 2px solid var(--chip);
+  color: var(--chip);
+  background: rgb(7 8 10 / 0.86);
+}
+
 @media (prefers-reduced-motion: reduce), (pointer: coarse), (hover: none) {
   .pk-cursor {
     display: none !important;
@@ -1678,6 +1886,52 @@ html[data-tier="css"] {
   }
 }
 
+/* Phones (r1 #9): the era's scene keeps a band at the top of the screen, 34svh under the header (the director frames
+   each era there: its `poseMobile`), and the era's text scrolls up beneath it on the era's ground at 92%, fading out at
+   the band's edge, so the scene is never covered by the text and never left behind it. Where the stage draws. A browser
+   without scroll-driven animations keeps the ground under the text, and the text passes over the band. Deep links land
+   under the band. Work's eras only: a project page docks its scene in its own box. */
+@media (max-width: 899.98px) {
+  html:not([data-tier="css"]) {
+    --pk-band: calc(34svh + 80px);
+  }
+
+  html:not([data-tier="css"]) #work :is(.pk-era, .pk-era .pk-row) {
+    scroll-margin-top: calc(var(--pk-band) + 12px);
+  }
+
+  body:has(.pk-era-stage[data-stage="on"]) #work .pk-era > .shell {
+    padding-block: 12px 24px;
+    background: color-mix(in srgb, var(--pk-era-ground) 92%, transparent);
+    mask-image: linear-gradient(to bottom, transparent calc(var(--pk-cut) - 24px), #000 var(--pk-cut), #000 calc(100% - 24px), transparent);
+  }
+
+  @supports (animation-timeline: view()) {
+    /* --pk-cut is how much of the text has passed under the band: 0 while its top is below the band's edge, all of it
+       once its foot is. A view timeline on the text itself, from its top at the band's edge to its foot there. */
+    body:has(.pk-era-stage[data-stage="on"]) #work .pk-era > .shell {
+      animation: pk-band linear both;
+      animation-timeline: view();
+      animation-range: exit-crossing calc(0% - var(--pk-band)) exit-crossing calc(100% - var(--pk-band));
+    }
+  }
+}
+
+@property --pk-cut {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes pk-band {
+  from {
+    --pk-cut: 0%;
+  }
+  to {
+    --pk-cut: 100%;
+  }
+}
+
 /* The era's first screen: at least a screen tall, its content centred. */
 .pk-era__head {
   min-height: 100svh;
@@ -1719,6 +1973,16 @@ html[data-tier="css"] {
   gap: 0 0.9em;
   align-items: center;
   color: var(--pk-muted);
+}
+
+/* The separators are drawn, not typed, so a wrapped line never starts with a dot and the text stays clean. */
+.pk-era__meta > span + span::before {
+  content: "·";
+  margin-inline-end: 0.9em;
+}
+
+.pk-era__meta > span {
+  white-space: nowrap;
 }
 
 /* The Signal's orange pixel opens every era, whatever its palette. */
@@ -2143,6 +2407,11 @@ main {
 
 main > #work ~ section {
   background-color: var(--pk-ground);
+}
+
+/* Contact lets the hero's canvas through: the cube returns there as the visit's scoreboard (#28, CubeStage). */
+html:not([data-tier="css"], [data-gl="off"]) main > #work ~ #contact {
+  background-color: transparent;
 }
 
 .pk-era-stage {
@@ -2607,6 +2876,13 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   z-index: 1;
 }
 
+/* A pointer-only mirror of the row links: the short bars (a month or two) get a 24px-plus hit area around them. */
+.pk-gantt__bar::after {
+  content: "";
+  position: absolute;
+  inset: -6px -8px;
+}
+
 /* The band behind a lit bar: its span of years across the whole column. */
 .pk-gantt__bar::before {
   content: "";
@@ -2899,6 +3175,8 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   position: absolute;
   inset: 0;
   z-index: auto;
+  /* The box, not the large viewport the full-screen stage takes: the director frames the era in what is seen. */
+  height: 100%;
 }
 
 .pk-dock .pk-era-stage {
@@ -3159,6 +3437,19 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 
 .pk-readout[data-mode="notice"] > :not(.pk-readout__live) {
   visibility: hidden;
+}
+
+/* The inline "Copied" chip beside the email: empty (and so invisible) until a click copies the address. */
+.pk-copied {
+  display: inline-block;
+  margin-inline-start: 14px;
+  padding: 4px 8px;
+  vertical-align: middle;
+  font: 500 13px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pk-ground);
+  background: var(--pk-accent);
 }
 
 /* ---- the eras' type accents, each scaled by --w */
@@ -3464,7 +3755,8 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 .pk-era[data-era="leo-burnett"] .pk-era__title {
   text-transform: uppercase;
   font-weight: 900;
-  font-size: clamp(48px, 7vw, 112px);
+  font-size: clamp(36px, 7vw, 112px);
+  overflow-wrap: anywhere;
 }
 
 /* The slant is on the inner line, so the title's reveal (a transform on the h3) leaves it alone. */
@@ -4130,7 +4422,9 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   #work,
   #craft,
   #practices,
-  [data-ramp] {
+  [data-ramp],
+  footer a[href="#top"],
+  footer p.label-mono {
     display: none !important;
   }
 

@@ -36,7 +36,7 @@ describe("buildCells", () => {
     const resting = cellCentre(corner, 0, 0);
     const popped = cellCentre(corner, 0, 1);
     expect(resting).toEqual([PITCH, PITCH, PITCH]);
-    expect(Math.hypot(...popped.map((v, i) => v - resting[i]))).toBeCloseTo(0.2, 6);
+    expect(Math.hypot(...popped.map((v, i) => v - resting[i]))).toBeCloseTo(0.15 * PITCH, 6);
     expect(cellCentre(corner, 0.09, 0)[1]).toBeCloseTo(PITCH + 0.09, 6);
   });
 });
@@ -81,15 +81,20 @@ describe("camera framing", () => {
     expect(mobile.w).toBeLessThan(0.5);
   });
 
-  it("eases the pointer into at most 9 degrees of yaw and 3 of pitch", () => {
+  it("springs the pointer into at most 8 degrees of yaw and of pitch", () => {
     const rig = createCameraRig();
     rig.setPointer(1, 1, true);
-    for (let i = 0; i < 600; i++) rig.step(1 / 60, false);
-    expect(rig.offsets.yaw).toBeCloseTo((9 * Math.PI) / 180, 3);
-    expect(rig.offsets.pitch).toBeCloseTo((3 * Math.PI) / 180, 3);
+    let peak = 0;
+    for (let i = 0; i < 600; i++) {
+      rig.step(1 / 60, false);
+      peak = Math.max(peak, rig.offsets.yaw);
+    }
+    expect(peak).toBeGreaterThan((8 * Math.PI) / 180); // a spring: it overshoots a little
+    expect(rig.offsets.yaw).toBeCloseTo((8 * Math.PI) / 180, 3);
+    expect(rig.offsets.pitch).toBeCloseTo((8 * Math.PI) / 180, 3);
     rig.setPointer(5, -5, true);
     for (let i = 0; i < 600; i++) rig.step(1 / 60, false);
-    expect(rig.offsets.pitch).toBeCloseTo(-(3 * Math.PI) / 180, 3);
+    expect(rig.offsets.pitch).toBeCloseTo(-(8 * Math.PI) / 180, 3);
   });
 
   it("is a still frame under reduced motion", () => {

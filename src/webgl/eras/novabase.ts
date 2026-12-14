@@ -163,8 +163,8 @@ export const createEra: EraFactory = () => {
 
   const era: EraModule = {
     id: "novabase",
-    pose: { yaw: -20, pitch: 40, zoom: 0.92, tz: -0.3 },
-    poseMobile: { yaw: -20, pitch: 42, zoom: 0.88, tz: -0.3 },
+    pose: { yaw: -20, pitch: 40, zoom: 0.95, tz: -0.3, tx: 0.75, ty: -0.41 },
+    poseMobile: { yaw: -20, pitch: 42, zoom: 0.95, tz: -0.3, tx: 0.17, ty: -0.27 },
     glsl: { head: HEAD, seep: SEEP, object: OBJECT, alive: ALIVE, take: "step(box, 1.5) * pkPresent(p, uVin, uVout)", accGlow: "1.0 - rest" },
     uniforms: ["uDone", "uProg", "uChart"],
     update(f: EraFrame) {

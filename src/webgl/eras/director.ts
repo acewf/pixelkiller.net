@@ -256,15 +256,12 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         }
         const column = env.sections[0]?.querySelector(".pk-era__col")?.getBoundingClientRect();
         safeX = column ? column.right + 30 : 0;
-        const run = (a: Element | null | undefined, b: Element | null | undefined): [number, number][] =>
-          a && b ? [[a.getBoundingClientRect().top + sy, b.getBoundingClientRect().bottom + sy]] : [];
-        const head = env.work.querySelector(":scope > .shell");
-        const roles = document.getElementById("roles");
-        runs = [
-          ...run(head, head),
-          ...env.sections.flatMap((s) => run(s.querySelector(".pk-era__meta"), s.querySelector(".pk-era__col"))),
-          ...run(roles, roles),
-        ];
+        // The runs of text the scene quiets under on phones: Work's head and Roles. An era's own text scrolls under the
+        // scene's band on its ground (globals.css), so the scene above it stays whole.
+        runs = [env.work.querySelector(":scope > .shell"), document.getElementById("roles")].flatMap((el) => {
+          const r = el?.getBoundingClientRect();
+          return r ? [[r.top + sy, r.bottom + sy] as [number, number]] : [];
+        });
         fold.measure(sy, slots[slots.length - 1].ext);
       };
       measure();
@@ -593,7 +590,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
 
       const render = (f: StageFrame): boolean => {
         const { width, height, dpr, still } = f;
-        const view = (fixed ? dockView : viewFor)(width / dpr, height / dpr);
+        // Docked: the box fitted to the era's model once it is in (the stage shows only then).
+        const model = fixed?.model?.parts;
+        const view = fixed ? (lib && fixed.module?.model && modelReady(fixed, false) ? lib.dockFit(model!.hi ?? model!.lo!, fixed.module.model.draw, poseOf(fixed, false), dockView(width / dpr, height / dpr)) : dockView(width / dpr, height / dpr)) : viewFor(width / dpr, height / dpr);
         const narrow = !fixed && view.width < NARROW;
         if (narrow !== lastNarrow) {
           lastNarrow = narrow;
@@ -899,8 +898,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         frames++;
         // The frame counts (and the canvas shows) once the era on stage is drawn whole, its module and its model in, or the
         // settle cap has passed: a remount (Back) never shows the generic plan and then pops the era in. Docked, the page
-        // keeps its plate until the era's own module draws it.
-        const ready = fixed ? !!fixed.full : !waiting || performance.now() - born > killTokens.settleCap;
+        // keeps its plate until the era's own module and model draw it, framed (lib.dockFit).
+        const ready = !waiting || (!fixed && performance.now() - born > killTokens.settleCap);
         if (!drawnOnce && ready) {
           drawnOnce = true;
           show();

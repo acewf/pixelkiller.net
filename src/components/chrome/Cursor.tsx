@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import { site } from "@/content/site";
 import { SNAPPY, stepSpring, type SpringState } from "@/motion/spring";
-import { chromeState, cursorLabel, type ChromeSnapshot } from "./chromeState";
+import { ERAS } from "@/theme/eras";
+import { cellChip, chromeState, cursorLabel, type ChromeSnapshot } from "./chromeState";
 
 /** Links and buttons: the ticks bracket the target's box. */
 const LINK = "a[href], button, summary, [role='button'], [role='link']";
@@ -33,7 +34,8 @@ type Mode = "idle" | "link" | "cell" | "native";
  * The custom cursor: a 4 px dot at the exact pointer position and four ticks that
  * trail it on a spring. Over a link or button the ticks open to bracket its box;
  * over a cube cell they turn 45 degrees and the label reads `KILL 05` (`OPEN 05`
- * once killed, `DRAG` while orbiting, nothing over a hollow cell); a press
+ * once killed, `DRAG` while orbiting, nothing over a hollow cell), over the era's chip, `03 · SQUARE ENIX · 2018–25`,
+ * in its colour, the colour the cell takes (#28); a press
  * contracts them. The native cursor stays over text and fields.
  *
  * Fine pointers that can hover, with motion allowed, only; elsewhere this is inert markup. It is
@@ -114,9 +116,18 @@ export function Cursor() {
       }
       // The label belongs to the cell state only.
       const text = mode === "cell" ? cursorLabel(site.chrome.cursor, state) : null;
-      if (text !== paintedLabel) {
-        paintedLabel = text;
+      const chip = text !== null && state.cell && !state.dragging ? cellChip(state.cell.index, site.roles.present) : null;
+      const key = text === null ? null : `${text}|${chip?.text ?? ""}`;
+      if (key !== paintedLabel) {
+        paintedLabel = key;
         labelEl.textContent = text ?? "";
+        if (chip) {
+          const line = document.createElement("span");
+          line.className = "pk-cursor__chip";
+          line.textContent = chip.text;
+          line.style.setProperty("--chip", ERAS[chip.era].dot);
+          labelEl.append(line);
+        }
         labelEl.hidden = text === null;
       }
       const native = mode === "native";

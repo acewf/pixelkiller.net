@@ -30,6 +30,7 @@
 import type { useRouter } from "next/navigation";
 import { career } from "@/content/career";
 import { killCell } from "@/components/chrome/killed";
+import { remeasureGround } from "@/components/eras/ground";
 import { isTier } from "@/lib/tier";
 import { announceKill, leadFor, startBack, type KillDetail } from "@/motion/kill";
 import { dur, kill as killTokens } from "@/motion/tokens";
@@ -306,6 +307,7 @@ function waitForRoute(path: string, onSlow: () => void): Promise<boolean> {
 
 /** The host calls this once a new route has rendered and painted. */
 export function notifyRoute(path: string): void {
+  remeasureGround(); // the new page has painted: the chrome reads its grounds, not the last page's
   if (settle && settle.path === path) settle.resolve();
 }
 
@@ -328,6 +330,7 @@ function scrollNow(y: number): void {
   root.style.scrollBehavior = "auto";
   window.scrollTo(0, y);
   root.style.scrollBehavior = before;
+  remeasureGround();
 }
 
 function restoreHomeScroll(): void {
@@ -401,6 +404,8 @@ function finish(): void {
   settle = null;
   ownPush = null;
   userNavigated = null;
+  // The copies of the pages are gone and the page is where it lands (a Back, a bfcache restore): the chrome reads it again.
+  remeasureGround();
 }
 
 /** Cancels the run in flight and clears the curtain. */

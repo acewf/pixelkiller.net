@@ -35,7 +35,10 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
     title,
     description: project.what,
     alternates: { canonical: url },
-    openGraph: { ...baseOpenGraph, title, description: project.what, url },
+    openGraph: {
+      ...baseOpenGraph,
+      images: baseOpenGraph.images.map((image) => ({ ...image, alt: `${project.title}, a ${site.name} project` })),
+      title, description: project.what, url },
   };
 }
 

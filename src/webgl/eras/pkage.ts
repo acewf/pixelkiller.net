@@ -268,8 +268,8 @@ export const createEra: EraFactory = () => {
 
   const era: EraModule = {
     id: "pkage",
-    pose: { yaw: -24, pitch: 30, zoom: 0.94, tz: -0.2 },
-    poseMobile: { yaw: -24, pitch: 32, zoom: 0.9, tz: -0.2 },
+    pose: { yaw: -24, pitch: 30, zoom: 1.22, tz: -0.2, tx: 1.09, ty: 0.59 },
+    poseMobile: { yaw: -24, pitch: 32, zoom: 1.09, tz: -0.2, tx: 0.67, ty: 0.65 },
     glsl: { head: HEAD, seep: SEEP, object: OBJECT, alive: ALIVE, take: "step(box, 1.5) * pkPresent(p, uVin, uVout)", accGlow: "1.0 - rest * 0.7" },
     uniforms: ["uPad", "uEq", "uBeat"],
     update(f: EraFrame) {

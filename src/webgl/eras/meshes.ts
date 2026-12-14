@@ -15,7 +15,7 @@
 import { linkProgram, uniformLocations } from "../core/program";
 import { VOXEL } from "../glsl/voxel";
 import { PRESENCE_GLSL } from "./build";
-import { CAMERA_GLSL } from "./camera";
+import { CAMERA_GLSL, makeCamera, project, type Pose, type View } from "./camera";
 import { SAFETY_GLSL } from "./floor";
 import { RAMP_GLSL } from "./ramps";
 import { loadGlb as readGlb, type GlbPart } from "../assets/glb";
@@ -58,6 +58,49 @@ export function cutModel(parts: readonly GlbPart[], spec: EraModel, narrow: bool
   let cut = byCut.get(key);
   if (!cut) byCut.set(key, (cut = spec.cut.map((g) => voxelize(parts, { count: g.count[narrow ? 1 : 0], exact: true, parts: g.parts, gate }))));
   return cut;
+}
+
+/** A docked era's model fills this much of the dock's box, in whichever of its width and height binds first. */
+export const DOCK_FILL = 0.7;
+const boxes = new WeakMap<readonly GlbPart[], number[]>();
+
+/**
+ * A docked stage's screen (a project page), fitted to its era's model: the drawn parts' bounds, seen through the era's
+ * pose, centred in the box and filling `DOCK_FILL` of it, whatever the model's size or height. The lens is shifted to
+ * centre it, as the era stage's is, so the pose (its angle) is the era's own. Each model's bounds are read once.
+ */
+export function dockFit(parts: readonly GlbPart[], draw: readonly string[], pose: Pose, view: View): View {
+  let b = boxes.get(parts);
+  if (!b) {
+    b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (const part of parts)
+      if (draw.includes(part.name))
+        for (const { positions } of part.primitives)
+          for (let i = 0; i < positions.length; i++) {
+            const k = i % 3;
+            b[k] = Math.min(b[k], positions[i]);
+            b[k + 3] = Math.max(b[k + 3], positions[i]);
+          }
+    boxes.set(parts, b);
+  }
+  let fit: View = { ...view, shift: [0, 0] };
+  // Perspective: a closer camera is not only a larger picture, so the scale is settled in a few passes.
+  for (let pass = 0; pass < 4; pass++) {
+    const cam = makeCamera(pose, fit);
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (let c = 0; c < 8; c++) {
+      const q = project(cam, fit, b[c & 1 ? 3 : 0], b[c & 2 ? 4 : 1], b[c & 4 ? 5 : 2]);
+      xs.push(q.x);
+      ys.push(q.y);
+    }
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const k = Math.min((DOCK_FILL * view.width) / (x1 - x0), (DOCK_FILL * view.height) / (y1 - y0));
+    // The box's centre on screen, back to the canvas's centre (NDC: x right, y up).
+    const shift: [number, number] = [fit.shift[0] + 1 - (x0 + x1) / view.width, fit.shift[1] + (y0 + y1) / view.height - 1];
+    fit = { ...fit, unit: fit.unit * (pass < 3 ? k : 1), shift };
+  }
+  return fit;
 }
 
 /** Rigid parts a mesh may have. */

@@ -46,8 +46,8 @@ export interface IntroOptions {
   fonts: Promise<unknown>;
   /** Milliseconds the page has already waited before the scene could draw (counts toward the cap). */
   waited?: () => number;
-  /** The fill count (0..total) or the phase changed. */
-  onChange?: (state: { phase: IntroPhase; filled: number; total: number }) => void;
+  /** The fill count (0..total) or the phase changed. `at` is the cube's centre on screen (fractions of the viewport, y down). */
+  onChange?: (state: { phase: IntroPhase; filled: number; total: number; at?: readonly [number, number] }) => void;
 }
 
 export interface RendererOptions {
@@ -83,6 +83,8 @@ export interface SceneRenderer {
    * the scene switches to the stacked framing (cube above the headline).
    */
   setFraming?(rects: readonly NdcRect[]): void;
+  /** Cube scene: Contact's finale, the cube standing in this box (NDC) as a scoreboard of the visit; null when it is off screen. */
+  setFinale?(rect: NdcRect | null): void;
   /** Cube scene: hover a cell from outside the canvas (the plan view, a Work row), or release it with null. */
   setHover?(index: number | null): void;
   /** Cube scene: whether the pointer may hover and press cells (false while it is over a link or button). */

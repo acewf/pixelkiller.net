@@ -20,7 +20,8 @@ import { linkProgram, uniformLocations } from "../core/program";
 import { createStage, sceneAttributes, type Stage } from "../core/stage";
 import type { CellEvent, IntroPhase, NdcRect, QualityLevel, RendererOptions, SceneRenderer } from "../core/types";
 import { EASING, GRAIN, GRID_LINE, SAFE_ZONE } from "../glsl/chunks";
-import { createCameraRig, MOBILE_WIDTH, poseCamera, projectToNdc, rayFloor, rayThrough, type CameraState } from "../scene/camera";
+import { createCameraRig, mat4, MOBILE_WIDTH, poseCamera, projectToNdc, rayFloor, rayThrough, type CameraState } from "../scene/camera";
+import { cellColours } from "../scene/cellColours";
 import {
   buildCells,
   CELL_SCALE,
@@ -57,6 +58,8 @@ const FIT_STEP = 0.05;
 const LIFT_PX = 70;
 const LIFT_STEP_PX = 5;
 const SEED = 20040611;
+/** The last cell's landing kicks the picture down this far (CSS px); it settles over dur-3. */
+const KICK_PX = 6;
 const FLOATS_PER_INSTANCE = 12;
 /** The kill's shards ride the cells' instanced draw: spare instances after the live cells. */
 const SHARD_SLOTS = SHARDS.max;
@@ -209,20 +212,25 @@ void main(){
   vec3 col;
   if (vWire > 0.5) {
     if (ep > 1.4) discard;
-    col = mix(uInk * 0.34, uAcc, vS.x);
+    col = mix(mix(uInk * 0.34, vCol, vS.w), uAcc, vS.x);
   } else {
     float lam = max(dot(n, normalize(vec3(0.25, 0.8, 0.55))), 0.0);
     float tone = 0.15 + 0.85 * lam;
     float ao = mix(0.72, 1.0, smoothstep(-1.7, 1.7, vW.y - uCubeY)) * (0.86 + 0.14 * smoothstep(0.0, 0.16, e));
-    col = vCol * tone * ao * L;
+    // The era's colour: a 20% tint on the top at rest, all of it when full (vS.w: hover, landing, the finale).
+    vec3 base = mix(uInk * 0.93, vCol, max(vS.w, 0.2 * step(0.5, n.y)));
+    col = base * tone * ao * L;
     col += uInk * pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.16 * L;
-    col += vCol * max(dot(n, vec3(0.0, -1.0, 0.0)), 0.0) * 0.10;
+    col += base * max(dot(n, vec3(0.0, -1.0, 0.0)), 0.0) * 0.10;
     vec3 toA = uAccPos - vW;
     float d2 = dot(toA, toA);
     col += uAcc * max(dot(n, normalize(toA)), 0.0) * 1.5 / (1.0 + d2 * 1.1) * uAccOn * (1.0 - vS.y);
     if (vS.y > 0.5) col = uAcc * (0.72 + 0.5 * lam) * (0.9 + 0.1 * L);
     col += uInk * (1.0 - smoothstep(1.0, 2.2, ep)) * 0.10 * step(0.5, n.y);
-    col = mix(col, vS.y > 0.5 ? uInk : uAcc, (1.0 - smoothstep(1.2, 2.6, ep)) * vS.x);
+    float edge = 1.0 - smoothstep(1.2, 2.6, ep);
+    // A 2 px edge in the era's colour.
+    col = mix(col, vCol * (0.75 + 0.25 * lam) * L, edge * 0.9 * (1.0 - vS.y));
+    col = mix(col, uInk, edge * vS.x);
   }
   col = mix(col, vec3(1.0), vS.z * 0.85); // the kill's flash
   float vd = length(uCam - vW);
@@ -383,7 +391,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
 
   // Intro: the loader fills the plan, then the schedule runs from L (see scene/intro.ts).
   const loader = createLoader(cells.length);
-  const rank = new Map(fillOrder().map((cell, order) => [cell, order]));
+  const rank = new Map(fillOrder(accent?.index).map((cell, order) => [cell, order]));
+  const colours = cellColours();
   let intro: RendererOptions["intro"];
   let playIntro = false;
   let introPhase: IntroPhase = "done";
@@ -393,6 +402,14 @@ export function createCubeSceneRenderer(): SceneRenderer {
   // Framing: side by side, or stacked above the type; chosen once per size and cached.
   let framingKey = "";
   let framingChoice = { stacked: false, fit: 1, lift: 0 };
+  /** Contact's finale (#28): where the cube stands, in NDC, while it is on screen; null elsewhere. */
+  let finale: NdcRect | null = null;
+
+  /** The camera seen through a move of the picture: scaled by `s` about the centre of the viewport, then moved by (x, y) (NDC). */
+  const moved = (cam: CameraState, s: number, x: number, y: number): CameraState => {
+    const vp = mat4.mul(new Float32Array([s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1, 0, x, y, 0, 1]), cam.vp);
+    return { ...cam, vp, ivp: mat4.invert(vp) };
+  };
 
   const info = (index: number): CellEvent["cell"] => {
     const { cell, slug, title } = cells[index];
@@ -467,7 +484,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
   /** The era stage is up: from the hand-off it draws the cube, and this canvas lets go of it. */
   let eraStage: HTMLElement | null = null;
   const handed = () => (eraStage ??= document.querySelector<HTMLElement>("canvas.pk-era-stage"))?.dataset.stage === "on";
-  const parked = () => paused || scroll >= 1 || (scroll >= HANDOFF && handed());
+  const parked = () => paused || (!finale && (scroll >= 1 || (scroll >= HANDOFF && handed())));
   const wake = () => stage?.invalidate();
 
   return {
@@ -608,6 +625,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
       const ink = palette.ink;
       const acc = palette.accent;
       const inkBase = ink.map((c) => c * 0.93) as [number, number, number];
+      /** A cell with no era: its colour is the wire's, so the era's mix leaves it as it was. */
+      const wireInk = ink.map((c) => c * 0.34) as [number, number, number];
       const dustVertices = (mobile: boolean) =>
         Math.round((mobile ? DUST_COUNT_MOBILE : DUST_COUNT) * (quality === 2 ? 1 : quality === 1 ? 0.5 : 0));
 
@@ -641,7 +660,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
         if (iv.phase !== introPhase || (load && load.filled !== reportedFill)) {
           introPhase = iv.phase;
           reportedFill = load?.filled ?? cells.length;
-          intro?.onChange?.({ phase: introPhase, filled: reportedFill, total: cells.length });
+          const at = camera ? projectToNdc(camera, [0, 0, 0]) : null;
+          intro?.onChange?.({ phase: introPhase, filled: reportedFill, total: cells.length, at: at ? [(at[0] + 1) / 2, (1 - at[1]) / 2] : undefined });
         }
         const introRunning = iv.phase !== "done";
 
@@ -689,10 +709,22 @@ export function createCubeSceneRenderer(): SceneRenderer {
         rig.step(dt, still);
         rig.setIntro(iv.tilt);
         // The hand-off's progress: the light lets go, and the cube comes to rest in the era stage's camera.
-        const effectiveScroll = still ? 0 : Math.min(1, scroll / HANDOFF);
+        const effectiveScroll = still || finale ? 0 : Math.min(1, scroll / HANDOFF);
         const rest = 1 - effectiveScroll;
-        const framed = chooseFraming(width / height, cssWidth);
-        const cam = rig.update(width / height, cssWidth, effectiveScroll, framed.stacked, framed.fit * (1 - FX.pushAmount * envPush), framed.lift);
+        let cam: CameraState;
+        if (finale) {
+          // The cube at rest, side-framed, its picture scaled and moved into Contact's box.
+          cam = rig.update(width / height, cssWidth, 0, false);
+          const b = restBounds(poseCamera({ aspect: width / height, cssWidth, scroll: 0, stacked: false }));
+          const s = Math.min((finale.x1 - finale.x0) / (b.x1 - b.x0), (finale.y1 - finale.y0) / (b.y1 - b.y0));
+          cam = moved(cam, s, (finale.x0 + finale.x1 - s * (b.x0 + b.x1)) / 2, (finale.y0 + finale.y1 - s * (b.y0 + b.y1)) / 2);
+        } else {
+          const framed = chooseFraming(width / height, cssWidth);
+          cam = rig.update(width / height, cssWidth, effectiveScroll, framed.stacked, framed.fit * (1 - FX.pushAmount * envPush), framed.lift);
+          // The last cell's landing: a kick down that settles.
+          const since = load?.loadedAt != null ? (frame.time - load.loadedAt) / (dur[3] / 1000) : 1;
+          if (since < 1) cam = moved(cam, 1, 0, (-2 * KICK_PX * (1 - since) ** 3) / (height / dpr));
+        }
         camera = cam;
         const bob = still ? 0 : Math.sin((frame.time / BOB_PERIOD) * Math.PI * 2) * BOB * rest;
         const time = quality === 0 ? 0 : frame.shaderTime;
@@ -700,9 +732,9 @@ export function createCubeSceneRenderer(): SceneRenderer {
         // Pick against last frame's centres, then move the cells.
         let under: number | null = null;
         const ray = pointer.active ? rayThrough(cam, pointer.x, pointer.y) : null;
-        if (ray && pickable && !dragging && effectiveScroll < 1 && iv.hover) under = pickCell(cells, centres, ray);
+        if (ray && pickable && !dragging && !finale && effectiveScroll < 1 && iv.hover) under = pickCell(cells, centres, ray);
         if (!dragging) {
-          const next = iv.hover ? (under ?? external) : null;
+          const next = iv.hover && !finale ? (under ?? external) : null;
           if (next !== hovered) {
             if (hovered !== null) onCell?.({ kind: "leave", cell: info(hovered) });
             hovered = next;
@@ -711,8 +743,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
         }
 
         let n = 0;
-        const put = (centre: readonly number[], scale: number, colour: readonly number[], wire: number, outline: number, emissive: number, flash = 0) => {
-          instances.set([centre[0], centre[1], centre[2], scale, colour[0], colour[1], colour[2], wire, outline, emissive, flash, 0], n * FLOATS_PER_INSTANCE);
+        const put = (centre: readonly number[], scale: number, colour: readonly number[], wire: number, outline: number, emissive: number, flash = 0, full = 0) => {
+          instances.set([centre[0], centre[1], centre[2], scale, colour[0], colour[1], colour[2], wire, outline, emissive, flash, full], n * FLOATS_PER_INSTANCE);
           n++;
         };
         for (const c of cells) {
@@ -730,24 +762,30 @@ export function createCubeSceneRenderer(): SceneRenderer {
           centre[1] += (c.y - 1) * LAYER_GAP * (1 - iv.settle[c.y]);
           centres[c.index] = centre;
           if (c.reserved) continue;
-          // While loading, a cell pops in over dur-1 when its turn comes, with a flash of outline.
+          // While loading, a cell pops in over dur-1 when its turn comes, with a flash of outline, in its era's full
+          // colour, which settles to the index's tint over dur-3. The last (the orange) lands white.
           const order = rank.get(c.index) ?? 0;
-          const born = load ? (order < load.filled ? bezier(ease.out, Math.min(1, (frame.time - load.times[order]) / (dur[1] / 1000))) : 0) : 1;
+          const landed = load ? order < load.filled : true;
+          const since = load && landed ? frame.time - load.times[order] : Infinity;
+          const born = load ? (landed ? bezier(ease.out, Math.min(1, since / (dur[1] / 1000))) : 0) : 1;
           const flash = load && born < 1 ? 1 - born : 0;
+          const lit = 1 - bezier(ease.out, Math.min(1, since / (dur[3] / 1000)));
+          const full = finale ? 1 : still ? (isHot ? 1 : 0) : Math.max(lit, Math.min(1, Math.max(0, pop)));
           const outline = still ? (isHot ? 1 : 0) : Math.max(Math.min(1, Math.max(0, pop)), flash, c.accent ? iv.flash : 0);
           const fresh = kf !== null && kfx!.cell === c.index;
           // The cell being killed flashes white, goes wire as the flash ends, and shrinks over 180 ms.
           const dead = killed.has(c.index) && !(fresh && !kf!.wire);
           const shrunk = fresh ? 1 - (1 - DEAD_SCALE) * kf!.shrink : dead ? DEAD_SCALE : 1;
           const scale = (c.solid ? CELL_SCALE * shrunk : 1) * born;
-          put(centre, scale, inkBase, c.solid && !dead ? 0 : 1, outline, c.solid && !dead && c.accent && iv.ignite > 0 ? 1 : 0, fresh ? kf!.flash : 0);
+          const white = c.accent && flash > 0 ? 1 : fresh ? kf!.flash : 0;
+          put(centre, scale, colours[c.index] ?? wireInk, c.solid && !dead ? 0 : 1, outline, c.solid && !dead && c.accent && (load ? landed : iv.ignite > 0) ? 1 : 0, white, full);
         }
         // Debris: shards of the dead cell in the cells' own instanced draw, after the live cells. Q0 throws none, Q1 half.
         const shardsDrawn = kf && kf.debris >= 0 ? shardCount(quality) : 0;
         for (let i = 0; i < shardsDrawn; i++) {
           const pose = shardPose(shards[i], kf!.debris);
           const from = centres[kfx!.cell];
-          put([from[0] + pose.offset[0], from[1] + pose.offset[1], from[2] + pose.offset[2]], pose.scale, inkBase, shards[i].wire ? 1 : 0, 0, 0);
+          put([from[0] + pose.offset[0], from[1] + pose.offset[1], from[2] + pose.offset[2]], pose.scale, colours[kfx!.cell] ?? inkBase, shards[i].wire ? 1 : 0, 0, 0);
         }
         const killedCell = kfx ? cells[kfx.cell] : null;
         const ringOn = kf !== null && kf.ring > 0;
@@ -770,7 +808,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
 
         // The torch: where the pointer's ray meets the floor.
         let torchTarget = 0;
-        if (ray && quality > 0 && !still) {
+        if (ray && quality > 0 && !still && !finale) {
           const hit = rayFloor(ray, FLOOR);
           if (hit) {
             torch.x = hit[0];
@@ -794,49 +832,52 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-        gl.useProgram(bg.p);
-        gl.uniform2f(bg.u.uRes, width, height);
-        gl.uniform2f(bg.u.uCube, cubeNdc[0], cubeNdc[1]);
-        gl.uniform1f(bg.u.uTime, time);
-        gl.uniform1f(bg.u.uHalo, 0.05);
-        gl.uniform1f(bg.u.uBeam, 0.045);
-        gl.uniform1f(bg.u.uScroll, effectiveScroll);
-        gl.uniform1f(bg.u.uLight, iv.light * envLight);
-        gl.uniform3fv(bg.u.uInk, ink);
-        gl.uniform3fv(bg.u.uAcc, acc);
-        gl.uniform4fv(bg.u.uSafe, safeFlat);
-        gl.bindVertexArray(emptyVao);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        // The finale draws the cells alone, on Contact's ground.
+        if (!finale) {
+          gl.useProgram(bg.p);
+          gl.uniform2f(bg.u.uRes, width, height);
+          gl.uniform2f(bg.u.uCube, cubeNdc[0], cubeNdc[1]);
+          gl.uniform1f(bg.u.uTime, time);
+          gl.uniform1f(bg.u.uHalo, 0.05);
+          gl.uniform1f(bg.u.uBeam, 0.045);
+          gl.uniform1f(bg.u.uScroll, effectiveScroll);
+          gl.uniform1f(bg.u.uLight, iv.light * envLight);
+          gl.uniform3fv(bg.u.uInk, ink);
+          gl.uniform3fv(bg.u.uAcc, acc);
+          gl.uniform4fv(bg.u.uSafe, safeFlat);
+          gl.bindVertexArray(emptyVao);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-        gl.useProgram(fl.p);
-        gl.uniformMatrix4fv(fl.u.uVP, false, cam.vp);
-        gl.uniform3fv(fl.u.uCam, cam.eye);
-        gl.uniform3fv(fl.u.uInk, ink);
-        gl.uniform3fv(fl.u.uAcc, acc);
-        gl.uniform3f(fl.u.uAccPos, accentCentre[0], accentCentre[1], accentCentre[2]);
-        gl.uniform4f(fl.u.uCur, torch.x, torch.z, torch.k, 0);
-        gl.uniform4fv(fl.u.uSafe, safeFlat);
-        gl.uniform4f(fl.u.uHot, hot ? hot.x : -9, hot ? hot.z : -9, hotAmount, 0);
-        gl.uniform2f(fl.u.uRes, width, height);
-        gl.uniform2f(fl.u.uAccColumn, accent ? accent.x : -9, accent ? accent.z : -9);
-        gl.uniform1f(fl.u.uPitch, PITCH);
-        gl.uniform1f(fl.u.uBob, bob);
-        gl.uniform1f(fl.u.uScroll, effectiveScroll);
-        gl.uniform1f(fl.u.uFog, 0.012 + effectiveScroll * 0.02);
-        gl.uniform1f(fl.u.uAccOn, accentOn);
-        gl.uniform1f(fl.u.uTime, time);
-        gl.uniform1f(fl.u.uLight, iv.light * envLight);
-        gl.uniform1f(fl.u.uWipe, iv.wipe);
-        gl.uniform1fv(fl.u.uOcc, columnFill);
-        gl.uniform4f(
-          fl.u.uRing,
-          killedCell ? (killedCell.x - 1) * PITCH : 0,
-          killedCell ? (killedCell.z - 1) * PITCH : 0,
-          lastFx.radius,
-          lastFx.ring,
-        );
-        gl.bindVertexArray(floorVao);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
+          gl.useProgram(fl.p);
+          gl.uniformMatrix4fv(fl.u.uVP, false, cam.vp);
+          gl.uniform3fv(fl.u.uCam, cam.eye);
+          gl.uniform3fv(fl.u.uInk, ink);
+          gl.uniform3fv(fl.u.uAcc, acc);
+          gl.uniform3f(fl.u.uAccPos, accentCentre[0], accentCentre[1], accentCentre[2]);
+          gl.uniform4f(fl.u.uCur, torch.x, torch.z, torch.k, 0);
+          gl.uniform4fv(fl.u.uSafe, safeFlat);
+          gl.uniform4f(fl.u.uHot, hot ? hot.x : -9, hot ? hot.z : -9, hotAmount, 0);
+          gl.uniform2f(fl.u.uRes, width, height);
+          gl.uniform2f(fl.u.uAccColumn, accent ? accent.x : -9, accent ? accent.z : -9);
+          gl.uniform1f(fl.u.uPitch, PITCH);
+          gl.uniform1f(fl.u.uBob, bob);
+          gl.uniform1f(fl.u.uScroll, effectiveScroll);
+          gl.uniform1f(fl.u.uFog, 0.012 + effectiveScroll * 0.02);
+          gl.uniform1f(fl.u.uAccOn, accentOn);
+          gl.uniform1f(fl.u.uTime, time);
+          gl.uniform1f(fl.u.uLight, iv.light * envLight);
+          gl.uniform1f(fl.u.uWipe, iv.wipe);
+          gl.uniform1fv(fl.u.uOcc, columnFill);
+          gl.uniform4f(
+            fl.u.uRing,
+            killedCell ? (killedCell.x - 1) * PITCH : 0,
+            killedCell ? (killedCell.z - 1) * PITCH : 0,
+            lastFx.radius,
+            lastFx.ring,
+          );
+          gl.bindVertexArray(floorVao);
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+        }
 
         gl.useProgram(cb.p);
         gl.uniformMatrix4fv(cb.u.uVP, false, cam.vp);
@@ -848,17 +889,18 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.uniform3f(cb.u.uAccPos, accentCentre[0], accentCentre[1], accentCentre[2]);
         gl.uniform4fv(cb.u.uSafe, safeFlat);
         gl.uniform2f(cb.u.uRes, width, height);
-        gl.uniform1f(cb.u.uAccOn, accentOn);
+        // At the finale a dead orange cell throws no light.
+        gl.uniform1f(cb.u.uAccOn, finale ? (accent && killed.has(accent.index) ? 0 : 1) : accentOn);
         gl.uniform1f(cb.u.uFogK, 0.06);
         gl.uniform1f(cb.u.uFogStart, cam.distance + 1);
         gl.uniform1f(cb.u.uCubeY, bob);
-        gl.uniform1f(cb.u.uLight, iv.light * envLight);
+        gl.uniform1f(cb.u.uLight, finale ? 1 : iv.light * envLight);
         gl.bindVertexArray(cubeVao);
         gl.enable(gl.DEPTH_TEST);
         gl.depthMask(true);
         // From the hand-off the era stage draws the cells (eras/fold.ts): none here, and every light here is out.
-        const gone = !still && effectiveScroll >= 1 && handed();
-        if (quality === 2 && iv.fade > 0 && rest > 0) {
+        const gone = !still && !finale && effectiveScroll >= 1 && handed();
+        if (quality === 2 && iv.fade > 0 && rest > 0 && !finale) {
           gl.uniform1f(cb.u.uMirror, 1);
           gl.uniform1f(cb.u.uAlpha, 0.2 * iv.fade * rest);
           gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, live.length);
@@ -868,7 +910,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.uniform1f(cb.u.uAlpha, 1);
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, gone ? 0 : live.length + shardsDrawn);
 
-        const dust = iv.fade > 0 ? dustVertices(mobile) : 0;
+        const dust = iv.fade > 0 && !finale ? dustVertices(mobile) : 0;
         if (dust > 0) {
           gl.depthMask(false);
           gl.useProgram(du.p);
@@ -953,6 +995,13 @@ export function createCubeSceneRenderer(): SceneRenderer {
     setFraming(zones) {
       framing = zones;
       framingVersion++;
+      wake();
+    },
+
+    setFinale(rect) {
+      const same = rect && finale && rect.x0 === finale.x0 && rect.y0 === finale.y0 && rect.x1 === finale.x1 && rect.y1 === finale.y1;
+      if (same || rect === finale) return;
+      finale = rect;
       wake();
     },
 

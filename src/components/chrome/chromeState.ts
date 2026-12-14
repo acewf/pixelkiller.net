@@ -7,7 +7,7 @@
  * The scene feeds it (CubeStage); the kill work (#23) calls `setKilled`; the era rail
  * (components/eras) sets the era under the viewport's centre and the ground under the chrome.
  */
-import { CELL_COUNT, career } from "../../content/career";
+import { CELL_COUNT, career, type ChapterId } from "../../content/career";
 import type { SiteContent } from "../../content/site";
 
 export interface HoveredCell {
@@ -123,6 +123,20 @@ export function cursorLabel(
   if (s.dragging) return copy.drag;
   if (!s.cell || s.cell.title === null) return null;
   return `${s.killed.has(s.cell.index) ? copy.open : copy.kill} ${cellNumber(s.cell.index)}`;
+}
+
+/**
+ * The chip the cursor's label carries over a project cell (#28): the era the cell's colour stands for, as
+ * `03 · SQUARE ENIX · 2018–25` (the main role's years, the end shortened; `present` for an open one). Null over a
+ * hollow cell.
+ */
+export function cellChip(index: number, present: string): { text: string; era: ChapterId } | null {
+  const project = career.projects.find((p) => p.cell[1] * 9 + p.cell[2] * 3 + p.cell[0] === index);
+  const chapter = project && career.chapters.find((ch) => ch.roles[0] === project.role);
+  const role = chapter && career.roles.find((r) => r.id === chapter.roles[0]);
+  if (!chapter || !role) return null;
+  const end = role.end ? String(role.end.year).slice(2) : present;
+  return { text: `${pad(chapter.n, 2)} · ${chapter.name} · ${role.start.year}–${end}`, era: chapter.id };
 }
 
 function createChromeState() {
