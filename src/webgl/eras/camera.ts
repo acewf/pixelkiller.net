@@ -21,10 +21,16 @@ export interface Pose {
   zoom: number;
   /** Shift of the target along the floor's z. */
   tz: number;
+  /**
+   * Shift of the target along the floor's x, and up from it: where an era's object is not centred on the plan, or stands
+   * tall, the camera looks at its middle, so every era sits at the same place on screen (r1 #10).
+   */
+  tx?: number;
+  ty?: number;
 }
 
 /** The bare floor's view, and where every era's view blends from. */
-export const BASE_POSE: Pose = { yaw: -32, pitch: 38, zoom: 1, tz: 0 };
+export const BASE_POSE: Required<Pose> = { yaw: -32, pitch: 38, zoom: 1, tz: 0, tx: 0, ty: 0 };
 /** The most the pointer turns the camera (degrees). */
 export const POINTER_YAW = 2.6;
 export const POINTER_PITCH = 1.4;
@@ -80,20 +86,15 @@ export function makeCamera(pose: Pose, view: View): Camera {
   const r: V3 = [-f[2] / rl, 0, f[0] / rl];
   const u: V3 = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   const d = view.height / 2 / (view.unit * pose.zoom * TANF);
-  return { f, r, u, pos: [-f[0] * d, -f[1] * d, pose.tz - f[2] * d], yaw: th, pitch: ph };
+  return { f, r, u, pos: [(pose.tx ?? 0) - f[0] * d, (pose.ty ?? 0) - f[1] * d, pose.tz - f[2] * d], yaw: th, pitch: ph };
 }
 
 /** Blends the base pose toward each era's pose by its weight (a build, eased); weights are normalised above 1. */
-export function blendPoses(weighted: readonly (readonly [Pose, number])[]): Pose {
+export function blendPoses(weighted: readonly (readonly [Pose, number])[]): Required<Pose> {
   const sum = Math.max(1, weighted.reduce((a, [, k]) => a + k, 0));
   const out = { ...BASE_POSE };
-  for (const [pose, k] of weighted) {
-    const t = k / sum;
-    out.yaw += (pose.yaw - BASE_POSE.yaw) * t;
-    out.pitch += (pose.pitch - BASE_POSE.pitch) * t;
-    out.zoom += (pose.zoom - BASE_POSE.zoom) * t;
-    out.tz += (pose.tz - BASE_POSE.tz) * t;
-  }
+  for (const [pose, k] of weighted)
+    for (const key of Object.keys(out) as (keyof Pose)[]) out[key] += ((pose[key] ?? BASE_POSE[key]) - BASE_POSE[key]) * (k / sum);
   return out;
 }
 

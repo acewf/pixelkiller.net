@@ -29,8 +29,8 @@ const MARKER = "pk-era-module:nutri-ventures";
 
 const palette = ERAS["nutri-ventures"];
 const v3 = (hex: string) => `vec3(${[1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(4)).join(", ")})`;
-const POSE: Pose = { yaw: -15, pitch: 13.5, zoom: 1.04, tz: 0 };
-const POSE_MOBILE: Pose = { yaw: -15, pitch: 25, zoom: 1.05, tz: 0 };
+const POSE: Pose = { yaw: -15, pitch: 13.5, zoom: 1.6, tz: 0, tx: 0.47, ty: 0.17 };
+const POSE_MOBILE: Pose = { yaw: -15, pitch: 25, zoom: 1.5, tz: 0, tx: 0.1, ty: 0.1 };
 /** While they jump, the camera leans in this much (zoom), easing in and out over `dur[3]`. */
 const LEAN = 0.15;
 /** A hop's height (floor units) per unit of the hop's own height: the toy's jump clears about 0.35. */

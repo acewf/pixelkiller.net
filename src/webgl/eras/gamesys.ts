@@ -332,7 +332,8 @@ export const createEra: EraFactory = () => {
 
   const era: EraModule = {
     id: "gamesys",
-    pose: { yaw: -12, pitch: 46, zoom: 1.06, tz: 0 },
+    pose: { yaw: -12, pitch: 46, zoom: 0.86, tz: 0, tx: 1.24, ty: -0.07 },
+    poseMobile: { yaw: -12, pitch: 46, zoom: 0.84, tz: 0, tx: 0.59, ty: 0.01 },
     tail: 0.8,
     glsl: { head: HEAD, seep: SEEP, object: OBJECT, alive: "", take: "step(box, 1.5) * pkPresent(p, uVin, uVout)" },
     uniforms: ["uReel", "uSpd", "uWin"],
