@@ -30,6 +30,19 @@ export interface Stage {
   invalidate(): void;
   /** Changes the device-pixel-ratio cap (the quality ladder lowers it) and redraws. */
   setMaxDpr(maxDpr: number): void;
+  /**
+   * Multisampling for a canvas made without it (the era stage at Q2): from the next frame on, `redraw` draws into a
+   * buffer with this many samples (capped at the GPU's, and at 4) and resolves it into the canvas, so the canvas (and a
+   * kept buffer's snapshot) holds the frame as before. 0 or 1: none.
+   */
+  setSamples(samples: number): void;
+  /** The samples `redraw` draws with this frame (0: none of the stage's own; the canvas's antialias is the context's). */
+  readonly samples: number;
+  /**
+   * Runs a draw that covers the whole canvas in the frame's buffer, the multisampled one if there is one, and resolves
+   * it into the canvas. A frame that draws nothing does not call it, so the canvas keeps what it holds.
+   */
+  redraw<T>(draw: () => T): T;
   /** Stops the loop and observers. Leaves the context alive so the canvas can be mounted again. */
   dispose(): void;
 }
@@ -142,6 +155,61 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {
     return { dpr, width: Math.max(1, Math.round(cssWidth * dpr)), height: Math.max(1, Math.round(cssHeight * dpr)) };
   };
 
+  // Multisampling of the stage's own: a framebuffer with a colour and a depth renderbuffer, sized with the canvas.
+  // Its colour matches the canvas's (RGB8 opaque, RGBA8 with alpha), as a resolve into the canvas requires.
+  let wantSamples = 0;
+  let samples = 0;
+  /** The GPU refused (an incomplete buffer, or a resolve that errs): the session draws without, never asking again. */
+  let refused = false;
+  let msaa: { fb: WebGLFramebuffer; color: WebGLRenderbuffer; depth: WebGLRenderbuffer; w: number; h: number; n: number } | null = null;
+  const freeMsaa = () => {
+    if (msaa && !gl.isContextLost()) {
+      gl.deleteFramebuffer(msaa.fb);
+      gl.deleteRenderbuffer(msaa.color);
+      gl.deleteRenderbuffer(msaa.depth);
+    }
+    msaa = null;
+    samples = 0;
+  };
+  const sizeMsaa = () => {
+    const n = refused ? 0 : Math.min(wantSamples, 4, gl.getParameter(gl.MAX_SAMPLES) as number);
+    if (n < 2) return freeMsaa();
+    const w = gl.drawingBufferWidth;
+    const h = gl.drawingBufferHeight;
+    if (msaa && msaa.w === w && msaa.h === h && msaa.n === n) return;
+    msaa ??= { fb: gl.createFramebuffer(), color: gl.createRenderbuffer(), depth: gl.createRenderbuffer(), w, h, n };
+    Object.assign(msaa, { w, h, n });
+    const attrs = gl.getContextAttributes();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, msaa.color);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, attrs?.alpha ? gl.RGBA8 : gl.RGB8, w, h);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, msaa.depth);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT24, w, h);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, msaa.fb);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, msaa.color);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, msaa.depth);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) {
+      refused = true;
+      freeMsaa();
+    }
+  };
+  const redraw = <T,>(run: () => T): T => {
+    if (!msaa) return run();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, msaa.fb);
+    const result = run();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msaa.fb);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    gl.blitFramebuffer(0, 0, msaa.w, msaa.h, 0, 0, msaa.w, msaa.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    // Its samples are not needed after the resolve (every frame covers the whole buffer): a tiler need not keep them.
+    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return result;
+  };
+  /** The first resolve is checked once: a browser that refuses it draws without from the next frame. */
+  let resolveChecked = false;
+
   const tick = () => {
     raf = 0;
     if (!draw || !visible || lost || disposed) return;
@@ -153,6 +221,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {
     }
     if (still && !dirty) return;
     dirty = false;
+    sizeMsaa();
+    samples = msaa?.n ?? 0;
     const now = performance.now();
     const result = draw({
       time: still ? 0 : (now - startedAt) / 1000,
@@ -162,6 +232,15 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {
       dpr,
       still,
     });
+    if (msaa && !resolveChecked) {
+      resolveChecked = true;
+      if (gl.getError() !== gl.NO_ERROR) {
+        refused = true;
+        freeMsaa();
+        dirty = true;
+        schedule();
+      }
+    }
     if (!still && result !== false) schedule();
   };
 
@@ -246,8 +325,18 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {
       maxDpr = next;
       invalidate();
     },
+    setSamples(next) {
+      if (next === wantSamples) return;
+      wantSamples = next;
+      invalidate();
+    },
+    get samples() {
+      return samples;
+    },
+    redraw,
     dispose() {
       disposed = true;
+      freeMsaa();
       cancelAnimationFrame(raf);
       raf = 0;
       visibility.disconnect();

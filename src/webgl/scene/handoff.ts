@@ -23,3 +23,40 @@ export const HANDOFF = 0.15;
 export const SETTLED = 0.8;
 /** The era stage's base camera's zoom while it frames the whole cube (the hero, and the close before Roles). */
 export const HERO_ZOOM = 0.7;
+
+/** The hand-overs' easing (s, eras/director `FOLLOW`): the cube and the fold follow the scroll as the eras do. */
+const FOLLOW = 0.07;
+const eased = { y: 0, at: Number.NaN };
+
+/** The time of the frame being drawn (ms): the same for every canvas's callback in one frame. */
+export const frameNow = (): number => {
+  const t = document.timeline?.currentTime;
+  return typeof t === "number" ? t : performance.now();
+};
+
+/**
+ * The page's scroll, eased, as both canvases read it: the cube's canvas for its hand-off, the era stage for the fold,
+ * its camera and the close before Roles. A wheel's notch then reads as a short scrub, not a step, as a hand-over's does.
+ * It is eased once a frame, by whichever canvas draws first (`now`, the frame's time, is the same for both), so the two
+ * always agree on the frame the cube changes canvas. The first read, and a gap of more than `jump` px (callers pass a
+ * screen, more than a fling's lag: a link to a section, or a page put back at its place), take the scroll as it is.
+ */
+export function heroScroll(raw: number, now: number, jump: number): number {
+  if (Number.isNaN(eased.at) || Math.abs(raw - eased.y) > jump) eased.y = raw;
+  else if (now !== eased.at) {
+    const dt = Math.min(0.05, Math.max(0, (now - eased.at) / 1000));
+    eased.y += (raw - eased.y) * (1 - Math.exp(-dt / FOLLOW));
+    if (Math.abs(raw - eased.y) < 0.5) eased.y = raw;
+  }
+  eased.at = now;
+  return eased.y;
+}
+
+/** Whether the era stage draws the cube at hero progress `hp` (the cube's canvas has let go of it): the one test both make. */
+export const handedAt = (hp: number): boolean => hp / HANDOFF >= 1;
+
+/**
+ * The cube's canvas's pixel-ratio cap at full quality (renderers/cubeScene): 2, or 1.5 under 720 px. The era stage
+ * draws at it while it draws the hero's cube, so the hand-off changes no resolution.
+ */
+export const heroDpr = (cssWidth: number): number => Math.min(window.devicePixelRatio || 1, cssWidth < 720 ? 1.5 : 2);

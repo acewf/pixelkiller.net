@@ -45,7 +45,10 @@ import { datumVoxels, fillPair, pairUp, poolSeeds, poolSize, STRIDE } from "./vo
 /** The chunk's marker: the css tier must never download it (e2e/tiers and e2e/eras check). */
 const MARKER = "pk-era-stage:module";
 
-/** Opaque, no MSAA, a depth buffer for the cubes, no stencil, and no context at all rather than a software one. */
+/**
+ * Opaque, no MSAA of the context's own (the stage multisamples at Q2 only: `SAMPLES_AT`), a depth buffer for the cubes,
+ * no stencil, and no context at all rather than a software one.
+ */
 export const ERA_ATTRIBUTES: WebGLContextAttributes = {
   alpha: false,
   antialias: false,
@@ -60,8 +63,14 @@ export const ERA_ATTRIBUTES_KEPT: WebGLContextAttributes = { ...ERA_ATTRIBUTES, 
 export const eraAttributes = (): WebGLContextAttributes =>
   document.documentElement.dataset.runTier === "hic" ? ERA_ATTRIBUTES_KEPT : ERA_ATTRIBUTES;
 
-/** Pixel-ratio cap by quality: the text is DOM, so the floor can be softer than the page (spec 8). */
+/**
+ * Pixel-ratio cap by quality: the text is DOM, so the floor can be softer than the page (spec 8). At Q2, until an era
+ * builds (the hero, the fold, the bare floor before the first hand-over, and the close), the stage draws at the cube's
+ * canvas's ratio (fold `ratio`), so the cube changes canvas at one resolution; the first hand-over's cloud covers the drop.
+ */
 const DPR_AT: Record<QualityLevel, number> = { 2: 1.25, 1: 1, 0: 1 };
+/** Multisampling by quality (the stage's own buffer, resolved into the canvas): edges as clean as the cube's canvas's. */
+const SAMPLES_AT: Record<QualityLevel, number> = { 2: 4, 1: 0, 0: 0 };
 /** Dust layers by quality. */
 const DUST_AT: Record<QualityLevel, number> = { 2: 2, 1: 1, 0: 0 };
 /** Builds and hand-overs ease toward the scroll with this time constant (s), so a jump reads as a quick scrub. */
@@ -451,7 +460,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const unready = (s: Slot | null, narrow: boolean) => !!s && !(s.full && (!s.module?.model || modelReady(s, narrow)));
       let waiting = false;
       const born = performance.now();
-      const settled = window.setTimeout(() => wake(), killTokens.settleCap);
+      // The settle cap shows a stage still waiting on its era (below); one that is drawn whole has nothing to redraw.
+      const settled = window.setTimeout(() => (waiting || !drawnOnce) && wake(), killTokens.settleCap);
       /** Draws an era's meshes in the floor's depth, with the presence the floor pass had. */
       const drawMeshes = (pic: Picture, cam: Camera, view: View, f: StageFrame, shared: Shared) => {
         const s = pic.slot;
@@ -514,6 +524,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       let lastReal = performance.now();
       let lastNarrow: boolean | null = null;
       let frames = 0;
+      /** The ratio the hero's cube is drawn at, while it is (0: the quality's own). */
+      let heroRatio = 0;
       let cubes = 0;
       let burstCubes = 0;
       let chipCubes = 0;
@@ -605,8 +617,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         lastReal = nowMs;
         const sy = window.scrollY;
         const c = sy + vh / 2;
-        const fs = fold.at(sy, vh, c, view, still);
-        let more = false;
+        const fs = fold.at(sy, vh, view, still || !!fixed);
+        let more = fs.easing;
+        heroRatio = 0;
 
         // Fetch the modules of eras within reach.
         for (const s of slots) {
@@ -702,6 +715,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           const cur = pair < 0 ? 0 : h >= 0.5 ? pair + 1 : pair;
           const curSlot = slotOf(cur);
           waiting = unready(curSlot, narrow);
+          if ((pair < 0 || fs.h >= 0) && wNow.every((w) => w === 0)) heroRatio = fs.ratio;
 
           // The camera leans toward each era's own view, and a little toward the pointer.
           const pose = blendPoses(slots.map((s) => [poseOf(s, narrow), ss(0, 1, s.w)] as const));
@@ -746,7 +760,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           gl.disable(gl.BLEND);
           gl.depthMask(true);
           // The hero's cube, laid into the plan or folded back before Roles.
-          if (fs.h >= 0) fold.draw(fs.h, { cam, view, f, safeX, text, band, ramp, light: shared.light });
+          if (fs.h >= 0) fold.draw(fs.h, { cam, view, f, safeX, text, band, ramp, light: shared.light, cover: created.samples > 1 });
           // 3. The cubes, while a hand-over is in flight, and an era's own while they fly.
           const voxelsOn = (burst: boolean) => {
             const at = voxels.at;
@@ -889,9 +903,10 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const draw = (f: StageFrame): void | false => {
         if (!workVisible || paused) return false;
         const t0 = performance.now();
-        created.setMaxDpr(DPR_AT[quality]);
+        created.setMaxDpr(quality === 2 && heroRatio ? heroRatio : DPR_AT[quality]);
+        created.setSamples(SAMPLES_AT[quality]);
         timer?.begin();
-        const more = render(f);
+        const more = created.redraw(() => render(f));
         timer?.end();
         frames++;
         // The frame counts (and the canvas shows) once the era on stage is drawn whole, its module and its model in, or the
@@ -938,7 +953,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             state: (id) => slots.find((s) => s.id === id && s.full)?.module?.debug?.() ?? null,
             gl,
             frame: (): StageFrame => ({ time: lastTime, shaderTime: lastTime, width: gl.drawingBufferWidth, height: gl.drawingBufferHeight, dpr: gl.drawingBufferWidth / Math.max(1, canvas.clientWidth), still: false }),
-            render: (f) => void render(f),
+            render: (f) => created.redraw(() => void render(f)),
             pause: (on) => {
               paused = on;
               if (!on) wake();
