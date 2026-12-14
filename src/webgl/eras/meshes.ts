@@ -18,22 +18,46 @@ import { PRESENCE_GLSL } from "./build";
 import { CAMERA_GLSL } from "./camera";
 import { SAFETY_GLSL } from "./floor";
 import { RAMP_GLSL } from "./ramps";
-import type { GlbPart } from "../assets/glb";
+import { loadGlb as readGlb, type GlbPart } from "../assets/glb";
 import { voxelize } from "../assets/voxelize";
 import type { EraMesh, EraModel, EraPiece } from "./types";
 
-export { loadGlb, toEraMesh } from "../assets/glb";
+export { toEraMesh } from "../assets/glb";
+
+/**
+ * The models read this session, and their cuts: kept here (this chunk stays loaded across routes), so a stage mounted
+ * again (Back from a project) has an era's model and pieces at once, and draws it settled rather than popping it in.
+ */
+const glbs = new Map<string, Promise<GlbPart[]>>();
+const cuts = new WeakMap<readonly GlbPart[], Map<string, EraPiece[][]>>();
+
+/** An era's model, fetched and read once a session (a failed read is tried again next time). */
+export function loadGlb(url: string): Promise<GlbPart[]> {
+  let read = glbs.get(url);
+  if (!read) {
+    read = readGlb(url);
+    glbs.set(url, read);
+    read.catch(() => glbs.delete(url));
+  }
+  return read;
+}
 
 /**
  * An era's model cut into its pieces for a cut (from 900 px up, or below): each `cut` group exactly its count, the
- * parts gated at a point carrying it. The director and the tests cut with this, so they cut the same.
+ * parts gated at a point carrying it. The director and the tests cut with this, so they cut the same. Cut once per
+ * model and cut.
  */
 export function cutModel(parts: readonly GlbPart[], spec: EraModel, narrow: boolean): EraPiece[][] {
   const gate = (part: string) => {
     const g = spec.gates?.[part];
     return g && g !== "crossing" ? g : undefined;
   };
-  return spec.cut.map((g) => voxelize(parts, { count: g.count[narrow ? 1 : 0], exact: true, parts: g.parts, gate }));
+  let byCut = cuts.get(parts);
+  if (!byCut) cuts.set(parts, (byCut = new Map()));
+  const key = `${spec.name}:${narrow}`;
+  let cut = byCut.get(key);
+  if (!cut) byCut.set(key, (cut = spec.cut.map((g) => voxelize(parts, { count: g.count[narrow ? 1 : 0], exact: true, parts: g.parts, gate }))));
+  return cut;
 }
 
 /** Rigid parts a mesh may have. */

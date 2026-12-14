@@ -23,7 +23,7 @@
 import { career, type ChapterId } from "@/content/career";
 import { chromeState } from "@/components/chrome/chromeState";
 import { backClock, KILL_EVENT, type KillDetail } from "@/motion/kill";
-import { eraCrossfade } from "@/motion/tokens";
+import { eraCrossfade, kill as killTokens } from "@/motion/tokens";
 import { RAMP_INSET, type Rgb } from "@/theme/eras";
 import { createLadder } from "../core/ladder";
 import { createGpuTimer } from "../core/gpuTimer";
@@ -450,6 +450,11 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       };
       /** Whether an era's model is drawn (and flown): loaded, and its pieces cut for this cut. */
       const modelReady = (s: Slot | null, narrow: boolean) => !!s?.model && !!(s.model.sets.hi ?? s.model.sets.lo) && s.model.cut.has(narrow);
+      /** An era still drawn as the generic plan or without its model: the stage's first frame waits for it (Back). */
+      const unready = (s: Slot | null, narrow: boolean) => !!s && !(s.full && (!s.module?.model || modelReady(s, narrow)));
+      let waiting = false;
+      const born = performance.now();
+      const settled = window.setTimeout(() => wake(), killTokens.settleCap);
       /** Draws an era's meshes in the floor's depth, with the presence the floor pass had. */
       const drawMeshes = (pic: Picture, cam: Camera, view: View, f: StageFrame, shared: Shared) => {
         const s = pic.slot;
@@ -697,6 +702,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           const flying = h > 0 && h < 1;
           const cur = pair < 0 ? 0 : h >= 0.5 ? pair + 1 : pair;
           const curSlot = slotOf(cur);
+          waiting = unready(curSlot, narrow);
 
           // The camera leans toward each era's own view, and a little toward the pointer.
           const pose = blendPoses(slots.map((s) => [poseOf(s, narrow), ss(0, 1, s.w)] as const));
@@ -848,6 +854,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           };
           if (RM.f < 1) picture(RM.from, 1 - RM.f, false);
           picture(RM.to, RM.f, RM.f < 1);
+          waiting = unready(slots[RM.to] ?? null, narrow);
           gl.disable(gl.BLEND);
         }
 
@@ -888,8 +895,10 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const more = render(f);
         timer?.end();
         frames++;
-        // Docked, the frame counts once the era's own module draws it: until then the page keeps its plate.
-        const ready = !fixed || !!fixed.full;
+        // The frame counts (and the canvas shows) once the era on stage is drawn whole, its module and its model in, or the
+        // settle cap has passed: a remount (Back) never shows the generic plan and then pops the era in. Docked, the page
+        // keeps its plate until the era's own module draws it.
+        const ready = fixed ? !!fixed.full : !waiting || performance.now() - born > killTokens.settleCap;
         if (!drawnOnce && ready) {
           drawnOnce = true;
           show();
@@ -949,6 +958,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         window.removeEventListener(KILL_EVENT, onKill);
         window.removeEventListener("pk:era-toy", onToy);
         window.clearTimeout(killTimer);
+        window.clearTimeout(settled);
         for (const s of slots) {
           s.props?.dispose();
           s.el.style.removeProperty("--w");
