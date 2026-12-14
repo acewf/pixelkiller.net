@@ -1564,10 +1564,11 @@ html[data-cell-drag] * {
     border-color var(--pk-dur-2) var(--pk-ease-out);
 }
 
+/* A project's square in its era's colour (--c, PlanView), as its cell in the cube: an edge and a tint. */
 .pk-plan__cell--project {
   position: relative;
-  border-color: color-mix(in srgb, var(--pk-ink) 52%, transparent);
-  background: color-mix(in srgb, var(--pk-ink) 20%, transparent);
+  border-color: color-mix(in srgb, var(--c, var(--pk-ink)) 80%, transparent);
+  background: color-mix(in srgb, var(--c, var(--pk-ink)) 30%, transparent);
 }
 
 /* A 24px target round the 16px square (the gaps are 8px). */

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { kill } from "../../motion/tokens";
+import { cssEase, dur, kill } from "../../motion/tokens";
 
 /**
  * The controller against fakes: a page of elements, a location, a curtain driver whose promises the test
@@ -117,6 +117,36 @@ describe("transition controller", () => {
     await vi.advanceTimersByTimeAsync(kill.first);
     expect(t.row.attrs.has("data-pk-press")).toBe(false);
     expect(t.cell.attrs.has("data-pk-press")).toBe(false);
+  });
+
+  it("winds the pressed row up on the motion tokens before the curtain, and lets it go when the run ends", async () => {
+    const t = await setup();
+    const wound = { cancel: vi.fn() };
+    const animate = vi.fn(() => wound);
+    Object.assign(t.row, { animate });
+    (document as unknown as { activeElement: unknown }).activeElement = t.link;
+    t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+    expect(animate).toHaveBeenCalledTimes(1);
+    const [frames, timing] = animate.mock.calls[0] as unknown as [{ scale: string[] }, KeyframeAnimationOptions];
+    expect(frames.scale[0]).toBe("1");
+    expect(Number(frames.scale[1])).toBeLessThan(1);
+    expect(timing).toMatchObject({ duration: dur[2], easing: cssEase("in"), fill: "forwards" });
+    t.covers[0](true);
+    await t.flush();
+    await t.render(`/work/${SLUG}`);
+    await vi.advanceTimersByTimeAsync(kill.first);
+    expect(wound.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not wind up under the css tier's wipe", async () => {
+    const t = await setup();
+    t.root.dataset.enhancer = "css";
+    const animate = vi.fn(() => ({ cancel: vi.fn() }));
+    Object.assign(t.row, { animate });
+    (document as unknown as { activeElement: unknown }).activeElement = t.link;
+    t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+    expect(t.row.attrs.has("data-pk-press")).toBe(true);
+    expect(animate).not.toHaveBeenCalled();
   });
 
   it("announces a new kill at t = 0 and holds the page live for the lead, out of the cover and not out of the total", async () => {

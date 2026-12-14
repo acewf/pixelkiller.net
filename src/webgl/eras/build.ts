@@ -55,8 +55,8 @@ export const rise = (e: Extent, x: number, vh: number) => e.top - (e.lead ?? LEA
 export const fall = (e: Extent, x: number, vh: number) => e.bot - FALL_START * vh + (1 - x) * ((e.tail ?? TAIL) + FALL_START) * vh;
 
 /** The bare floor's side of a hand-over starts (or ends) this deep in the neighbour's build: a shorter run. */
-const FLOOR_RISE = 0.22;
-const FLOOR_FALL = 0.2;
+export const FLOOR_RISE = 0.22;
+export const FLOOR_FALL = 0.2;
 
 /** The centre positions where the hand-over from `upper` to `lower` starts and ends (null: the bare floor). */
 export function hSpan(upper: Extent | null, lower: Extent | null, vh: number): [number, number] {

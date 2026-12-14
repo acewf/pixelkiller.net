@@ -20,8 +20,9 @@ import { linkProgram, uniformLocations } from "../core/program";
 import { createStage, sceneAttributes, type Stage } from "../core/stage";
 import type { CellEvent, IntroPhase, NdcRect, QualityLevel, RendererOptions, SceneRenderer } from "../core/types";
 import { EASING, GRAIN, GRID_LINE, SAFE_ZONE } from "../glsl/chunks";
+import { FACE_TONE } from "../glsl/voxel";
 import { createCameraRig, mat4, MOBILE_WIDTH, poseCamera, projectToNdc, rayFloor, rayThrough, type CameraState } from "../scene/camera";
-import { cellColours } from "../scene/cellColours";
+import { cellColours, REST_TINT } from "../scene/cellColours";
 import {
   buildCells,
   CELL_SCALE,
@@ -58,6 +59,8 @@ const FIT_STEP = 0.05;
 const LIFT_PX = 70;
 const LIFT_STEP_PX = 5;
 const SEED = 20040611;
+/** Contact's finale: its floor fades out this far round the cube (squared, cube units), before the type beside it. */
+const FINALE_REACH = 7;
 /** The last cell's landing kicks the picture down this far (CSS px); it settles over dur-3. */
 const KICK_PX = 6;
 const FLOATS_PER_INSTANCE = 12;
@@ -108,6 +111,7 @@ void main(){ vW = aPos; gl_Position = uVP * vec4(aPos, 1.0); }`;
  * cells, lit in a pool round the cube and under the cursor's torch, the accent
  * glow, and the 3x3 plan projection (each square filled by how much of its
  * column is solid). The footprint shadow is the only dark thing: alpha.
+ * At Contact's finale all of it is drawn only round the cube (`uReach`).
  */
 const FLOOR_FRAGMENT = `${HEAD}
 in vec3 vW;
@@ -116,7 +120,7 @@ uniform vec3 uCam, uInk, uAcc, uAccPos;
 uniform vec4 uCur, uHot, uRing;
 uniform vec4 uSafe[4];
 uniform vec2 uRes, uAccColumn;
-uniform float uPitch, uBob, uScroll, uFog, uAccOn, uTime, uLight, uWipe;
+uniform float uPitch, uBob, uScroll, uFog, uAccOn, uTime, uLight, uWipe, uReach;
 uniform float uOcc[9];
 ${EASING}${GRAIN}${GRID_LINE}${SAFE_ZONE}
 float sdBox(vec2 p, vec2 b){ vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
@@ -160,7 +164,7 @@ void main(){
   col *= 1.0 - 0.8 * zone;
   col *= 1.0 + (pkGrain(gl_FragCoord.xy, uTime) - 0.5) * 0.3;
   // The intro wipes the floor outward from the footprint.
-  float reveal = 1.0 - smoothstep(uWipe - 6.0, uWipe, max(sd, 0.0));
+  float reveal = (1.0 - smoothstep(uWipe - 6.0, uWipe, max(sd, 0.0))) * exp(-dot(p, p) / uReach);
   o = vec4(col * reveal, shade * 0.55 * exp(-vd * uFog) * (1.0 - zone) * reveal * (1.0 - pkEaseInOut(uScroll)));
 }`;
 
@@ -185,10 +189,9 @@ void main(){
 }`;
 
 /**
- * The cells. Three tones from a key light at the upper left (top 0.84, left
- * 0.63, right 0.39), a height gradient and a seam darkening for ambient
- * occlusion, a rim, and the accent cell as a point light that tints its
- * neighbours. Hollow cells are wire; a hovered cell gets an accent outline.
+ * The cells. Three tones by face, the era stage's voxels' (glsl/voxel `pkFaceTone`: top 0.92, left 0.63, right
+ * 0.39), a height gradient and a seam darkening for ambient occlusion, a rim, and the accent cell as a point light
+ * that tints its neighbours. Hollow cells are wire; a hovered cell gets an accent outline.
  */
 const CUBE_FRAGMENT = `${HEAD}
 in vec3 vW, vN, vCol;
@@ -200,7 +203,7 @@ uniform vec3 uCam, uGround, uInk, uAcc, uAccPos;
 uniform vec4 uSafe[4];
 uniform vec2 uRes;
 uniform float uAccOn, uMirror, uFloor, uFogK, uFogStart, uCubeY, uAlpha, uLight;
-${SAFE_ZONE}
+${SAFE_ZONE}${FACE_TONE}
 void main(){
   // The cells keep their light as the hero scrolls out: the era stage takes them over lit as they are (eras/fold.ts).
   float L = mix(0.55, 1.0, uLight);
@@ -214,11 +217,10 @@ void main(){
     if (ep > 1.4) discard;
     col = mix(mix(uInk * 0.34, vCol, vS.w), uAcc, vS.x);
   } else {
-    float lam = max(dot(n, normalize(vec3(0.25, 0.8, 0.55))), 0.0);
-    float tone = 0.15 + 0.85 * lam;
+    float tone = pkFaceTone(n), lam = (tone - 0.15) / 0.85;
     float ao = mix(0.72, 1.0, smoothstep(-1.7, 1.7, vW.y - uCubeY)) * (0.86 + 0.14 * smoothstep(0.0, 0.16, e));
-    // The era's colour: a 20% tint on the top at rest, all of it when full (vS.w: hover, landing, the finale).
-    vec3 base = mix(uInk * 0.93, vCol, max(vS.w, 0.2 * step(0.5, n.y)));
+    // The era's colour: a tint at rest, all of it when full (vS.w: hover, landing, the finale).
+    vec3 base = mix(uInk * 0.93, vCol, max(vS.w, ${REST_TINT}));
     col = base * tone * ao * L;
     col += uInk * pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.16 * L;
     col += base * max(dot(n, vec3(0.0, -1.0, 0.0)), 0.0) * 0.10;
@@ -285,7 +287,7 @@ void main(){
 const BACKGROUND_UNIFORMS = ["uRes", "uCube", "uTime", "uHalo", "uBeam", "uScroll", "uLight", "uInk", "uAcc", "uSafe"] as const;
 const FLOOR_UNIFORMS = [
   "uVP", "uCam", "uInk", "uAcc", "uAccPos", "uCur", "uSafe", "uHot", "uRes", "uAccColumn", "uPitch", "uBob",
-  "uScroll", "uFog", "uAccOn", "uTime", "uLight", "uWipe", "uOcc", "uRing",
+  "uScroll", "uFog", "uAccOn", "uTime", "uLight", "uWipe", "uOcc", "uRing", "uReach",
 ] as const;
 const CUBE_UNIFORMS = [
   "uVP", "uMirror", "uFloor", "uCam", "uGround", "uInk", "uAcc", "uAccPos", "uSafe", "uRes", "uAccOn", "uFogK",
@@ -826,6 +828,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
 
         const accentCentre = accent ? centres[accent.index] : [0, 0, 0];
         const accentOn = accent ? iv.ignite : 0;
+        // At the finale a dead orange cell throws no light, on the cells or on the floor.
+        const accOn = finale ? (accent && killed.has(accent.index) ? 0 : 1) : accentOn;
         const hot = hovered !== null ? cells[hovered] : null;
         const hotAmount = hot ? (still ? 1 : Math.min(1, tweens[hot.index].value)) : 0;
         const cubeNdc = projectToNdc(cam, [0, bob, 0]);
@@ -838,16 +842,17 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-        // The finale draws the cells alone, on Contact's ground.
-        if (!finale) {
+        // The finale stands on the hero's ground too, its halo and its floor drawn only round it (no shaft), at full light.
+        const envAt = finale ? 1 : iv.light * envLight;
+        {
           gl.useProgram(bg.p);
           gl.uniform2f(bg.u.uRes, width, height);
           gl.uniform2f(bg.u.uCube, cubeNdc[0], cubeNdc[1]);
           gl.uniform1f(bg.u.uTime, time);
           gl.uniform1f(bg.u.uHalo, 0.05);
-          gl.uniform1f(bg.u.uBeam, 0.045);
+          gl.uniform1f(bg.u.uBeam, finale ? 0 : 0.045);
           gl.uniform1f(bg.u.uScroll, effectiveScroll);
-          gl.uniform1f(bg.u.uLight, iv.light * envLight);
+          gl.uniform1f(bg.u.uLight, envAt);
           gl.uniform3fv(bg.u.uInk, ink);
           gl.uniform3fv(bg.u.uAcc, acc);
           gl.uniform4fv(bg.u.uSafe, safeFlat);
@@ -869,10 +874,11 @@ export function createCubeSceneRenderer(): SceneRenderer {
           gl.uniform1f(fl.u.uBob, bob);
           gl.uniform1f(fl.u.uScroll, effectiveScroll);
           gl.uniform1f(fl.u.uFog, 0.012 + effectiveScroll * 0.02);
-          gl.uniform1f(fl.u.uAccOn, accentOn);
+          gl.uniform1f(fl.u.uAccOn, accOn);
           gl.uniform1f(fl.u.uTime, time);
-          gl.uniform1f(fl.u.uLight, iv.light * envLight);
+          gl.uniform1f(fl.u.uLight, envAt);
           gl.uniform1f(fl.u.uWipe, iv.wipe);
+          gl.uniform1f(fl.u.uReach, finale ? FINALE_REACH : 1e9);
           gl.uniform1fv(fl.u.uOcc, columnFill);
           gl.uniform4f(
             fl.u.uRing,
@@ -895,12 +901,11 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.uniform3f(cb.u.uAccPos, accentCentre[0], accentCentre[1], accentCentre[2]);
         gl.uniform4fv(cb.u.uSafe, safeFlat);
         gl.uniform2f(cb.u.uRes, width, height);
-        // At the finale a dead orange cell throws no light.
-        gl.uniform1f(cb.u.uAccOn, finale ? (accent && killed.has(accent.index) ? 0 : 1) : accentOn);
+        gl.uniform1f(cb.u.uAccOn, accOn);
         gl.uniform1f(cb.u.uFogK, 0.06);
         gl.uniform1f(cb.u.uFogStart, cam.distance + 1);
         gl.uniform1f(cb.u.uCubeY, bob);
-        gl.uniform1f(cb.u.uLight, finale ? 1 : iv.light * envLight);
+        gl.uniform1f(cb.u.uLight, envAt);
         gl.bindVertexArray(cubeVao);
         gl.enable(gl.DEPTH_TEST);
         gl.depthMask(true);

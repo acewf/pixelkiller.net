@@ -48,7 +48,7 @@
  * becomes a cut. Imported only by stages/hic.ts. The literal below marks the chunk (e2e checks that
  * no other tier downloads it).
  */
-import { ASSEMBLE_LEAD_IN, createPixelKill, type PixelKill } from "../renderers/pixelKill";
+import { ASSEMBLE_LEAD_IN, ASSEMBLE_SHOWN, createPixelKill, type PixelKill } from "../renderers/pixelKill";
 import { MOBILE_WIDTH } from "../scene/camera";
 import { texturedKit } from "../renderers/pixelKillTextured";
 import { readScenePalette } from "./palette";
@@ -103,6 +103,22 @@ export function titleHold(elapsed: number, duration: number): { from: number; ji
   const left = duration - elapsed;
   const shaking = left > TITLE_SETTLE && left <= TITLE_SETTLE + TITLE_HOLD;
   return { from: (duration - TITLE_HOLD - TITLE_SETTLE) / duration, jitter: shaking ? 1 + (Math.floor(elapsed / JITTER_STEP) % 997) : 0 };
+}
+
+/**
+ * The shatter waits for the assemble. Past `HOLD_AT` of its progress (its voxels still have their size: a Back's recede is
+ * front-loaded, and most of the page is gone by about 0.45), while the new page has not yet grown in (`ASSEMBLE_SHOWN`),
+ * its clock runs at `HOLD_RATE`: the voxels hang in the air instead of leaving an empty ground between the pages. At most
+ * `MAX_HOLD` ms, so a route that is slow still ends on the ground. The totals do not move: the assemble keeps its deadline.
+ */
+export const HOLD_AT = 0.3;
+export const HOLD_RATE = 0.25;
+export const MAX_HOLD = 400;
+
+/** The shatter's held time (ms) once `waited` more ms have passed at `progress` with the new page not yet in: see HOLD_AT. */
+export function holdLag(lag: number, waited: number, progress: number): number {
+  if (progress <= HOLD_AT || waited <= 0) return lag;
+  return Math.min(MAX_HOLD, lag + waited * (1 - HOLD_RATE));
 }
 
 /** The mip level whose texel averages one voxel cell (`cell` CSS pixels, `dpr` texture pixels per CSS pixel). */
@@ -202,6 +218,9 @@ interface Layer {
   bare: boolean;
   /** The assemble only: the arriving page's title on screen (CSS pixels: x, y, width, height), which lands early and holds. */
   title?: readonly [number, number, number, number] | null;
+  /** The shatter only: ms its clock has been held for a late assemble (holdLag), and the frame that last counted it. */
+  lag?: number;
+  seen?: number;
 }
 
 /** A snapshot waiting for the paint that reports its clone. */
@@ -247,12 +266,15 @@ const kebab = (prop: string) => prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase(
 /**
  * A copy is not scrolled, so the scroll-driven animations in it (the rows' rise and fade, the reveals) do not show where
  * the visitor is: a copied row stood 24px low and faded, and the first frame of the shatter jumped. The elements they run
- * on keep, inline, the values they show now, and drop their animations. `copy` is a fresh `cloneNode(true)` of `original`.
+ * on keep, inline, the values they show now, and drop their animations. So do the ones a script started (the pressed row's
+ * wind-up, transition.ts), which a clone does not carry at all, and the ones that loop, which have no end state for `pk-snap`
+ * to show (Pkage's title steps its width on the beat: at its end state it wrapped on other words than the page). `copy` is a
+ * fresh `cloneNode(true)` of `original`.
  */
 function freezeScrollDriven(original: HTMLElement, copy: HTMLElement): void {
-  const scrollDriven = original
-    .getAnimations({ subtree: true })
-    .filter((a) => a.timeline && !(a.timeline instanceof DocumentTimeline) && a.effect instanceof KeyframeEffect);
+  const live = (a: Animation) =>
+    !(a.timeline instanceof DocumentTimeline) || !(a instanceof CSSAnimation || a instanceof CSSTransition) || a.effect?.getTiming().iterations === Infinity;
+  const scrollDriven = original.getAnimations({ subtree: true }).filter((a) => a.timeline && live(a) && a.effect instanceof KeyframeEffect);
   if (!scrollDriven.length) return;
   const index = new Map<Element, number>([original, ...original.querySelectorAll("*")].map((el, i) => [el, i]));
   const copies = [copy, ...copy.querySelectorAll("*")];
@@ -337,6 +359,8 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
   /** The page the browser's Back is leaving, copied before the router swapped it: `close` plays its shatter. */
   let captured: { o: CurtainOptions | null; uploaded: boolean } | null = null;
   let captureTimer = 0;
+  /** The leaving page as plain DOM, shown from the route swap until the paint that uploads its copy (see standIn). */
+  let standInHost: HTMLElement | null = null;
 
   const palette = readScenePalette(root);
   const toneOf = (accent: boolean): Rgb => (accent ? palette.accent : palette.ink);
@@ -417,6 +441,10 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
       if (!target || !source.width || !source.height) return;
       target.width = source.width;
       target.height = source.height;
+      // Its own paint container: a copied canvas that is not one is drawn at the wrong place in the snapshot (Chrome 158).
+      // On a phone the docked era's model was drawn a box above its box, and the box clipped it away. A canvas has
+      // nothing to clip, so nothing else changes.
+      target.style.setProperty("contain", "paint");
       try {
         target.getContext("2d")?.drawImage(source, 0, 0);
       } catch {
@@ -552,7 +580,19 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
 
   // ---------------------------------------------------------------- playing the halves
 
-  const progressOf = (layer: Layer, now: number) => Math.min(1, Math.max(0, (now - layer.start) / layer.duration));
+  const progressOf = (layer: Layer, now: number) => Math.min(1, Math.max(0, (now - layer.start - (layer.lag ?? 0)) / layer.duration));
+
+  /**
+   * Counts the time since the last frame into the shatter's held time, up to the moment the new page has grown in (HOLD_AT):
+   * a long frame that crosses that moment is held only for its part before it, and lets go of the rest.
+   */
+  const hold = (now: number) => {
+    const out = leaving;
+    if (!out || out.o.dither) return;
+    const shown = arriving ? arriving.start + ASSEMBLE_SHOWN * arriving.duration : Infinity;
+    out.lag = holdLag(out.lag ?? 0, Math.min(now, shown) - (out.seen ?? now), progressOf(out, now));
+    out.seen = now;
+  };
 
   /**
    * One frame of what is playing. The shatter draws first, over an opaque ground; the assemble is drawn over it in the
@@ -606,6 +646,45 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
   };
   const active = () => !!(leaving || arriving || pending);
 
+  const dropStandIn = () => {
+    standInHost?.remove();
+    standInHost = null;
+  };
+
+  /**
+   * A browser Back swaps the route before the paint that uploads the copy of the page that left: the frame between used to
+   * be the ground, one black frame. Instead, a second copy of that copy is shown as plain DOM, under the canvas, until the
+   * shatter's first frame is drawn over it. False when there is no copy waiting.
+   */
+  const standIn = (): boolean => {
+    const waiting = pending;
+    if (waiting?.kind !== "leaving") return false;
+    dropStandIn();
+    const copy = waiting.wrapper.cloneNode(true) as HTMLElement;
+    copy.removeAttribute("drawable");
+    const from = [...waiting.wrapper.querySelectorAll("canvas")];
+    copy.querySelectorAll("canvas").forEach((target, i) => {
+      const source = from[i];
+      if (!source?.width || !source.height) return;
+      target.width = source.width;
+      target.height = source.height;
+      try {
+        target.getContext("2d")?.drawImage(source, 0, 0);
+      } catch {
+        /* stays blank */
+      }
+    });
+    const host = document.createElement("div");
+    host.setAttribute("aria-hidden", "true");
+    host.setAttribute("data-pk-keep", "");
+    host.inert = true;
+    Object.assign(host.style, { position: "fixed", inset: "0", zIndex: getComputedStyle(canvas).zIndex, pointerEvents: "none", overflow: "hidden" });
+    host.append(copy);
+    canvas.before(host); // the same layer, under the canvas
+    standInHost = host;
+    return true;
+  };
+
   /** Nothing is playing: no paint handler, no request, no animation frame. The canvas keeps the last frame drawn. */
   const quiet = () => {
     canvas.onpaint = null;
@@ -619,6 +698,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
     uncoverId++;
     captured = null;
     window.clearTimeout(captureTimer);
+    dropStandIn();
     window.clearTimeout(leadTimer);
     leadTimer = 0;
     pending?.settle(false);
@@ -672,6 +752,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
 
   const tick = () => {
     drawn = performance.now();
+    hold(drawn);
     render(drawn);
     advance(drawn);
   };
@@ -749,6 +830,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
     canvas.dataset.dir = String(o.dir);
     drawn = now;
     render(now);
+    dropStandIn(); // the shatter's first frame is over it
     engage();
     canvas.requestPaint();
   };
@@ -866,9 +948,10 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
       cap.o = o;
       window.clearTimeout(captureTimer);
       if (cap.uploaded) shatterCaptured(o);
-      // The copy is still on its way to the paint that uploads it, where it draws the shatter's first frame: the ground
-      // holds until then (the same paint, as a rule), so the new page is never seen before its scroll is put back.
-      else kill.fill();
+      // The copy is still on its way to the paint that uploads it, where it draws the shatter's first frame: the page that
+      // left holds until then, as DOM (standIn), so the new page is never seen before its scroll is put back, and nothing
+      // goes black. The ground only if there is no copy to show.
+      else if (!standIn()) kill.fill();
     },
     reset() {
       epoch++;
