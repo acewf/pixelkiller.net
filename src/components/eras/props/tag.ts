@@ -4,11 +4,19 @@
  * download Undrd's spindle.
  */
 
-/** Places a prop: a transform, an opacity, and hidden once it is all but gone. */
+/** What `put` last wrote on each node, so a prop that has not moved costs no style write (and no restyle). */
+const placed = new WeakMap<HTMLElement, { transform: string; opacity: string; visibility: string }>();
+
+/** Places a prop: a transform, an opacity, and hidden once it is all but gone. Writes only what changed. */
 export function put(node: HTMLElement, x: number, y: number, alpha: number): void {
-  node.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
-  node.style.opacity = alpha.toFixed(3);
-  node.style.visibility = alpha < 0.004 ? "hidden" : "visible";
+  const transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
+  const opacity = alpha.toFixed(3);
+  const visibility = alpha < 0.004 ? "hidden" : "visible";
+  let last = placed.get(node);
+  if (!last) placed.set(node, (last = { transform: "", opacity: "", visibility: "" }));
+  if (last.transform !== transform) node.style.transform = last.transform = transform;
+  if (last.opacity !== opacity) node.style.opacity = last.opacity = opacity;
+  if (last.visibility !== visibility) node.style.visibility = last.visibility = visibility;
 }
 
 export interface Tag {

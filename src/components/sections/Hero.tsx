@@ -60,7 +60,7 @@ export function Hero() {
         >
           {hero.titleLines.map((line) => (
             <span key={line} className="line-mask mb-[-0.1em] block overflow-hidden pb-[0.1em]">
-              <span>{line}</span>
+              <span className="pk-hero-line">{line}</span>
             </span>
           ))}
         </h1>

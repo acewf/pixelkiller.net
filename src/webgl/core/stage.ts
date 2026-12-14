@@ -159,6 +159,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {
   // Its colour matches the canvas's (RGB8 opaque, RGBA8 with alpha), as a resolve into the canvas requires.
   let wantSamples = 0;
   let samples = 0;
+  /** Read once: a getParameter is a synchronous round trip to the GPU process, and sizeMsaa runs on every frame. */
+  const maxSamples = gl.getParameter(gl.MAX_SAMPLES) as number;
   /** The GPU refused (an incomplete buffer, or a resolve that errs): the session draws without, never asking again. */
   let refused = false;
   let msaa: { fb: WebGLFramebuffer; color: WebGLRenderbuffer; depth: WebGLRenderbuffer; w: number; h: number; n: number } | null = null;
@@ -172,7 +174,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {
     samples = 0;
   };
   const sizeMsaa = () => {
-    const n = refused ? 0 : Math.min(wantSamples, 4, gl.getParameter(gl.MAX_SAMPLES) as number);
+    const n = refused ? 0 : Math.min(wantSamples, 4, maxSamples);
     if (n < 2) return freeMsaa();
     const w = gl.drawingBufferWidth;
     const h = gl.drawingBufferHeight;

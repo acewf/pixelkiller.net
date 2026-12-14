@@ -628,10 +628,11 @@ html[data-cursor="on"] .pk-cursor {
    screen and lets them play when the canvas lets go. The canvas shows the arriving page at their first frame, so
    the last frame it draws is the page the moment the animations start: no jump, and the headline rises in view
    (spec 11: "at 1,150 the panel heading lines rise"). Keyed on the canvas, so a snapshot that failed does not hold
-   the page's text back. */
+   the page's text back. The headline's lines by their class, not `.line-mask > span`: a type under an html:has() rule
+   restyles every span on the page whenever the :has() is re-checked (has-guard.test). */
 @media (prefers-reduced-motion: no-preference) {
-  html[data-enhancer="hic"][data-transition]:has(canvas.pk-curtain:is([data-state="running"], [data-state="closed"])) :is(.line-mask > span, .fade-in),
-  .pk-snap-in :is(.line-mask > span, .fade-in) {
+  html[data-enhancer="hic"][data-transition]:has(canvas.pk-curtain:is([data-state="running"], [data-state="closed"])) :is(.pk-hero-line, .fade-in),
+  .pk-snap-in :is(.pk-hero-line, .fade-in) {
     animation-play-state: paused;
   }
 }

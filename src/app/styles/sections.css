@@ -332,7 +332,7 @@
   mask: radial-gradient(ellipse closest-side at 50% 50%, #000 70%, transparent 100%);
 }
 
-.pk-dock__scene:has(> .pk-era-stage[data-stage="on"][style*="visible"]) > .pk-dock__plate {
+.pk-dock__scene:has(> .pk-era-stage[data-stage="on"][data-shown]) > .pk-dock__plate {
   visibility: hidden;
 }
 
