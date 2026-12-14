@@ -277,9 +277,10 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         }
         const column = env.sections[0]?.querySelector(".pk-era__col")?.getBoundingClientRect();
         safeX = column ? column.right + 30 : 0;
-        // The runs of text the scene quiets under on phones: Work's head and Roles. An era's own text scrolls under the
-        // scene's band on its ground (globals.css), so the scene above it stays whole.
-        runs = [env.work.querySelector(":scope > .shell"), document.getElementById("roles")].flatMap((el) => {
+        // The runs of text a hand-over's cubes quiet under on phones as they cross between slots: Work's head, each era's
+        // text below its slot, and Roles. At rest the scene stands in its slot, clear of every line of text.
+        const texts = [env.work.querySelector(":scope > .shell"), ...env.sections.map((s) => s.querySelector(":scope > .shell")), document.getElementById("roles")];
+        runs = texts.flatMap((el) => {
           const r = el?.getBoundingClientRect();
           return r ? [[r.top + sy, r.bottom + sy] as [number, number]] : [];
         });
