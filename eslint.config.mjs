@@ -50,8 +50,8 @@ const config = [
     },
   },
 
-  // Styling lives in CSS: globals.css and the theme utilities, keyed on data-* attributes (AGENTS.md "Styling: CSS
-  // first"). Inline style only carries values computed from data at render (a position, an index, a share).
+  // Styling is utilities, then CSS in src/app/styles/, keyed on data-* attributes (AGENTS.md "Styling: utilities
+  // first, then CSS"). Inline style only carries values computed from data at render (a position, an index, a share).
   {
     files: ["**/*.tsx", "**/*.jsx"],
     rules: { "no-restricted-syntax": ["error", ...STYLE_RULES] },
