@@ -33,7 +33,7 @@ import { killCell } from "@/components/chrome/killed";
 import { remeasureGround } from "@/components/eras/ground";
 import { isTier } from "@/lib/tier";
 import { announceKill, leadFor, startBack, type KillDetail } from "@/motion/kill";
-import { dur, kill as killTokens } from "@/motion/tokens";
+import { cssEase, dur, kill as killTokens } from "@/motion/tokens";
 import type { CurtainDriver, CurtainOptions } from "@/webgl/core/overlayStage";
 import { createCssWipe } from "./cssWipe";
 
@@ -105,6 +105,10 @@ let lastPress: { x: number; y: number; at: number } | null = null;
 const held = new Set<HTMLElement>();
 /** The row and plan square showing the press (`data-pk-press`) until the run ends. */
 const pressed = new Set<HTMLElement>();
+/** The pressed row's wind-up before the shatter (acknowledgePress), cancelled when the run ends. */
+const windUps: Animation[] = [];
+/** How far the pressed row draws in before it shatters. */
+const PRESS_SCALE = 0.985;
 
 /** When the browser's Back (or Forward) had the stage copy the page it is leaving (`capture`); 0 when it did not. */
 let poppedAt = 0;
@@ -223,21 +227,27 @@ function pressedLink(): HTMLElement | null {
 /**
  * Acknowledges the press on the next frame, long before the kill has a pixel to show: the pressed link's row (or the
  * link itself) and the project's square in the plan take `data-pk-press` (globals.css: the row inverts to its era's
- * accent, the square drops 6px). `finish` clears it.
+ * accent, the square drops 6px). With the pixel curtain (`windUp`) the row also draws in, `PRESS_SCALE` over `dur[2]`
+ * on `ease.in`, so the shatter is the release of a wind-up and not the end of a still hold; the stage's copy of the page
+ * keeps the scale it has reached. `finish` clears both.
  */
-function acknowledgePress(slug: string | null | undefined): void {
+function acknowledgePress(slug: string | null | undefined, windUp: boolean): void {
   const link = pressedLink();
-  if (link) pressed.add(link.closest<HTMLElement>(".pk-row") ?? link);
+  const row = link ? (link.closest<HTMLElement>(".pk-row") ?? link) : null;
+  if (row) pressed.add(row);
   if (slug) {
     const cells = document.querySelectorAll<HTMLElement>(`a[data-plan-cell]:is([href="/work/${slug}"], [href^="/work/${slug}?"])`);
     for (const cell of cells) pressed.add(cell);
   }
   for (const el of pressed) el.setAttribute("data-pk-press", "");
+  const wound = windUp && row?.animate?.({ scale: ["1", String(PRESS_SCALE)] }, { duration: dur[2], easing: cssEase("in"), fill: "forwards" });
+  if (wound) windUps.push(wound);
 }
 
 function clearPress(): void {
   for (const el of pressed) el.removeAttribute("data-pk-press");
   pressed.clear();
+  for (const a of windUps.splice(0)) a.cancel();
 }
 
 /** Makes the page inert, remembering which elements it changed. Safe to call again after a swap. */
@@ -457,7 +467,7 @@ export function transition(input: TransitionRequest, { native = false } = {}): O
   const mine = ++gen;
   const live = () => gen === mine;
   active = true;
-  acknowledgePress(request.slug);
+  acknowledgePress(request.slug, mode === "curtain");
   const d = driverFor(mode);
   const { coverMs: sequential, openMs } = timing(mode);
   const total = sequential + openMs;

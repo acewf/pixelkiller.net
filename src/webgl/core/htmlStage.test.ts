@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { voxelShaders } from "../renderers/pixelKill";
 import { texturedKit } from "../renderers/pixelKillTextured";
-import { ASSEMBLE_FLOOR, assembleSpan, COVER_FLOOR, coverMs, END_GAP, ditherShare, mipLevel, TITLE_HOLD, TITLE_SETTLE, titleHold } from "./htmlStage";
+import { ASSEMBLE_FLOOR, assembleSpan, COVER_FLOOR, coverMs, END_GAP, ditherShare, HOLD_AT, HOLD_RATE, holdLag, MAX_HOLD, mipLevel, TITLE_HOLD, TITLE_SETTLE, titleHold } from "./htmlStage";
 
 describe("mipLevel", () => {
   it("reads the level whose texel is one voxel cell", () => {
@@ -104,5 +104,24 @@ describe("titleHold", () => {
   });
   it("does not hold in an assemble too short for it", () => {
     expect(titleHold(0, 300)).toBeNull();
+  });
+});
+
+describe("holdLag", () => {
+  it("runs the shatter's clock in full until it reaches the hold", () => {
+    expect(holdLag(0, 16, HOLD_AT - 0.01)).toBe(0);
+  });
+  it("past the hold, slows it to HOLD_RATE for the time it waits for the new page", () => {
+    expect(holdLag(0, 16, HOLD_AT + 0.01)).toBeCloseTo(16 * (1 - HOLD_RATE), 9);
+    expect(holdLag(10, 16, 0.6)).toBeCloseTo(10 + 16 * (1 - HOLD_RATE), 9);
+  });
+  it("lets go once the new page shows (no time left to wait)", () => {
+    expect(holdLag(120, 0, 0.5)).toBe(120);
+    expect(holdLag(120, -40, 0.5)).toBe(120);
+  });
+  it("never holds longer than MAX_HOLD, so a slow route still ends on the ground", () => {
+    let lag = 0;
+    for (let i = 0; i < 200; i++) lag = holdLag(lag, 16, 0.5);
+    expect(lag).toBe(MAX_HOLD);
   });
 });
