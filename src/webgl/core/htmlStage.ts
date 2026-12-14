@@ -415,6 +415,10 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
       if (!target || !source.width || !source.height) return;
       target.width = source.width;
       target.height = source.height;
+      // Its own paint container: a copied canvas that is not one is drawn at the wrong place in the snapshot (Chrome 158).
+      // On a phone the docked era's model was drawn a box above its box, and the box clipped it away. A canvas has
+      // nothing to clip, so nothing else changes.
+      target.style.setProperty("contain", "paint");
       try {
         target.getContext("2d")?.drawImage(source, 0, 0);
       } catch {
