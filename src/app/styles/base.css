@@ -1,0 +1,222 @@
+/* Base element styles, the shared utilities and the reveal motion. Imported, in order, by src/app/globals.css. */
+
+/* -------------------------------------------------------------------- base -- */
+@layer base {
+  body {
+    font-size: 17px;
+    line-height: 1.5;
+  }
+
+  ::selection {
+    background: var(--pk-accent);
+    color: var(--pk-on-accent);
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--pk-accent);
+    outline-offset: 4px;
+    border-radius: 2px;
+  }
+
+  /* Only once the page has landed (components/nav/scrollBoot.ts): a hash on load jumps, it never glides. */
+  @media (prefers-reduced-motion: no-preference) {
+    html[data-landed] {
+      scroll-behavior: smooth;
+    }
+  }
+}
+
+/* --------------------------------------------------------------- utilities -- */
+@utility shell {
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 48px);
+}
+
+@utility section-y {
+  padding-block: clamp(88px, 10vw, 152px);
+}
+
+@utility label-mono {
+  @apply font-mono text-[12px] tracking-[0.08em] uppercase;
+}
+
+/* Underline that draws left to right on enter and leaves to the right. The
+   position flips at once, which is invisible at both ends (zero width on enter,
+   full width on leave). Colour-only under reduced motion. */
+@utility link-underline {
+  --pk-ul: 2px;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% var(--pk-ul);
+  background-repeat: no-repeat;
+  background-position: 100% 100%;
+  transition: color var(--pk-dur-3) var(--pk-ease-out);
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      background-size var(--pk-dur-3) var(--pk-ease-out),
+      color var(--pk-dur-3) var(--pk-ease-out);
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      background-position: 0 100%;
+      color: var(--pk-accent);
+    }
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    &:hover {
+      background-size: 100% var(--pk-ul);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ motion --
+   Every revealed element is fully visible by default; animation only runs where
+   the browser supports scroll-driven timelines and the visitor allows motion. */
+@layer components {
+  .line-mask {
+    display: block;
+    overflow: hidden;
+    padding-bottom: 0.1em;
+    margin-bottom: -0.1em;
+  }
+
+  .line-mask > span {
+    display: block;
+    animation: pk-rise var(--pk-dur-5) var(--pk-ease-out) both;
+  }
+
+  .line-mask:nth-child(2) > span {
+    animation-delay: var(--pk-stagger-line);
+  }
+
+  .line-mask:nth-child(3) > span {
+    animation-delay: calc(var(--pk-stagger-line) * 2);
+  }
+
+  .line-mask:nth-child(n + 4) > span {
+    animation-delay: calc(var(--pk-stagger-line) * 3);
+  }
+
+  .fade-in {
+    animation: pk-fade var(--pk-dur-5) var(--pk-ease-out) calc(var(--pk-stagger-line) * 5) both;
+  }
+
+  .word-reveal {
+    display: inline-block;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      animation: pk-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0px entry 240px;
+      /* WebKit's scroll anchoring follows the rise's transform: anchored on a rising row, it pulled the page back up to
+         36px after an instant scroll. What scroll moves is never the anchor. */
+      overflow-anchor: none;
+    }
+
+    .word-reveal {
+      animation: pk-word linear both;
+      animation-timeline: view();
+      animation-range: cover 6% cover 32%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line-mask > span,
+  .fade-in {
+    animation: none !important;
+  }
+}
+
+/* The intro (#28): the hero's type holds while the cube's cells land, and rises on the beat the last one does. Held,
+   each line is wholly out of its mask (never half-revealed), so a page that holds (`data-hold`, from the head script)
+   rises from there; the rest fade in from nothing. Leaving "load" swaps the animation's name, so it starts afresh,
+   staggered, on that beat. Should nothing move the intro on, the held animations run anyway after the loader's cap. */
+html[data-hold] #top .line-mask > span {
+  animation-name: pk-rise-in;
+}
+
+html[data-intro="load"] #top .line-mask > span {
+  animation-name: pk-rise-late;
+  animation-delay: calc(var(--pk-dur-6) * 2);
+}
+
+html[data-intro="load"] #top .fade-in {
+  animation-name: pk-fade-late;
+  animation-delay: calc(var(--pk-dur-6) * 2);
+}
+
+@keyframes pk-rise-in {
+  from {
+    transform: translateY(120%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes pk-rise-late {
+  from {
+    transform: translateY(120%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* No translate: a held element must sit where it ends, or a click that skips the intro (pointerdown) sees it move
+   before the pointerup and misses the link. */
+@keyframes pk-fade-late {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pk-rise {
+  from {
+    /* Starts partly inside the mask so the headline paints at t=0 (it is the LCP element). */
+    transform: translateY(40%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes pk-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pk-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(36px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pk-word {
+  from {
+    opacity: 0.18;
+  }
+  to {
+    opacity: 1;
+  }
+}

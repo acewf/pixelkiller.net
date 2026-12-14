@@ -1,0 +1,129 @@
+/* Tokens: the type scale, the themes, the motion tokens. Imported, in order, by src/app/globals.css. */
+
+/* ------------------------------------------------------------------ tokens --
+   Colour utilities (bg-ground, text-muted, border-hairline, bg-accent…) resolve
+   to --pk-* custom properties, so a theme only redefines those. `inline` makes
+   each utility reference the --pk-* variable directly. */
+@theme inline {
+  --color-ground: var(--pk-ground);
+  --color-raised: var(--pk-raised);
+  --color-inset: var(--pk-inset);
+  --color-ink: var(--pk-ink);
+  --color-ink-soft: var(--pk-ink-soft);
+  --color-ink-quiet: var(--pk-ink-quiet);
+  --color-muted: var(--pk-muted);
+  --color-faint: var(--pk-faint);
+  --color-line: var(--pk-line);
+  --color-hairline: var(--pk-hairline);
+  --color-accent: var(--pk-accent);
+  --color-on-accent: var(--pk-on-accent);
+  --color-status-good: var(--pk-status-good);
+  --color-status-warn: var(--pk-status-warn);
+  --color-status-info: var(--pk-status-info);
+
+  --font-sans: var(--font-archivo), "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-archivo), "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* The layout's breakpoints, as variants: `tab:` from 720px, `wide:` from 900px, `desk:` from 1040px, and `max-tab:`,
+   `max-wide:`, `max-desk:` below them (Tailwind's max-* is `width < N`, the same as the CSS's max-width: N - 0.02px). */
+@theme {
+  --breakpoint-tab: 720px;
+  --breakpoint-wide: 900px;
+  --breakpoint-desk: 1040px;
+}
+
+/* Fluid type scale, shared by every theme. */
+@theme {
+  --text-hero: clamp(36px, 8.2vw, 128px);
+  --text-hero--line-height: 0.94;
+  --text-hero--letter-spacing: -0.035em;
+  --text-statement: clamp(40px, 7vw, 112px);
+  --text-statement--line-height: 0.98;
+  --text-statement--letter-spacing: -0.035em;
+  --text-section: clamp(34px, 4.6vw, 72px);
+  --text-section--line-height: 1;
+  --text-section--letter-spacing: -0.03em;
+  --text-ai: clamp(34px, 5vw, 80px);
+  --text-ai--line-height: 0.98;
+  --text-ai--letter-spacing: -0.035em;
+  --text-venture: clamp(44px, 5.4vw, 84px);
+  --text-venture--line-height: 0.95;
+  --text-venture--letter-spacing: -0.035em;
+  --text-card: clamp(32px, 3.4vw, 48px);
+  --text-card--line-height: 1;
+  --text-card--letter-spacing: -0.03em;
+  --text-row: clamp(26px, 2.8vw, 42px);
+  --text-row--line-height: 1.05;
+  --text-row--letter-spacing: -0.02em;
+  --text-year: clamp(30px, 2.6vw, 40px);
+  --text-year--line-height: 1;
+  --text-year--letter-spacing: -0.02em;
+  --text-closing: clamp(48px, 8vw, 128px);
+  --text-closing--line-height: 0.94;
+  --text-closing--letter-spacing: -0.04em;
+  --text-email: clamp(22px, 5vw, 76px);
+  --text-email--line-height: 1.15;
+  --text-email--letter-spacing: -0.02em;
+}
+
+/* ------------------------------------------------------------------ themes --
+   WebGL renderers read --pk-ground, --pk-ink, --pk-muted and --pk-accent at
+   mount (hex or rgb()), so a new theme re-colours the scenes too. */
+:root,
+[data-theme="signal"] {
+  color-scheme: dark;
+  --pk-ground: #07080a;
+  --pk-raised: #0e1013;
+  --pk-inset: #0b0c0f;
+  --pk-ink: #ecedee;
+  --pk-ink-soft: #d4d7da;
+  --pk-ink-quiet: #c9ccd0;
+  --pk-muted: #9aa0a6;
+  --pk-faint: #7a8087;
+  --pk-line: #ecedee;
+  --pk-hairline: rgb(236 237 238 / 0.1);
+  --pk-accent: #ff5b37;
+  --pk-on-accent: #07080a;
+  --pk-status-good: #00ffc2;
+  --pk-status-warn: #f5b841;
+  --pk-status-info: #98cbff;
+}
+
+/* ------------------------------------------------------------------ motion tokens --
+   The one source for every duration and easing in CSS. src/motion/tokens.ts
+   mirrors these values for JavaScript, and tokens.test.ts fails if they drift.
+   Enter with ease-out, leave with ease-in, and keep exits near 60% of the
+   entrance. Nothing blocks input for longer than the kill transition. */
+:root {
+  --pk-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --pk-ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --pk-ease-inout: cubic-bezier(0.76, 0, 0.24, 1);
+  --pk-ease-snap: cubic-bezier(0.3, 1.4, 0.4, 1);
+
+  --pk-dur-1: 90ms;
+  --pk-dur-2: 180ms;
+  --pk-dur-3: 320ms;
+  --pk-dur-4: 560ms;
+  --pk-dur-5: 900ms;
+  --pk-dur-6: 1400ms;
+
+  --pk-stagger: 45ms;
+  --pk-stagger-line: 90ms;
+
+  /* Grain steps at 12 fps: eight frames. */
+  --pk-grain-cycle: 667ms;
+
+  /* One beat at 124 BPM: the Pkage era's type steps on it. */
+  --pk-beat: 484ms;
+}
+
+/* The chrome's ground and ink, the Signal values until components/eras/ground.ts writes others. */
+:root {
+  --chrome-top: var(--pk-ink);
+  --chrome-mid: var(--pk-ink);
+  --chrome-bot: var(--pk-ink);
+  --hdr-ground: var(--pk-ground);
+  --hdr-ink: var(--pk-ink);
+}

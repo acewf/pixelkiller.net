@@ -1,9 +1,10 @@
+import { readStyles } from "@/test/styles";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { beat, bezier, dur, ease, grainCycle, kill, scrambleAt, stagger, staggerLine } from "./tokens";
 
-const css = readFileSync(join(__dirname, "../app/globals.css"), "utf8");
+const css = readStyles();
 const token = (name: string) => new RegExp(`--pk-${name}:\\s*([^;]+);`).exec(css)?.[1].trim();
 
 describe("CSS and TypeScript tokens agree", () => {
@@ -121,7 +122,7 @@ describe("no literal durations or easings outside the token block", () => {
       .filter((file) => isSource(file) && !skip(file))
       .flatMap((file) => scan(readFileSync(file, "utf8"), rules).map((m) => `${file}: ${m}`));
 
-  it("globals.css", () => {
+  it("the stylesheet (globals.css and src/app/styles)", () => {
     const start = css.indexOf("--pk-ease-out:");
     const end = css.indexOf("}", start);
     const outside = css.slice(0, start) + css.slice(end);
