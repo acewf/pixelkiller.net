@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { site } from "@/content/site";
 import { eraYear, lineReads, numeralColor, NUMERAL_MIN, rollDigits } from "./odometer";
-import { contrast } from "@/theme/eras";
+import { contrast, ERAS } from "@/theme/eras";
 
 const { chapters } = site.career;
 const ramp = (i: number) => {
@@ -33,5 +33,13 @@ describe("year odometer", () => {
     const i = chapters.findIndex((c) => c.id === "nutri-ventures") - 1;
     const c = numeralColor(chapters[i + 1], ramp(i));
     expect(contrast(c, "#07080a")).toBeGreaterThanOrEqual(NUMERAL_MIN);
+  });
+
+  it("reads across the grounds of both eras beside a plain corridor", () => {
+    for (let i = 0; i < chapters.length - 1; i++) {
+      if (ramp(i)) continue;
+      const c = numeralColor(chapters[i + 1], null, chapters[i]);
+      for (const ground of ["#07080a", ERAS[chapters[i].id].tint]) expect(contrast(c, ground)).toBeGreaterThanOrEqual(NUMERAL_MIN);
+    }
   });
 });

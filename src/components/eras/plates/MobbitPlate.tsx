@@ -27,14 +27,14 @@ export function MobbitPlate() {
         <path d={`M${-5 * U} ${2.5 * U}H${2.5 * U}V${-0.55 * U}`} fill="none" stroke={AMBER} strokeOpacity=".7" strokeWidth="2" strokeDasharray="7 5" />
         {BOARD.map((ch, i) => (
           <g key={i} transform={`translate(${((i % 3) - 1) * U} ${(Math.floor(i / 3) - 1) * U})`}>
-            <rect x={-0.43 * U} y={-0.43 * U} width={0.86 * U} height={0.86 * U} rx="2" fill="#081315" stroke="#3a4a4c" />
+            <rect x={-0.43 * U} y={-0.43 * U} width={0.86 * U} height={0.86 * U} rx="2" fill="#1a150a" stroke="#4a4234" />
             {ch ? <path d={dots(ch)} fill={AMBER} /> : <circle r={0.26 * U} fill="#ff5b37" />}
           </g>
         ))}
       </g>
       {/* One seat drawn once in each colour, then placed six times along the row (a step in x is a fixed offset here). */}
       <defs>
-        {["#2fb8a6", "#ff8a7a"].map((c) => (
+        {["#d9962a", "#ff8a7a"].map((c) => (
           <g key={c} id={`pk-plate-seat-${c.slice(1)}`}>
             <IsoBox b={[-1.75, 0, -2.45, -1.25, 0.65, -2.37]} fill={c} />
             <IsoBox b={[-1.75, 0, -2.37, -1.25, 0.3, -1.95]} fill={c} />
@@ -42,10 +42,10 @@ export function MobbitPlate() {
         ))}
       </defs>
       {[0, 1, 2, 3, 4, 5].map((k) => (
-        <use key={k} href={`#pk-plate-seat-${k === 3 ? "ff8a7a" : "2fb8a6"}`} x={Math.round(k * 0.6 * 0.707 * U)} y={Math.round(k * 0.6 * 0.409 * U)} />
+        <use key={k} href={`#pk-plate-seat-${k === 3 ? "ff8a7a" : "d9962a"}`} x={Math.round(k * 0.6 * 0.707 * U)} y={Math.round(k * 0.6 * 0.409 * U)} />
       ))}
-      <IsoBox b={[1.7, 0, -1.3, 2.3, 1.6, -0.9]} fill="#54686b" />
-      <IsoBox b={[1.7, 0, -0.9, 2.3, 1, -0.7]} fill="#54686b" />
+      <IsoBox b={[1.7, 0, -1.3, 2.3, 1.6, -0.9]} fill="#6b6252" />
+      <IsoBox b={[1.7, 0, -0.9, 2.3, 1, -0.7]} fill="#6b6252" />
     </svg>
   );
 }

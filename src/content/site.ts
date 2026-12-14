@@ -109,7 +109,7 @@ export interface SiteContent {
      * plan cell, and the headline figure of a project whose outcome has one (its digits are the outcome's own:
      * panel.test.ts checks).
      */
-    panel: { back: string; next: string; cell: string; figures: Partial<Record<string, string>> };
+    panel: { back: string; next: string; /** The band's label on the last project, which leads back to the first. */ start: string; cell: string; figures: Partial<Record<string, string>> };
     /** The nine eras that Work is told in. */
     eras: {
       /** The era list under the Work heading (a nav). */
@@ -153,6 +153,9 @@ export interface SiteContent {
     foldedLink: string;
     /** The vertical timeline beside the list (a nav of links to the eras). */
     timelineLabel: string;
+    /** The timeline's duration units, short: "7 y 2 m". */
+    yearUnit: string;
+    monthUnit: string;
   };
   practices: SectionMeta & {
     title: string;
@@ -204,7 +207,7 @@ export interface SiteContent {
       copied: string;
     };
     cursor: { kill: string; open: string; drag: string };
-    /** The sound toggle beside the readout: `SND OFF` / `SND ON`. */
+    /** The sound toggle beside the readout: `SOUND OFF` / `SOUND ON`. */
     sound: { label: string; on: string; off: string; /** The button's accessible name; its state is aria-pressed. */ name: string };
   };
   notFound: { title: string; code: string; label: string; heading: string; body: string; cta: Link };
@@ -261,6 +264,7 @@ export const site: SiteContent = {
     panel: {
       back: "All work",
       next: "Next",
+      start: "Back to the start",
       cell: "Cell {n} / {total}",
       figures: {
         "ledger-wallet": "20 s → 2 s",
@@ -337,6 +341,8 @@ export const site: SiteContent = {
     eraLink: "Era {n}",
     foldedLink: "In era {n}",
     timelineLabel: "Roles on a timeline",
+    yearUnit: "y",
+    monthUnit: "m",
   },
   practices: {
     id: "practices",
@@ -375,7 +381,7 @@ export const site: SiteContent = {
       {
         id: "server-picks",
         title: "Let the server pick the version.",
-        body: "Browsers differ, so the server reads what yours says it is and sends the build made for it, with the same words in each. Recent Chrome gets html-in-canvas, other WebGL browsers an overlay, and the rest, crawlers and data savers CSS transitions. A wrong guess is corrected by your browser and remembered.",
+        body: "Browsers differ, so the server reads what yours says it is and sends the build made for it, with the same words in each. Recent Chrome gets html-in-canvas, other WebGL browsers an overlay, and the rest (crawlers and data savers) get CSS transitions. A wrong guess is corrected by your browser and remembered.",
         notWhen:
           "The difference is a preference that can change while the page is open, like reduced motion. That stays in the browser.",
         glyph: [1, 4, 7],
@@ -520,7 +526,7 @@ export const site: SiteContent = {
   chrome: {
     readout: { x: "X", y: "Y", cells: "cells", killed: "killed", cell: "Cell", loading: "Load", era: "Era", datum: "Datum", build: "Build", copied: "Copied" },
     cursor: { kill: "Kill", open: "Open", drag: "Drag" },
-    sound: { label: "Snd", on: "on", off: "off", name: "Sound" },
+    sound: { label: "Sound", on: "on", off: "off", name: "Sound" },
   },
   footer: {
     line: "Pixelkiller Ltd · United Kingdom · © 2026",

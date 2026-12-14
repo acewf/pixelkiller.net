@@ -22,7 +22,7 @@ describe("the ramps in GLSL", () => {
   const ramps = LIGHT_ERAS.flatMap((id) => (["dawn", "dusk"] as const).map((dir) => [`${id} ${dir}`, ERAS[id].ramps![dir]] as [string, readonly Stop[]]));
 
   it("cover every light era, and the floor's chunk carries both of each", () => {
-    expect(LIGHT_ERAS).toEqual(["nutri-ventures", "novabase"]);
+    expect(LIGHT_ERAS).toEqual(["nutri-ventures", "leo-burnett", "novabase"]);
     LIGHT_ERAS.forEach((_, i) => {
       expect(RAMP_GLSL).toContain(`vec3 pkDawn${i}(float t)`);
       expect(RAMP_GLSL).toContain(`vec3 pkDusk${i}(float t)`);

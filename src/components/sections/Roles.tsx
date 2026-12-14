@@ -9,11 +9,18 @@ import { RolesSync } from "./RolesSync";
 /** A date as a fractional year; a missing month reads as January. */
 const at = (w: When) => w.year + ((w.month ?? 1) - 1) / 12;
 
+/** A job's length as "7 y 2 m" (a missing month reads as January, and a job is at least a month). */
+function span(start: When, end: When, y: string, m: string) {
+  const total = Math.max(1, Math.round((at(end) - at(start)) * 12));
+  return [Math.floor(total / 12) && `${Math.floor(total / 12)} ${y}`, total % 12 && `${total % 12} ${m}`].filter(Boolean).join(" ");
+}
+
 /**
  * Roles as a compact index: one line per job, era by era, newest first, each linking to the era that holds
  * it. A short role folded into an era follows the era's own role, marked. Beside it on wide screens, the same
  * jobs on a vertical timeline (newest year at the top, a tick a year): a bar per job in its era's colour, the folded
- * ones hollow beside their era's. A row and its bar light together.
+ * ones hollow beside their era's. A row and its bar light together. The bars are a pointer-only mirror of the row
+ * links (hidden from assistive tech, out of the tab order), and the open end reads "Now" once, on the axis.
  */
 export function Roles() {
   const { roles, career, months } = site;
@@ -63,8 +70,9 @@ export function Roles() {
               </li>
             ))}
           </ol>
-          <nav className="pk-gantt" aria-label={roles.timelineLabel}>
+          <nav className="pk-gantt" aria-hidden="true">
             <div className="pk-gantt__axis" aria-hidden="true">
+              <span className="pk-gantt__now">{roles.present}</span>
               {years.map((year) => (
                 <span key={year} className="pk-gantt__year" style={{ "--y": y(year), "--mid": y(year + 0.5) } as CSSProperties}>
                   <i>{year}</i>
@@ -80,17 +88,19 @@ export function Roles() {
                     key={role.id}
                     data-role={role.id}
                     data-fold={folded ? "" : undefined}
+                    data-long={!folded && role.end && at(role.end) - at(role.start) >= 6 ? "" : undefined}
                     style={{ "--y0": y(from), "--y1": y(to), "--dot": ERAS[ch.id].dot } as CSSProperties}
                   >
                     <i className="pk-gantt__fill" aria-hidden="true" />
-                    <a href={`#era-${ch.id}`} className="pk-gantt__bar">
-                      <span className="sr-only">
-                        {role.org}, {role.title}, {formatRange(role.start, role.end, months, roles.present)},{" "}
-                        {folded && `${roles.foldedLink.replace("{n}", pad(ch.n))}, ${ch.name}`}
-                      </span>
+                    <a href={`#era-${ch.id}`} className="pk-gantt__bar" tabIndex={-1}>
                       {!folded && (
-                        <span className="pk-gantt__label label-mono">
-                          {pad(ch.n)} {ch.name}
+                        <span className="pk-gantt__label">
+                          <span className="pk-gantt__era">
+                            {pad(ch.n)} {ch.name}
+                          </span>
+                          {role.end && (
+                            <span className="pk-gantt__dur label-mono">{span(role.start, role.end, roles.yearUnit, roles.monthUnit)}</span>
+                          )}
                         </span>
                       )}
                     </a>

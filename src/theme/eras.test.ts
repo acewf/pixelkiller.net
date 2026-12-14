@@ -70,9 +70,9 @@ describe("contrast (WCAG 2.x)", () => {
       "square-enix": [15.7, 8.1],
       gamesys: [16.6, 9.1],
       "nutri-ventures": [14.6, 7.2],
-      mobbit: [13.4, 8.3],
-      "leo-burnett": [16.6, 8.2],
-      pkage: [16.4, 8.9],
+      mobbit: [16.1, 9.3],
+      "leo-burnett": [15.5, 9.6],
+      pkage: [15.9, 8.9],
       novabase: [14.0, 6.1],
     };
     for (const [id, [ink, muted]] of Object.entries(table)) {
@@ -87,7 +87,7 @@ describe("ramps", () => {
   const ramps = entries.flatMap(([id, e]) => (e.ramps ? (["dawn", "dusk"] as const).map((dir) => [`${id} ${dir}`, e, e.ramps![dir]] as const) : []));
 
   it("exist for the light eras only", () => {
-    expect(ramps.map(([name]) => name)).toEqual(["nutri-ventures dawn", "nutri-ventures dusk", "novabase dawn", "novabase dusk"]);
+    expect(ramps.map(([name]) => name)).toEqual(["nutri-ventures dawn", "nutri-ventures dusk", "leo-burnett dawn", "leo-burnett dusk", "novabase dawn", "novabase dusk"]);
   });
 
   it.each(ramps)("%s rises monotonically in luminance from the Signal ground to the era's ground", (_, e, stops) => {

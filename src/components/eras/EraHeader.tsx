@@ -73,8 +73,8 @@ export function EraHeader({ ch }: { ch: Chapter }) {
         <span>
           {work.eras.meta} <b>{pad(ch.n)}</b> / {pad(site.career.chapters.length)}
         </span>
-        <span>· {chapterYears(ch)}</span>
-        {role.place && <span>· {role.place}</span>}
+        <span>{chapterYears(ch)}</span>
+        {role.place && <span>{role.place}</span>}
       </p>
       <EraTitle era={ch.id} text={ch.title} accent={ch.accent} id={`era-${ch.id}-title`} className="reveal" />
       {ch.id === "ledger" && (

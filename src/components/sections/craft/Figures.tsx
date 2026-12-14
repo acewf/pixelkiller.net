@@ -3,6 +3,7 @@ import { CENTRE, CELL_COUNT } from "@/content/career";
 import { CRAFT_FACTS, fillFacts } from "@/content/facts";
 import { site, type CraftItem } from "@/content/site";
 import { intro } from "@/motion/tokens";
+import { BASE, ERAS, type Hex } from "@/theme/eras";
 import { EDGE, FACES, cellTransform } from "./cube";
 
 /**
@@ -173,6 +174,15 @@ const FIGURES: Record<CraftItem["id"], (props: { item: CraftItem }) => ReactNode
   gates: Gates,
 };
 
+/** Each figure's own colours: the site orange and an era's accent, read off the dark eras so they hold on the panel. */
+const COLOURS: Record<CraftItem["id"], readonly [Hex, Hex]> = {
+  cube: [BASE.accent, ERAS.undrd.acc],
+  intro: [BASE.accent, ERAS["square-enix"].acc],
+  kill: [ERAS.gamesys.acc, BASE.accent],
+  "real-pixels": [BASE.accent, ERAS.gamesys.acc],
+  gates: [BASE.accent, ERAS.ledger.acc2],
+};
+
 /** The figure's still: the kill's tile starts alive, every other figure in its end state. */
 export const stillIsDone = (item: CraftItem) => item.id !== "kill";
 
@@ -181,19 +191,24 @@ export function CraftFigure({ item }: { item: CraftItem }) {
   const Figure = FIGURES[item.id];
   const done = stillIsDone(item);
   return (
-    <figure className="pk-fig" id={`craft-fig-${item.id}`}>
+    <figure
+      className="pk-fig"
+      id={`craft-fig-${item.id}`}
+      style={{ "--fa": COLOURS[item.id][0], "--fb": COLOURS[item.id][1] } as CSSProperties}
+    >
       <div className="pk-fig__frame" data-fig={item.id} aria-hidden="true">
         <Figure item={item} />
       </div>
       <figcaption
         className="pk-fig__status"
-        role="status"
         data-status
         data-idle={fillFacts(item.demo.idle)}
         data-done={fillFacts(item.demo.done)}
       >
         {fillFacts(done ? item.demo.done : item.demo.idle)}
       </figcaption>
+      {/* The caption is plain text; changes to it are announced politely from this hidden twin (a figcaption takes no live role). */}
+      <p role="status" className="sr-only" data-status-live />
     </figure>
   );
 }

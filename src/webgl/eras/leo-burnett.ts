@@ -79,10 +79,11 @@ const vec3 YEL = vec3(1.0, 0.902, 0.0), CYC = vec3(0.115, 0.113, 0.11);
 const SEEP = /* glsl */ `
     vec2 ka = p - vec2(-2.4, -1.4), kb = p - mix(vec2(2.6, 1.8), uPtr.xy, uPtr.z);
     float key = min(exp(-dot(ka, ka) / 6.0) + exp(-dot(kb, kb) / 3.5), 1.0);
-    pkPaint(mix(CYC, vec3(0.25, 0.24, 0.225), key), key * 0.85 * seep * deco * flr);
+    pkPaint(mix(CYC, vec3(0.25, 0.24, 0.225), key), key * 0.85 * seep * deco * flr * dark);
+    pkPaint(vec3(1.0, 0.96, 0.55), key * 0.5 * seep * deco * flr * lite);
     col += YEL * 0.05 * seep * exp(-r2 / 40.0) * dark * deco * flr;
     float cy = max(smoothstep(7.0, 22.0, vd) * flr, above);
-    pkPaint(CYC * (1.0 + 0.5 * smoothstep(30.0, 6.0, vd) * flr), cy * seep * (1.0 - 0.6 * textSide) * (1.0 - 0.8 * under));
+    pkPaint(CYC * (1.0 + 0.5 * smoothstep(30.0, 6.0, vd) * flr), cy * seep * (1.0 - 0.6 * textSide) * (1.0 - 0.8 * under) * dark);
 `;
 
 /**
@@ -95,7 +96,7 @@ const OBJECT = /* glsl */ `
     float onTop = step(max(abs(tl.x), abs(tl.y)), 1.5) * step(max(abs(sf.x), abs(sf.y)), 0.43) * pkPresent(tp, uVin, uVout);
     float onSide = (1.0 - onTop) * step(max(abs(wl.x), abs(wl.y)), 1.5) * step(max(abs(wf.x), abs(wf.y)), 0.43) * pkPresent(wp, uVin, uVout);
     if (rest > 0.0005 && onTop + onSide > 0.5) {
-      vec3 c = mix(vec3(0.17, 0.17, 0.18), ACC, step(sc.x, 0.5) * step(1.5, sc.y) * onTop + step(floor(wl + 1.5).x, 0.5) * step(1.5, floor(wl + 1.5).y) * onSide);
+      vec3 c = mix(vec3(0.14, 0.14, 0.15), ACC, step(sc.x, 0.5) * step(1.5, sc.y) * onTop + step(floor(wl + 1.5).x, 0.5) * step(1.5, floor(wl + 1.5).y) * onSide);
       vec2 kq = tp - mix(vec2(2.8, 1.6), uPtr.xy, uPtr.z), gv = abs(fract(tl * 5.0) - 0.5);
       c *= onTop > 0.5 ? (0.95 + 0.3 * exp(-dot(kq, kq) / 4.0)) * (1.0 - 0.1 * aa(0.5 - max(gv.x, gv.y) - 0.04, px * 5.0)) : 0.5;
       col = mix(col, c, deco);
@@ -208,7 +209,7 @@ export const createEra: EraFactory = () => {
       const stickers = copy.stickers.map((word, i) => {
         const node = document.createElement("div");
         node.className = "pk-sticker";
-        node.innerHTML = sticker(word, i ? palette.acc2 : palette.acc, i ? "#fff" : "#0d0d0d");
+        node.innerHTML = sticker(word, i ? palette.acc : palette.acc2, i ? palette.tint : palette.ink);
         layer.append(node);
         return node;
       });

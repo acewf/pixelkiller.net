@@ -27,18 +27,28 @@ export type Spot = "dawn" | "dusk" | "plain";
 /** The ramp positions (0 dark .. 1 light) the odometer's box covers, for each spot. Mirrors the css in globals.css. */
 const SAMPLES: Record<Spot, number[]> = { dawn: [0, 0.25, 0.5], dusk: [0.06, 0.3, 0.56], plain: [] };
 
-const grounds = (era: Chapter, spot: Spot): Rgb[] =>
-  spot === "plain" ? [hexToRgb(BASE.ground)] : SAMPLES[spot].map((t) => rampAt(ERAS[era.id].ramps![spot], t));
+const grounds = (era: Chapter, spot: Spot, behind?: Chapter): Rgb[] =>
+  spot === "plain"
+    ? [BASE.ground, ...(behind ? [ERAS[behind.id].tint] : [])].map(hexToRgb)
+    : SAMPLES[spot].map((t) => rampAt(ERAS[era.id].ramps![spot], t));
 
 /** Large outline numerals need 3:1, the mono line 4.5:1. */
 export const NUMERAL_MIN = 3;
 export const LINE_MIN = 4.5;
 
-/** The incoming era's accent, or its next-best colour when the accent cannot be read on the ramp under the odometer. */
-export function numeralColor(to: Chapter, ramp: { era: Chapter; dir: "dawn" | "dusk" } | null): Hex {
-  const under = ramp ? grounds(ramp.era, ramp.dir) : grounds(to, "plain");
+/** The stroke is 2px, so a colour that clears this reads firmly; one that only clears NUMERAL_MIN is the fallback. */
+const NUMERAL_FIRM = 4.5;
+
+/**
+ * The incoming era's accent, or its next-best colour when the accent cannot be read on the ground under the
+ * odometer: the ramp, or in a plain corridor the base ground and the tint of the era behind (`from`).
+ */
+export function numeralColor(to: Chapter, ramp: { era: Chapter; dir: "dawn" | "dusk" } | null, from?: Chapter): Hex {
+  const under = ramp ? grounds(ramp.era, ramp.dir) : grounds(to, "plain", from);
   const p = ERAS[to.id];
-  return [p.acc, p.dot, p.acc2, BASE.ink].find((c) => under.every((g) => contrast(g, c) >= NUMERAL_MIN)) ?? BASE.ink;
+  const choices = [p.acc, p.dot, p.acc2, BASE.ink];
+  const reads = (min: number) => choices.find((c) => under.every((g) => contrast(g, c) >= min));
+  return reads(NUMERAL_FIRM) ?? reads(NUMERAL_MIN) ?? BASE.ink;
 }
 
 /** Whether the corridor's mono line (the Signal ink) reads at 4.5:1 across the odometer's box. */
