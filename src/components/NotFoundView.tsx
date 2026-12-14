@@ -8,7 +8,7 @@ export function NotFoundView() {
   return (
     <>
       <Nav />
-      <main id="main">
+      <main id="main" tabIndex={-1} data-not-found="">
         <section
           aria-labelledby="not-found-title"
           className="shell relative flex min-h-[max(640px,88svh)] flex-col justify-end pt-[168px] pb-[clamp(72px,9vw,128px)]"
@@ -35,7 +35,7 @@ export function NotFoundView() {
           </a>
         </section>
       </main>
-      <Footer />
+      <Footer top={false} />
     </>
   );
 }

@@ -72,6 +72,8 @@ export interface SiteContent {
   /** The meta description: 155 characters or fewer. */
   description: string;
   email: string;
+  /** Who the site is about, for the page's structured data. */
+  person: { name: string; jobTitle: string };
   /** Company line used where the footer's © is out of place (e.g. the social card). */
   legal: string;
   skipLink: string;
@@ -145,12 +147,17 @@ export interface SiteContent {
   roles: SectionMeta & {
     title: string;
     intro: string;
+    /** The intro on paper, where the eras it points to are not printed. */
+    introPrint: string;
     /** Label for a role with `end: null`. */
     present: string;
     /** Link from a role to its era; "{n}" is the era's number. */
     eraLink: string;
     /** The same for a short role folded into an era. */
     foldedLink: string;
+    /** Each row link's accessible name ("{org}", "{title}", "{range}", "{n}"); the visible label sits inside it. */
+    linkName: string;
+    foldedLinkName: string;
     /** The vertical timeline beside the list (a nav of links to the eras). */
     timelineLabel: string;
     /** The timeline's duration units, short: "7 y 2 m". */
@@ -224,6 +231,7 @@ export const site: SiteContent = {
   description:
     "Pedro Sousa Martins, developer since 2004: Flash, AAA game sites at Square Enix, Ledger. Now founder of Pixelkiller Ltd. Twelve projects, one cube.",
   email,
+  person: { name: "Pedro Sousa Martins", jobTitle: "Developer and founder" },
   legal: "Pixelkiller Ltd · United Kingdom",
   skipLink: "Skip to content",
   newTab: "(opens in a new tab)",
@@ -340,9 +348,12 @@ export const site: SiteContent = {
     title: "Where I’ve worked.",
     intro:
       "The jobs behind the work, newest first, one line each. Every job’s detail lives in its era above; the short ones are folded into the era they overlap.",
+    introPrint: "The jobs behind the work, newest first, one line each. The detail for each job is at pixelkiller.net.",
     present: "Now",
     eraLink: "Era {n}",
     foldedLink: "In era {n}",
+    linkName: "{org}, {title}, {range}: go to era {n}",
+    foldedLinkName: "{org}, {title}, {range}: folded in era {n}",
     timelineLabel: "Roles on a timeline",
     yearUnit: "y",
     monthUnit: "m",
@@ -520,7 +531,7 @@ export const site: SiteContent = {
     email: { label: email, href: `mailto:${email}`, event: "contact-email" },
     line: "Email is the quickest way to reach me.",
     copied: "Email address copied.",
-    scoreNote: "Hollow cells are the projects you opened this visit.",
+    scoreNote: "Hollow cells are the projects you killed this visit.",
     linksLabel: "Elsewhere",
     links: [
       { label: "LinkedIn", href: "https://www.linkedin.com/in/acewf", event: "outbound-linkedin" },

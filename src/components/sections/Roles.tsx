@@ -47,7 +47,10 @@ export function Roles() {
         >
           {roles.title}
         </h2>
-        <p className="max-w-[60ch] text-[19px] leading-[1.5] text-pretty text-ink-soft">{roles.intro}</p>
+        <p className="max-w-[60ch] text-[19px] leading-[1.5] text-pretty text-ink-soft">
+          <span className="pk-roles-intro--screen">{roles.intro}</span>
+          <span className="pk-roles-intro--print">{roles.introPrint}</span>
+        </p>
         <RolesSync className="pk-roles-grid">
           <ol className="pk-roles">
             {lines.map(({ role, ch, folded }) => (
@@ -63,7 +66,15 @@ export function Roles() {
                   {role.org}
                   <span className="sr-only">, </span> <span className="pk-roles__role">{role.title}</span>
                 </h3>
-                <a href={`#era-${ch.id}`} className="pk-roles__to label-mono">
+                <a
+                  href={`#era-${ch.id}`}
+                  className="pk-roles__to label-mono"
+                  aria-label={(folded ? roles.foldedLinkName : roles.linkName)
+                    .replace("{org}", role.org)
+                    .replace("{title}", role.title)
+                    .replace("{range}", formatRange(role.start, role.end, months, roles.present))
+                    .replace("{n}", pad(ch.n))}
+                >
                   {(folded ? roles.foldedLink : roles.eraLink).replace("{n}", pad(ch.n))}
                   <span className="sr-only">, {ch.name}</span>
                 </a>

@@ -29,6 +29,8 @@ export interface Ground {
 
 /** AA for the chrome's text. */
 export const MIN_CONTRAST = 4.5;
+/** What `plate` aims for first: 0.4 of headroom over AA, so grain, rounding and the frame the plate lags a scroll by still read 4.5:1 on real pixels. */
+const PLATE_TARGET = MIN_CONTRAST + 0.4;
 /** The header's veil is this opaque; the rest is the ground under it. */
 export const VEIL = 0.84;
 /** The header's height, sampled at its top, middle and bottom. */
@@ -63,20 +65,24 @@ const mix = (a: Rgb, b: Rgb, k: number): Rgb => [0, 1, 2].map((i) => a[i] * k + 
  */
 export function plate(under: readonly Ground[], opacity: number, light: Hex): { color: Rgb; ink: Hex } {
   const at = under[Math.floor(under.length / 2)];
-  const passes = (c: Rgb) => {
+  const passes = (c: Rgb, min: number) => {
     const seen = under.map((g) => mix(c, g.color, opacity));
-    for (const ink of [light, at.ink]) if (seen.every((s) => contrast(s, ink) >= MIN_CONTRAST)) return ink;
+    for (const ink of [light, at.ink]) if (seen.every((s) => contrast(s, ink) >= min)) return ink;
     return null;
   };
-  const own = passes(at.color);
-  if (own || !at.ramp) return { color: at.color, ink: own ?? inkOn(at.color, light, at.ink) };
-  const { stops, t } = at.ramp;
-  for (let step = 1; step <= 200; step++) {
-    for (const s of [t - step * 0.005, t + step * 0.005]) {
-      if (s < 0 || s > 1) continue;
-      const c = rampAt(stops, s);
-      const ink = passes(c);
-      if (ink) return { color: c, ink };
+  // The tone with headroom if the ramp has one near, else the nearest that just reaches AA.
+  for (const min of [PLATE_TARGET, MIN_CONTRAST]) {
+    const own = passes(at.color, min);
+    if (own) return { color: at.color, ink: own };
+    if (!at.ramp) continue;
+    const { stops, t } = at.ramp;
+    for (let step = 1; step <= 200; step++) {
+      for (const s of [t - step * 0.005, t + step * 0.005]) {
+        if (s < 0 || s > 1) continue;
+        const c = rampAt(stops, s);
+        const ink = passes(c, min);
+        if (ink) return { color: c, ink };
+      }
     }
   }
   return { color: at.color, ink: inkOn(at.color, light, at.ink) };
