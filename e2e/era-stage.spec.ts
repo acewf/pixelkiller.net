@@ -121,8 +121,9 @@ async function handOver(page: Page, j: number, at = 0.5) {
 }
 
 const SIZES = [
-  { name: "1440", viewport: { width: 1440, height: 900 }, pool: POOL.wide },
-  { name: "390", viewport: { width: 390, height: 844 }, pool: POOL.narrow },
+  // `overlap`: a phone's corridors are short (20 svh), so the two eras of a hand-over can both pass 0.5 mid-way.
+  { name: "1440", viewport: { width: 1440, height: 900 }, pool: POOL.wide, overlap: false },
+  { name: "390", viewport: { width: 390, height: 844 }, pool: POOL.narrow, overlap: true },
 ] as const;
 
 test.describe("css tier", () => {
@@ -326,8 +327,10 @@ test.describe("era stage", () => {
           expect(s.h[j], `hand-over ${j}`).toBeGreaterThan(0.3);
           expect(s.h[j], `hand-over ${j}`).toBeLessThan(0.7);
           expect(s.cubes, `hand-over ${j}`).toBe(size.pool);
-          // Two eras never both above 0.5.
-          expect(s.builds.filter((b) => b > 0.5).length).toBeLessThanOrEqual(1);
+          // Two eras never both above 0.5; on a phone, only the two this hand-over joins (eras j - 1 and j).
+          const above = s.builds.flatMap((b, i) => (b > 0.5 ? [i] : []));
+          if (size.overlap) expect(above.filter((i) => i !== j - 1 && i !== j), `hand-over ${j}: ${s.builds}`).toEqual([]);
+          else expect(above.length, `hand-over ${j}: ${s.builds}`).toBeLessThanOrEqual(1);
         }
       });
 

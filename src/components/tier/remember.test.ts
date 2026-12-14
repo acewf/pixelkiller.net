@@ -30,6 +30,11 @@ describe("shouldRemember", () => {
     expect(shouldRemember({ ...base, why: "cookie", search: "", cookie: "" })).toBe(false);
     expect(shouldRemember({ ...base, why: "query", search: "", cookie: "" })).toBe(false);
   });
+  it("never writes an upward finding under Save-Data: the server serves css whatever the cookie says", () => {
+    // Remembering hic would announce a tier switch the next request never makes, so every link would reload the page.
+    expect(shouldRemember({ ...base, served: "css", detected: "hic", why: "save-data" })).toBe(false);
+    expect(shouldRemember({ ...base, served: "css", detected: "overlay", why: "save-data", cookie: "pk-tier=hic.v1.c158" })).toBe(false);
+  });
   it("ignores an unknown ?tier=", () => {
     expect(shouldRemember({ ...base, search: "?tier=bogus" })).toBe(true);
   });

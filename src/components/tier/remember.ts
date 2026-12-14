@@ -4,7 +4,7 @@ import { isTier, RANK, readTierCookie, type Tier } from "../../lib/tier";
  * Whether the probe may write pk-tier. Lower findings are about capability and
  * safety, so they are remembered, except for a plain one-off `?tier=` (no
  * `remember`), which must leave no cookie. Higher findings are only a better
- * guess: they never overwrite a tier the visitor or a cookie pinned.
+ * guess: they never overwrite a tier the visitor, a cookie or Save-Data pinned.
  *
  * `why` is the server's reason from Server-Timing. It is "unknown" when the header is missing:
  * a proxy stripped it, or the browser has no `serverTiming` on navigation entries. The URL
@@ -29,6 +29,7 @@ export function shouldRemember(input: {
       .find((c) => c.startsWith("pk-tier="))
       ?.slice("pk-tier=".length),
   );
-  const pinned = query || why === "cookie" || stored?.tier === served;
+  // Save-Data pins css on the server whatever the cookie says, so a better tier is not the next request's either.
+  const pinned = query || why === "cookie" || why === "save-data" || stored?.tier === served;
   return RANK[detected] < RANK[served] || !pinned;
 }
