@@ -36,7 +36,7 @@ import { fillOrder, introAt, LAYER_GAP } from "../scene/intro";
 import { backAt, backWindow, FX, killAt, makeShards, SHARDS, shardCount, shardPose, SPEC_TOTAL, type KillFrame, type Shard } from "../scene/killFx";
 import { backClock, clearBack, environmentDipped, setEnvironmentDipped } from "../../motion/kill";
 import { createRng } from "../scene/random";
-import { FLOOR, frameNow, handedAt, handoffSpan, heroScroll } from "../scene/handoff";
+import { FLOOR, frameNow, handedAt, handoffSpan, heroScroll, MOBILE_DPR } from "../scene/handoff";
 import { CLIP_GLSL, clipFeather, NARROW, NO_CLIP, scissorTo, slotPixels, slotRect, type SlotRect } from "../eras/camera";
 
 const BOB = 0.09;
@@ -45,8 +45,7 @@ const BOB_PERIOD = 9;
 const DUST_COUNT = 420;
 const DUST_COUNT_MOBILE = 150;
 const DPR_CAP = 2;
-const DPR_CAP_MOBILE = 1.5;
-/** Device-pixel-ratio cap per quality level, never above the device cap. */
+/** Device-pixel-ratio cap per quality level, never above the device cap; below 900 px, scene/handoff `MOBILE_DPR`. */
 const DPR_AT_QUALITY: Record<QualityLevel, number> = { 2: Infinity, 1: 1.25, 0: 1 };
 /** Height of the fixed header (CSS px): dust is kept out from behind it. */
 const HEADER_PX = 80;
@@ -664,9 +663,9 @@ export function createCubeSceneRenderer(): SceneRenderer {
         const dt = Math.min(0.05, Math.max(0, gap));
         lastTime = frame.time;
 
-        created.setMaxDpr(Math.min(mobile ? DPR_CAP_MOBILE : DPR_CAP, DPR_AT_QUALITY[quality]));
-        /** Below 900 px the cube stands in the hero's slot. */
+        // Below 900 px, the phone's own resolution (scene/handoff `MOBILE_DPR`); the slot's scissor bounds the fill.
         const narrow = cssWidth < NARROW;
+        created.setMaxDpr(narrow ? MOBILE_DPR[quality] : Math.min(DPR_CAP, DPR_AT_QUALITY[quality]));
 
         // The intro: reduced motion and a page opened below the hero show the final frame at once.
         if (playIntro && (still || scroll >= handoff)) {

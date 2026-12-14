@@ -31,6 +31,7 @@ import { linkProgram, uniformLocations } from "../core/program";
 import type { createStage, Stage, StageFrame } from "../core/stage";
 import type { QualityLevel, SceneRenderer } from "../core/types";
 import { backAt, killAt } from "../scene/killFx";
+import { MOBILE_DPR, MOBILE_SAMPLES } from "../scene/handoff";
 import { clamp01, FLOOR_FALL, FLOOR_RISE, hAt, hSpan, ss, STAGGER, stages, wAt, type Extent } from "./build";
 import { BASE_POSE, blendPoses, clipFeather, dockView, floorAt, lerpSlot, makeCamera, NARROW, NO_CLIP, POINTER_PITCH, POINTER_YAW, project, scissorTo, slotPixels, slotRect, slotView, viewFor, type Camera, type Pose, type SlotRect, type View } from "./camera";
 import { FLOOR_UNIFORMS, FLOOR_VERTEX, floorFragment, type FloorUniform } from "./floor";
@@ -45,7 +46,7 @@ import { datumVoxels, fillPair, pairUp, poolSeeds, poolSize, STRIDE } from "./vo
 const MARKER = "pk-era-stage:module";
 
 /**
- * Opaque, no MSAA of the context's own (the stage multisamples at Q2 only: `SAMPLES_AT`), a depth buffer for the cubes,
+ * Opaque, no MSAA of the context's own (the stage multisamples its own buffer: `SAMPLES_AT`), a depth buffer for the cubes,
  * no stencil, and no context at all rather than a software one.
  */
 export const ERA_ATTRIBUTES: WebGLContextAttributes = {
@@ -70,6 +71,15 @@ export const eraAttributes = (): WebGLContextAttributes =>
 const DPR_AT: Record<QualityLevel, number> = { 2: 1.25, 1: 1, 0: 1 };
 /** Multisampling by quality (the stage's own buffer, resolved into the canvas): edges as clean as the cube's canvas's. */
 const SAMPLES_AT: Record<QualityLevel, number> = { 2: 4, 1: 0, 0: 0 };
+/**
+ * Below 900 px the scene is a slot of the page, not a backdrop: it is drawn at the phone's own resolution (up to 2.5),
+ * multisampled at Q2 and Q1, with the models' full detail until Q0 (scene/handoff `MOBILE_DPR`, `MOBILE_SAMPLES`).
+ */
+const phone = () => window.innerWidth < NARROW;
+const dprAt = (q: QualityLevel) => (phone() ? MOBILE_DPR : DPR_AT)[q];
+const samplesAt = (q: QualityLevel) => (phone() ? MOBILE_SAMPLES : SAMPLES_AT)[q];
+/** The models' level of detail at a quality: the low one below Q2, or on a phone at Q0 only. */
+const lodAt = (q: QualityLevel): Lod => (q < (phone() ? 1 : 2) ? "lo" : "hi");
 /** Dust layers by quality. */
 const DUST_AT: Record<QualityLevel, number> = { 2: 2, 1: 1, 0: 0 };
 /** Builds and hand-overs ease toward the scroll with this time constant (s), so a jump reads as a quick scrub. */
@@ -183,7 +193,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       performance.mark(MARKER);
       const pinned = options.quality !== undefined;
       let quality: QualityLevel = options.quality ?? sessionQuality;
-      const created = env.createStage(canvas, { attributes: eraAttributes(), maxDpr: DPR_AT[quality] });
+      const created = env.createStage(canvas, { attributes: eraAttributes(), maxDpr: dprAt(quality) });
       if (!created) return false;
       stage = created;
       const gl = created.gl;
@@ -407,7 +417,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             // Its model, fetched now (on approach, with the module) at the level of detail the ladder is at.
             if (mod.model) {
               slot.model = { parts: {}, sets: {}, loading: new Set(), cut: new Map() };
-              loadModel(slot, quality < 2 ? "lo" : "hi");
+              loadModel(slot, lodAt(quality));
             }
             snap = true;
             wake();
@@ -486,7 +496,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const mod = s?.module;
         const narrow = !fixed && view.width < NARROW;
         if (!s?.model || !meshes || !mod || !modelReady(s, narrow)) return;
-        const want: Lod = quality < 2 ? "lo" : "hi";
+        const want: Lod = lodAt(quality);
         const set = s.model.sets[want] ?? s.model.sets[want === "hi" ? "lo" : "hi"];
         if (!s.model.sets[want]) loadModel(s, want);
         if (!set) return;
@@ -985,11 +995,11 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const draw = (f: StageFrame): void | false => {
         if (!workVisible || paused) return false;
         const t0 = performance.now();
-        const ratio = quality === 2 && heroRatio ? heroRatio : DPR_AT[quality];
+        const ratio = quality === 2 && heroRatio ? heroRatio : dprAt(quality);
         created.setMaxDpr(ratio);
         // A big buffer (the hero's ratio on a large screen: 2880x1800 is 166 MB at 4x) multisamples at 2x.
         const px = (f.width / f.dpr) * (f.height / f.dpr) * Math.min(window.devicePixelRatio || 1, ratio) ** 2;
-        created.setSamples(px > 4e6 ? Math.min(2, SAMPLES_AT[quality]) : SAMPLES_AT[quality]);
+        created.setSamples(px > 4e6 ? Math.min(2, samplesAt(quality)) : samplesAt(quality));
         timer?.begin();
         const more = created.redraw(() => render(f));
         timer?.end();

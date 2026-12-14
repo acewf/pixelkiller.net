@@ -14,6 +14,7 @@
  */
 
 import { NARROW } from "../eras/camera";
+import type { QualityLevel } from "../core/types";
 
 /** Cube units per era unit: the cells' pitch, which is the plan's square. */
 export const UNIT = 1.08;
@@ -97,7 +98,14 @@ export function heroScroll(raw: number, now: number, jump: number): number {
 export const handedAt = (hp: number, cssWidth: number): boolean => hp / handoffSpan(cssWidth)[0] >= 1;
 
 /**
- * The cube's canvas's pixel-ratio cap at full quality (renderers/cubeScene): 2, or 1.5 under 720 px. The era stage
+ * Below 900 px both canvases draw at the phone's own resolution, up to 2.5 device px per CSS px, stepping down with the
+ * quality ladder; and the era stage multisamples its own buffer at Q2 and Q1 (the slot's scissor bounds the fill).
+ */
+export const MOBILE_DPR: Record<QualityLevel, number> = { 2: 2.5, 1: 2, 0: 1.5 };
+export const MOBILE_SAMPLES: Record<QualityLevel, number> = { 2: 4, 1: 2, 0: 0 };
+
+/**
+ * The cube's canvas's pixel-ratio cap at full quality (renderers/cubeScene): 2, or 2.5 under 900 px. The era stage
  * draws at it while it draws the hero's cube, so the hand-off changes no resolution.
  */
-export const heroDpr = (cssWidth: number): number => Math.min(window.devicePixelRatio || 1, cssWidth < 720 ? 1.5 : 2);
+export const heroDpr = (cssWidth: number): number => Math.min(window.devicePixelRatio || 1, cssWidth < NARROW ? MOBILE_DPR[2] : 2);
