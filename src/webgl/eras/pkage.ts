@@ -171,15 +171,17 @@ const vec3 MAG = ${v3(hexToRgb(palette.acc))}, LIME = ${v3(hexToRgb(palette.acc2
 
 /**
  * Magenta and lime light round the plan, breathing on the beat (a few percent: never a flash), and halftone dots on the
- * floor round the plan, larger toward it. (No comments in the GLSL: they would ship.)
+ * floor round the plan, larger toward it; where they would fall closer than about four pixels apart they blend into
+ * their mean tone, so they never beat into moiré toward the horizon. (No comments in the GLSL: they would ship.)
  */
 const SEEP = /* glsl */ `
     float pd = deco * (1.0 - 0.85 * textSide) * (1.0 - under) * flr * exp(-vd * 0.03);
     float reach = smoothstep(0.0, 0.6, seep * 15.0 - r);
     col += mix(MAG, LIME, 0.5 + 0.5 * sin(r * 0.7 - uTime * 0.5)) * (0.05 + 0.015 * uBeat) * seep * exp(-r2 / 40.0) * dark * deco * flr;
     vec2 hd = fract(p * 4.0) - 0.5;
-    float hr = 0.08 + 0.22 * smoothstep(6.0, 1.8, r);
-    pkPaint(mix(MAG, LIME, step(0.5, fract(dot(floor(p * 4.0), vec2(0.5))))) * 0.5, aa(length(hd) - hr * (0.5 + 0.5 * seep), px * 4.0) * 0.32 * smoothstep(1.55, 1.75, box) * reach * pd);
+    float hr = (0.08 + 0.22 * smoothstep(6.0, 1.8, r)) * (0.5 + 0.5 * seep), hk = smoothstep(0.15, 0.35, px * 4.0);
+    float hdot = mix(aa(length(hd) - hr, px * 4.0), min(PI * hr * hr, 1.0), hk);
+    pkPaint(mix(mix(MAG, LIME, step(0.5, fract(dot(floor(p * 4.0), vec2(0.5))))), mix(MAG, LIME, 0.5), hk) * 0.5, hdot * 0.32 * smoothstep(1.55, 1.75, box) * reach * pd);
 `;
 
 /**

@@ -8,9 +8,10 @@
  * - Alive: the three reels run and settle, with overshoot, on three orange pixels; scrolling inside the era nudges
  *   them, and they come back to the line. Five glossy symbols of our own: orange pixel, diamond, star, ring, bars.
  * - Pointer: bulbs near it flare.
- * - Toy: "Spin": the reels run (blurred) and settle on the line; the bulbs flash, a sheen sweeps the glass, the three
- *   pixels are boxed in red and white, and the win pays out in red and ivory cubes (40, or 18 below 900 px), thrown, bouncing
- *   once, gone in about 2 s, on their own instance buffer. The page's only reward burst; off at Q1 and under reduced
+ * - Toy: "Spin": the reels kick back, run (blurred) and land on the line with a small overshoot; the bulbs flash, a
+ *   sheen sweeps the glass, the three pixels are boxed in red and white, and the win pays out of them (they empty, and
+ *   fill again as the flash fades) in red and ivory cubes (40, or 18 below 900 px), thrown, bouncing once, gone in
+ *   about 2 s, on their own instance buffer. The page's only reward burst; off at Q1 and under reduced
  *   motion, and only ever from the toy.
  * - The cabinet is the model's (public/models/eras/gamesys.glb): a red lacquer and chrome frame round the reels with
  *   a button deck, 20 bulbs on the ring at ±2.5, and a lever (its housing apart) that Spin pulls.
@@ -20,6 +21,7 @@
 import { site } from "@/content/site";
 import { createTag } from "@/components/eras/props/tag";
 import { CREDITS_START, CREDITS_WIN } from "@/components/eras/toys/logic";
+import { bezier, dur, ease } from "@/motion/tokens";
 import { ERAS, hexToRgb } from "@/theme/eras";
 import { lin, ss } from "./build";
 import { project } from "./camera";
@@ -48,19 +50,50 @@ export const SYMBOLS = 5;
 /** A nudge from scrolling rests on a multiple of ten rows, which is a multiple of five on every reel's gearing. */
 const NUDGE_REST = 10;
 
-/** Overshoot, then settle. */
-export const back = (x: number) => {
+/** Overshoot, then settle (easeOutBack): it leaves at `BACK_SPEED` times its mean pace and peaks 10% past 1 at 0.58. */
+const back = (x: number) => {
   const t = Math.min(1, Math.max(0, x)) - 1;
   return 1 + 2.70158 * t * t * t + 1.70158 * t * t;
 };
+const BACK_SPEED = 4.70158;
+
+/** The wind-up before Spin lets a reel go: it kicks back this far (rows), over `dur[1]`. */
+const KICK = 0.3;
+const KICK_SECONDS = dur[1] / 1000;
+/** A reel lands over this long (seconds) of its spin, as it does over `ARRIVE_LAND` of its run in. */
+const LAND_SECONDS = dur[3] / 1000;
+const ARRIVE_LAND = 0.35;
+
+/**
+ * How far a reel that runs `rows` has gone at `x` (0..1) of its run: at a steady pace, then over the last `land` of it
+ * onto the line on `back`, at the pace it ran, so it overshoots by a fraction of a row (a tenth of what it lands over,
+ * never half a row: no symbol rolls back onto the line) and springs back, landing exactly on `rows`.
+ */
+export function reelRun(rows: number, x: number, land: number): number {
+  // `near`: the rows it lands over, at the pace it ran (`back` leaves at BACK_SPEED times its mean).
+  const near = (rows * land) / (BACK_SPEED * (1 - land) + land);
+  const t = lin(1 - land, 1, x);
+  return t > 0 ? rows - near + near * back(t) : (near * BACK_SPEED * x) / land;
+}
+
+/**
+ * Rows a Spin has still to run on reel `i`, `spin` seconds in: a kick back, a steady run, a landing on the line, and 0
+ * from `SPIN_SECONDS[i]` on.
+ */
+function spinLeft(i: number, spin: number): number {
+  const run = SPIN_SECONDS[i] - KICK_SECONDS;
+  const rows = SPIN[i] + KICK;
+  return spin < KICK_SECONDS ? SPIN[i] + KICK * bezier(ease.out, spin / KICK_SECONDS) : rows - reelRun(rows, (spin - KICK_SECONDS) / run, LAND_SECONDS / run);
+}
 
 /**
  * The three reels' offsets (in rows): run in as the era is built (`settle`, 0..1), spun by the toy (`spin` seconds
- * since Spin, or below 0), and nudged by scrolling (`nudge`, in rows of the first reel).
+ * since Spin, or below 0), and nudged by scrolling (`nudge`, in rows of the first reel). Every motion runs forward and
+ * lands with a small overshoot and a spring back: none rolls a symbol back past the line.
  */
 export function reelOffsets(settle: number, spin: number, nudge: number): [number, number, number] {
   return [0, 1, 2].map(
-    (i) => ARRIVE[i] * (1 - back(lin(0, 0.62 + 0.19 * i, settle))) + (spin >= 0 ? SPIN[i] * (1 - back(spin / SPIN_SECONDS[i])) : 0) + nudge * (1 + 0.5 * i),
+    (i) => ARRIVE[i] - reelRun(ARRIVE[i], lin(0, 0.62 + 0.19 * i, settle), ARRIVE_LAND) + (spin >= 0 ? spinLeft(i, spin) : 0) + nudge * (1 + 0.5 * i),
   ) as [number, number, number];
 }
 
@@ -74,12 +107,13 @@ export function symbolAt(row: number, col: number): number {
 export const onLine = (offset: number, col: number) => symbolAt(Math.floor(1.5 + offset), col);
 
 /**
- * A scroll nudge: kicked on by the scroll's speed, and eased back to the nearest rest once the page is still. Returns
- * the new nudge, back at 0 once it has settled (a whole number of turns is the same picture).
+ * A scroll nudge: kicked on by the scroll's speed, and eased on to the next rest once the page is still (back only to
+ * one a hair behind it: a reel never rolls back a symbol). Returns the new nudge, back at 0 once it has settled (a
+ * whole number of turns is the same picture).
  */
 export function stepNudge(nudge: number, speed: number, dt: number): number {
   let n = nudge + (Math.abs(speed) * dt) / 110;
-  const rest = Math.round(n / NUDGE_REST) * NUDGE_REST;
+  const rest = Math.ceil(n / NUDGE_REST - 0.02) * NUDGE_REST;
   if (Math.abs(speed) < 60) n += (rest - n) * (1 - Math.exp(-dt / 0.22));
   return Math.abs(n - rest) > 0.004 ? n : 0;
 }
@@ -96,7 +130,7 @@ interface Coin {
   seed: readonly number[];
 }
 
-/** The win: red and ivory cubes thrown from the reels. */
+/** The win: red and ivory cubes paid out of the three orange pixels on the line (which empty as they go). */
 export const BURST = { wide: 40, narrow: 18 } as const;
 
 function throwCoins(narrow: boolean, r = Math.random): Coin[] {
@@ -104,7 +138,7 @@ function throwCoins(narrow: boolean, r = Math.random): Coin[] {
     const a = r() * Math.PI * 2;
     const speed = 0.7 + 2.3 * r();
     return {
-      p: [(i % 3) - 1 + (r() - 0.5) * 0.5, 0.2, (r() - 0.5) * 0.6],
+      p: [(i % 3) - 1 + (r() - 0.5) * 0.3, 0.12, (r() - 0.5) * 0.3],
       v: [Math.cos(a) * speed, 4.5 + 3.5 * r(), Math.sin(a) * speed],
       s: 0.13 + 0.09 * r(),
       life: 1.4 + 0.7 * r(),
@@ -115,7 +149,10 @@ function throwCoins(narrow: boolean, r = Math.random): Coin[] {
   });
 }
 
-/** Steps the coins (wall-clock seconds): they fall, bounce once off the floor, and shrink away at the end of their life. */
+/**
+ * Steps the coins (wall-clock seconds): whole from the first frame (they leave the line's pixels, never grow out of
+ * nothing), they fall, bounce once off the floor, and shrink away at the end of their life.
+ */
 function stepCoins(coins: Coin[], dt: number, out: Float32Array): number {
   let n = 0;
   for (const k of coins) {
@@ -129,7 +166,7 @@ function stepCoins(coins: Coin[], dt: number, out: Float32Array): number {
       k.v[0] *= 0.6;
       k.v[2] *= 0.6;
     }
-    const s = k.s * Math.min(1, k.t * 8) * (1 - ss(k.life - 0.4, k.life, k.t));
+    const s = k.s * (1 - ss(k.life - 0.4, k.life, k.t));
     const o = n++ * STRIDE;
     out.set(k.p, o);
     out[o + 3] = out[o + 4] = out[o + 5] = s;
@@ -226,8 +263,8 @@ const OBJECT = /* glsl */ `
           float bl = min(abs(spd) * 0.09, 2.5);
           vec3 face = IVORY * drum * mix(0.7, 1.0, smoothstep(0.0, 0.09, hs.x - abs(l0.x)));
           vec4 s = gsSymbol(id, vec2(l.x, l.y / (1.0 + bl)), w * (1.0 + 1.5 * bl));
-          face = mix(face, s.rgb * (0.45 + 0.55 * drum), s.a / (1.0 + bl));
           float pay = step(abs(p.y), 0.5) * uWin.y * fm;
+          face = mix(face, s.rgb * (0.45 + 0.55 * drum), s.a / (1.0 + bl) * (1.0 - 0.7 * pay * uWin.x * step(id, 0.5)));
           float bx = sdRound(l0, vec2(0.43, 0.45), 0.08);
           float fl = uWin.x * (0.6 + 0.4 * step(0.5, fract(uTime * 6.0)));
           face += RED * exp(-bx * bx / 0.005) * 0.8 * pay * fl;

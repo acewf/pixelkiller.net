@@ -216,9 +216,10 @@ export interface EraModule {
    * With `h`, they are a pair as `fillPair` lays it out and fly as a hand-over does at that `h` (Leo Burnett's morph
    * from one product to the other, on the same program): counted as the hand-over's cubes, not a burst. With `chips`,
    * they are the swarf a tool throws as it cuts (Undrd): counted apart from the reward burst. Each cube's form is the
-   * float at 30 (`VoxShape` as `SHAPES` numbers it).
+   * float at 30 (`VoxShape` as `SHAPES` numbers it). `cut` is its model's pieces for this frame's cut, as `voxels`
+   * gets them, once the model is drawn (a burst made of the model's own pieces flies them, never nothing).
    */
-  burst?(): { data: Float32Array; count: number; h?: number; chips?: boolean };
+  burst?(cut?: readonly EraPiece[][]): { data: Float32Array; count: number; h?: number; chips?: boolean };
   /** Its state for the test hook (`window.__pkEra.state(id)`, with `?perf`). */
   debug?(): unknown;
 }

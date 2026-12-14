@@ -9,13 +9,15 @@
  * - Alive: five creatures (the model's, public/models/eras/nutri-ventures.glb, after props/critters.ts's style) pop up
  *   out of the holes one at a time, in the scene's depth; hills and a sun rise on the horizon. They breathe and hop,
  *   and hop when the pointer passes over them.
- * - Toy: "Make them jump".
+ * - Toy: "Make them jump": each hops about a third of a unit, stretching as it rises and squashing as it lands, and the
+ *   camera leans in while they do.
  * - Voxels: nine raised plots (alternating sand, the orange one orange), no body: the pool splits from them and merges
  *   into them.
  */
 import { site } from "@/content/site";
 import { CRITTER_STYLE } from "@/components/eras/props/critters";
 import { createTag } from "@/components/eras/props/tag";
+import { dur } from "@/motion/tokens";
 import { ERAS } from "@/theme/eras";
 import { clamp01, ss } from "./build";
 import { project, type Pose } from "./camera";
@@ -28,6 +30,11 @@ const MARKER = "pk-era-module:nutri-ventures";
 const palette = ERAS["nutri-ventures"];
 const v3 = (hex: string) => `vec3(${[1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(4)).join(", ")})`;
 const POSE: Pose = { yaw: -15, pitch: 13.5, zoom: 1.04, tz: 0 };
+const POSE_MOBILE: Pose = { yaw: -15, pitch: 25, zoom: 1.05, tz: 0 };
+/** While they jump, the camera leans in this much (zoom), easing in and out over `dur[3]`. */
+const LEAN = 0.15;
+/** A hop's height (floor units) per unit of the hop's own height: the toy's jump clears about 0.35. */
+const HOP_SCALE = 0.43;
 
 /** Overshoot, then settle: the creatures pop up, the sprouts spring. */
 const back = (x: number) => {
@@ -167,6 +174,9 @@ export const createEra: EraFactory = () => {
   let lastY = window.scrollY;
   let still = false;
   let s3 = 0;
+  /** The camera's lean toward the critters (0..1), eased toward 1 while they jump. */
+  let lean = 0;
+  const pose_ = (base: Pose): Pose => (lean > 0 ? { ...base, zoom: base.zoom + LEAN * lean } : base);
   const hops: Hop[] = CRITTER_STYLE.critters.map(() => ({ y: 0, vy: 0, sq: 0, cool: 0, at: -1 }));
   const pose = new Float32Array(DRAW.length * 16);
 
@@ -208,8 +218,12 @@ export const createEra: EraFactory = () => {
 
   const era: EraModule = {
     id: "nutri-ventures",
-    pose: POSE,
-    poseMobile: { yaw: -15, pitch: 25, zoom: 1.05, tz: 0 },
+    get pose() {
+      return pose_(POSE);
+    },
+    get poseMobile() {
+      return pose_(POSE_MOBILE);
+    },
     lead: 0.9,
     glsl: {
       head: HEAD,
@@ -232,8 +246,11 @@ export const createEra: EraFactory = () => {
       speed = Math.abs(v) > 12000 ? 0 : speed + (v - speed) * 0.35;
       if (Math.abs(speed) <= 4) speed = 0;
       if (joy > 0) joy = Math.max(0, joy - (f.still ? 0 : f.real));
+      const leanTo = joy > 0 && !f.still ? 1 : 0;
+      lean = f.still ? 0 : lean + (leanTo - lean) * (1 - Math.exp(-f.real / (dur[3] / 1000)));
+      if (Math.abs(lean - leanTo) < 0.002) lean = leanTo;
       stepHops(f);
-      const moving = joy > 0 || speed !== 0 || hops.some((h) => h.y > 0 || h.vy !== 0 || h.sq > 0 || h.at >= 0);
+      const moving = joy > 0 || lean > 0 || speed !== 0 || hops.some((h) => h.y > 0 || h.vy !== 0 || h.sq > 0 || h.at >= 0);
       // They breathe and the sprouts sway while the era is on stage.
       return f.w > 0.002 && !f.still && (f.quality > 0 || moving);
     },
@@ -247,11 +264,12 @@ export const createEra: EraFactory = () => {
       CRITTER_STYLE.critters.forEach((k, j) => {
         const hop = hops[j];
         const breathe = still ? 0 : 0.018 * Math.sin(time * 2.1 + j * 1.7);
-        const sy = 1 + Math.min(0.16, Math.max(-0.1, hop.vy * 0.035)) - 0.2 * hop.sq * Math.sin(Math.PI * hop.sq) + breathe;
+        // Stretched up to 1.15 as it rises, squashed to 0.8 as it lands.
+        const sy = 1 + Math.min(0.15, Math.max(-0.1, hop.vy * 0.035)) - 0.35 * hop.sq * Math.sin(Math.PI * hop.sq) + breathe;
         const sx = 1 / Math.sqrt(sy);
         const [x, z] = [k.cell[0] - 1, k.cell[1] - 1];
         // Up out of its hole (back under the floor when down), hopping, squashed about its feet.
-        const y = (back(upAt(s3, j)) - 1) * 0.85 + hop.y * 0.3;
+        const y = (back(upAt(s3, j)) - 1) * 0.85 + hop.y * HOP_SCALE;
         pose.set([sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sx, 0, x - sx * x, y, z - sx * z, 1], j * 16);
       });
       return pose;
@@ -261,7 +279,7 @@ export const createEra: EraFactory = () => {
       joy = 1.6;
       hops.forEach((h, i) => (h.at = time + (4 - i) * 0.09));
     },
-    debug: () => ({ joy, hops: hops.map((h) => +h.y.toFixed(3)), holes: [...hole].map((h) => +h.toFixed(3)) }),
+    debug: () => ({ joy, lean, hops: hops.map((h) => +h.y.toFixed(3)), holes: [...hole].map((h) => +h.toFixed(3)) }),
     props(layer) {
       const tag = createTag(layer, palette.ink, { bright: palette.acc2, ground: "#fffdf6" });
       return {

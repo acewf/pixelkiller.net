@@ -5,17 +5,19 @@
  * - Object: the device's outline draws round the plan, then the device lands as voxels: the model's (a generic slab of
  *   our own design, public/models/eras/ledger.glb: a square screen, one round button, side keys, a cable port; no
  *   swivel cover, no stick shape, no real device's proportions, no mark). A grid line becomes its cable to the chain.
- *   The plan is its screen: nine raised keys.
+ *   The plan is its screen: nine raised keys on dark glass in a bezel (the floor draws the glass, at one depth with
+ *   the keys, so nothing of the model's cuts across them).
  * - Alive: the nine keys light in sequence; the key under the pointer lights.
- * - Toy: "Confirm on device": a ring fills over 900 ms (wall clock) on the device's button, then a mint tick, and a
- *   new block joins the chain.
+ * - Toy: "Confirm on device": a ring fills over 900 ms (wall clock) on the device's button, then the keys spell a
+ *   tick in mint, cap by cap (the rest dim), and a new block joins the chain.
  * - Voxels: nine key caps (the orange one orange), and the model cut into the body.
  */
 import { site } from "@/content/site";
 import { group, LEDGER_BLOCK } from "@/components/eras/toys/logic";
 import { createTag } from "@/components/eras/props/tag";
+import { bezier, dur, ease, staggerLine } from "@/motion/tokens";
 import { ERAS } from "@/theme/eras";
-import { ss } from "./build";
+import { clamp01, ss } from "./build";
 import { project } from "./camera";
 import type { EraFactory, EraFrame, EraModel, EraModule, EraPiece, Vox } from "./types";
 import { createKit, planPieces, rgbs, toVox } from "./voxels";
@@ -31,6 +33,20 @@ const MINT: readonly number[] = [0.361, 0.949, 0.722];
 export const CONFIRM_SECONDS = 0.9;
 /** The mint tick holds this long, then fades. */
 const OK_SECONDS = 3.4;
+/**
+ * The caps that spell the tick (column, row of the keys), in the order they pop, `staggerLine` apart, each on
+ * `ease.snap`. Seen from the era's camera (the keys a diamond, the orange key at its foot): the left corner, down one
+ * to the foot of the tick, then up two to the right.
+ */
+export const CHECK: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [0, 1],
+  [1, 1],
+  [2, 1],
+];
+/** Each check cap's pop (0..1, a little past 1 as it snaps) `t` seconds after the confirmation. */
+export const tickPops = (t: number) => CHECK.map((_, i) => bezier(ease.snap, clamp01((t - (i * staggerLine) / 1000) / (dur[2] / 1000))));
+
 /** Blocks the toy can add to the chain (the tag keeps counting). */
 const MAX_BLOCKS = 3;
 
@@ -70,9 +86,11 @@ export const chainLength = (seep: number, progress: number, blocks: number) =>
 
 const HEAD = /* glsl */ `
 uniform float uChain, uConfirm, uOk, uKeys;
-const vec3 VIO = ${v3(palette.glow)}, MINT = ${v3(MINT)};
+uniform vec4 uTick;
+const vec3 VIO = ${v3(palette.glow)}, MINT = ${v3(MINT)}, GLASS = vec3(0.051, 0.043, 0.09), BEZEL = vec3(0.227, 0.192, 0.376);
 const vec2 DEV_C = vec2(0.0, 0.95), DEV_H = vec2(1.95, 3.05);
 float ledgerBack(float x){ x = clamp(x, 0.0, 1.0); float y = x - 1.0; return 1.0 + 2.70158 * y * y * y + 1.70158 * y * y; }
+float ledgerTick(vec2 c){ return dot(uTick, step(vec4(${CHECK.map(([x, y]) => `distance(c, vec2(${x}.0, ${y}.0))`).join(", ")}), vec4(0.1))); }
 `;
 
 /**
@@ -100,9 +118,10 @@ const SEEP = /* glsl */ `
 `;
 
 /**
- * The cable (a grid line from the device to the chain, a pulse running along it); on the model's screen, the nine keys
- * as raised caps (the plan's pieces), lit in sequence and by the pointer, and the tick; round the model's button, the
- * confirm ring. (No comments in the GLSL: they would ship.)
+ * The cable (a grid line from the device to the chain, a pulse running along it); the device's screen, the nine keys
+ * as raised caps (the plan's pieces), lit in sequence and by the pointer, on dark glass in its bezel (the model's
+ * screen part, drawn here so keys and glass share one depth), and the tick spelled in caps; round the model's button,
+ * the confirm ring. (No comments in the GLSL: they would ship.)
  */
 const OBJECT = /* glsl */ `
     float cb = aa(abs(p.x) - px * 1.4, px) * step(-4.0, p.y) * step(p.y, -2.05);
@@ -118,13 +137,27 @@ const OBJECT = /* glsl */ `
         float on = max(max(step(order + 0.5, stp) * step(stp, 10.5), step(abs(kc.x - pk.x), 0.1) * step(abs(kc.y - pk.y), 0.1) * uPtr.z), uKeys) * alive;
         vec3 kcol = mix(VIO, ACC, kAcc);
         vec3 c = kcol * (0.2 + 0.62 * max(on, kAcc * 0.8)) * dim;
-        c = mix(c, kcol * 1.2 * dim, (1.0 - smoothstep(0.0, px * 2.0, abs(sdRound(kf, vec2(0.37), 0.09)) - px)) * 0.6);
-        float tick = min(sdSeg(kp, vec2(-0.8, 0.05), vec2(-0.25, 0.6)), sdSeg(kp, vec2(-0.25, 0.6), vec2(0.85, -0.65))) - 0.1;
-        col = mix(col, mix(c, MINT, aa(tick, px) * uOk), deco);
+        float edge = (1.0 - smoothstep(0.0, px * 2.0, abs(sdRound(kf, vec2(0.37), 0.09)) - px)) * 0.6, tk = ledgerTick(kc);
+        c = mix(c, kcol * 1.2 * dim, edge);
+        c = mix(c, MINT * (0.9 + 0.5 * max(tk - 1.0, 0.0) * 4.0 + 0.25 * edge), min(tk, 1.0) * uOk);
+        col = mix(col, c, deco);
         zHit = dot(vec3(kp.x, 0.4, kp.y) - uCam, uF);
       } else if (max(abs(sp.x), abs(sp.y)) < 1.5 && sdRound(sf, vec2(0.37), 0.09) < 0.0 && pkPresent(sp, uVin, uVout) > 0.5) {
-        col = mix(col, mix(VIO, ACC, step(floor(sp + 1.5).x, 0.5) * step(1.5, floor(sp + 1.5).y)) * 0.22 * dim, deco);
+        vec2 sc = floor(sp + 1.5);
+        vec3 c = mix(VIO, ACC, step(sc.x, 0.5) * step(1.5, sc.y)) * 0.22 * dim;
+        col = mix(col, mix(c, MINT * 0.5, min(ledgerTick(sc), 1.0) * uOk), deco);
         zHit = dot(vec3(sp.x, 0.375, sp.y) - uCam, uF);
+      } else {
+        vec2 gp = pkPlaneAt(rf, 0.344), zp = pkPlaneAt(rf, 0.352);
+        float bz = step(sdRound(zp, vec2(1.72), 0.16), 0.0) * step(0.0, sdRound(zp, vec2(1.6), 0.1)) * pkPresent(zp, uVin, uVout);
+        float gs = (1.0 - bz) * step(sdRound(gp, vec2(1.6), 0.1), 0.0) * pkPresent(gp, uVin, uVout);
+        if (bz > 0.5) {
+          col = mix(col, BEZEL * (1.0 + 0.2 * smoothstep(1.6, 1.72, max(abs(zp.x), abs(zp.y)))), deco);
+          zHit = dot(vec3(zp.x, 0.352, zp.y) - uCam, uF);
+        } else if (gs > 0.5) {
+          col = mix(col, GLASS + VIO * 0.03 * exp(-dot(gp - vec2(-0.6, -0.9), gp - vec2(-0.6, -0.9)) / 2.0), deco);
+          zHit = dot(vec3(gp.x, 0.344, gp.y) - uCam, uF);
+        }
       }
       vec2 bp = pkPlaneAt(rf, 0.436) - vec2(0.0, 2.75); float br = length(bp);
       float rg = aa(abs(br - 0.4) - 0.045, px) * pkPresent(vec2(0.0, 2.75), uVin, uVout);
@@ -147,7 +180,8 @@ export function ledgerVoxels(narrow: boolean, cut?: readonly EraPiece[][]): { in
 }
 
 /** Its model: what the mesh pass draws, and what is cut into pieces (types.ts `EraModel`). */
-export const MODEL: EraModel = { name: "ledger", draw: ["case", "screen", "button", "side keys", "port"], cut: [{ parts: ["case", "screen", "button", "side keys", "port"], count: [216, 54] }] };
+/** The screen is cut (its pieces fly) but drawn by the floor, at one depth with the keys: the mesh's glass cut across them. */
+export const MODEL: EraModel = { name: "ledger", draw: ["case", "button", "side keys", "port"], cut: [{ parts: ["case", "screen", "button", "side keys", "port"], count: [216, 54] }] };
 
 export const createEra: EraFactory = () => {
   performance.mark(MARKER);
@@ -156,16 +190,19 @@ export const createEra: EraFactory = () => {
   let chain = 1;
   /** A still frame has every key lit. */
   let keys = 0;
+  let tick = [0, 0, 0, 0];
 
   const era: EraModule = {
     id: "ledger",
     pose: { yaw: -40, pitch: 41, zoom: 0.9, tz: 0.8 },
     glsl: { head: HEAD, seep: SEEP, object: OBJECT, alive: "", accGlow: "1.0 - rest * 0.75" },
-    uniforms: ["uChain", "uConfirm", "uOk", "uKeys"],
+    uniforms: ["uChain", "uConfirm", "uOk", "uKeys", "uTick"],
     update(f: EraFrame) {
       c = stepConfirm(c, f.real, f.still);
       chain = chainLength(f.stages[0], f.progress, c.blocks);
       keys = f.still ? 1 : 0;
+      // The tick spells itself cap by cap from the confirmation; a still frame shows it whole.
+      tick = f.still ? [1, 1, 1, 1] : tickPops(OK_SECONDS - c.hold);
       // The keys run in sequence and the newest block breathes while the era is on stage.
       return f.w > 0.002 && !f.still && (f.quality > 0 || c.confirming || c.hold > 0);
     },
@@ -174,6 +211,7 @@ export const createEra: EraFactory = () => {
       gl.uniform1f(at.uConfirm, c.ring);
       gl.uniform1f(at.uOk, c.ok);
       gl.uniform1f(at.uKeys, keys);
+      gl.uniform4f(at.uTick, tick[0], tick[1], tick[2], tick[3]);
     },
     voxels: ledgerVoxels,
     model: MODEL,
