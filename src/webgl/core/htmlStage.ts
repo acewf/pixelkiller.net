@@ -310,8 +310,10 @@ function anchorOf(viewportHeight: number): Element | null {
     const r = el.getBoundingClientRect();
     return r.height > 0 && r.bottom > 0 && r.top < viewportHeight;
   };
+  // The pressed element itself moves (its plan square drops 6px on a transition the copy skips), so the copy is aligned on
+  // its parent, which the press leaves where it was (the plan square's li, the row's li).
   const pressed = [...document.querySelectorAll("[data-pk-press]")].find(onScreen);
-  if (pressed) return pressed;
+  if (pressed) return pressed.parentElement ?? pressed;
   const main = document.querySelector("main");
   return main ? ([...main.children].find(onScreen) ?? null) : null;
 }
@@ -497,7 +499,10 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
     inner.className = `${body.className} ${kind === "leaving" ? "pk-snap" : "pk-snap-in"}`;
     const computed = getComputedStyle(body);
     for (const prop of BODY_STYLE) inner.style.setProperty(prop, computed.getPropertyValue(prop));
-    Object.assign(inner.style, { position: "relative", top: `${-window.scrollY}px`, width: `${width}px`, minHeight: `${body.scrollHeight}px` });
+    // `isolation`: the page's ground is the canvas's (body's background goes to the viewport), so the fixed scene canvases at
+    // z-index -1 (the cube, the era stage: #28) draw over it. In the copy, body's ground is this div's own background, which
+    // would cover them: isolated, the copied canvases paint over it and under the type, as on the page.
+    Object.assign(inner.style, { position: "relative", isolation: "isolate", top: `${-window.scrollY}px`, width: `${width}px`, minHeight: `${body.scrollHeight}px` });
     for (const child of body.children) {
       if (child === canvas || child.matches(SKIP)) continue;
       const original = child as HTMLElement;
@@ -887,7 +892,9 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
     async uncover(o) {
       const asked = epoch;
       await ready;
-      await cubeReady();
+      // The dither stands in for a cut (reduced motion): it does not hold the page for its scenes, as a cut does not, or a
+      // project page's era world (#28), which takes a few hundred ms to draw, would stretch the 400 ms dither past a second.
+      if (!o.dither) await cubeReady();
       if (epoch !== asked || !kill || lost || disposed) return; // reset (or a lost context) while it waited: nothing to play
       if (arriving || settleUncover || pending?.kind === "arriving") {
         // An assemble that is still in flight is replaced (a cover in flight is not: the shatter is what it plays over).

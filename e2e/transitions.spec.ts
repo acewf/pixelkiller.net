@@ -249,7 +249,7 @@ test.describe("Back reassembles and the cell stays hollow", () => {
 
     // The session remembers the kill, the readout counts it, and the page is back where it was.
     expect(await page.evaluate(() => sessionStorage.getItem("pk-killed"))).toBe(JSON.stringify([CELL]));
-    await expect(page.locator(".pk-chrome", { hasText: /01\s*killed/i }).first()).toBeAttached();
+    await expect(page.locator(".pk-readout", { hasText: /01\s*killed/i })).toBeAttached();
     await expect(plan(page)).toHaveAttribute("data-dead", ""); // the plan view shows it hollow
     expect(kind).toBeTruthy();
     expect(errors).toEqual([]);
@@ -504,7 +504,7 @@ test.describe("a dead cell", () => {
     const samples = await flush(page);
     expect(samples.some((x) => x.phase === "cover")).toBe(true);
     expect(await page.evaluate(() => sessionStorage.getItem("pk-killed"))).toBe(JSON.stringify([hot]));
-    await expect(page.locator(".pk-chrome", { hasText: /01\s*killed/i }).first()).toBeAttached();
+    await expect(page.locator(".pk-readout", { hasText: /01\s*killed/i })).toBeAttached();
 
     await page.evaluate(() => history.back());
     await expect(page.locator(`[data-plan-cell="${hot}"]`)).toBeFocused({ timeout: 8000 });

@@ -130,7 +130,8 @@ test.describe("kill and Back drive the cube environment", () => {
     await page.evaluate(() => history.back());
     await expect(page.locator(`[data-plan-cell="${hot}"]`)).toBeFocused({ timeout: 8000 });
     await expect.poll(() => page.evaluate(() => (window as unknown as { __pkScene?: { fx(): Fx } }).__pkScene?.fx().dipped), { timeout: 8000 }).toBe(false);
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    // Roles: off the hero, and short of Contact, where the hero's canvas comes back as the finale (r3-cube).
+    await page.locator("#roles").evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + scrollY));
     await page.waitForTimeout(400);
     const frames = () => page.evaluate(() => (window as unknown as { __pkScene: { frames: number } }).__pkScene.frames);
     const parked = await frames();
@@ -144,7 +145,8 @@ test.describe("kill and Back drive the cube environment", () => {
     await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
     await page.evaluate(() => history.back());
     await expect(page.locator(`[data-plan-cell="${hot}"]`)).toBeFocused({ timeout: 8000 });
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    // Roles: off the hero, and short of Contact, where the hero's canvas comes back as the finale (r3-cube).
+    await page.locator("#roles").evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + scrollY));
     await page.waitForTimeout(300);
     await page.evaluate(() => window.scrollTo(0, 0));
     await expect.poll(() => page.evaluate(() => (window as unknown as { __pkScene?: { fx(): Fx } }).__pkScene?.fx().dipped)).toBe(false);

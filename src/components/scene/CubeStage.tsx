@@ -126,9 +126,11 @@ export function CubeStage() {
         onChange: ({ phase, filled, at }) => {
           root.dataset.intro = phase;
           if (at && countRef.current) {
-            countRef.current.style.setProperty("--ix", `${(at[0] * 100).toFixed(2)}%`);
-            // The canvas is the viewport; the count sits in the hero, which starts at its top.
-            countRef.current.style.setProperty("--iy", `${(at[1] * box.height).toFixed(1)}px`);
+            // The canvas is the viewport; the count sits in the hero, which starts at its top. It moves from its CSS place by
+            // a translate, not its box: a box that moved under the visitor's eyes is a layout shift (e2e/tiers.spec).
+            const el = countRef.current;
+            el.style.setProperty("--idx", `${(at[0] * box.width - el.offsetLeft).toFixed(1)}px`);
+            el.style.setProperty("--idy", `${(at[1] * box.height - el.offsetTop).toFixed(1)}px`);
           }
           chromeState.setLoading(phase === "load" ? filled : null);
           if (phase === "done") {

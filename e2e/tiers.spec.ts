@@ -183,14 +183,25 @@ test("the receipt names the served tier", async ({ page }) => {
 test("main.innerText is identical in every tier, on every route", async ({ page }) => {
   for (const route of ["/", ...career.projects.map((p) => `/work/${p.slug}`)]) {
     const text: Record<string, string> = {};
+    const odometers: Record<string, string[]> = {};
     for (const tier of ["hic", "overlay", "css"] as const) {
       await page.goto(`${route}?tier=${tier}`);
       await expect(page.locator("html")).toHaveAttribute("data-tier", tier);
+      // The corridors' year odometers (aria-hidden, decorative) roll by scroll in hic and overlay and stand still in css by
+      // design (1b32ebd), and WebKit's innerText of their clipped digit strips follows that: they are compared as markup
+      // below. The era stage's props layer (aria-hidden: an era's tags and stickers, placed from its camera) exists only
+      // where WebGL draws it, on project pages too since #28, and shows once the stage has drawn. The intro's cell count
+      // (aria-hidden) counts up with the loader while the hero holds (r3-cube). All three are left out of the text.
+      odometers[tier] = await page.locator("main .pk-odo").evaluateAll((els) => els.map((el) => el.textContent ?? ""));
+      const hide = await page.addStyleTag({ content: "main :is(.pk-odo, .pk-era-props, .pk-intro-count) { display: none !important; }" });
       text[tier] = await page.locator("main").innerText();
+      await hide.evaluate((el) => (el as Element).remove());
     }
     expect(text.hic.length, route).toBeGreaterThan(200);
     expect(text.overlay, route).toBe(text.hic);
     expect(text.css, route).toBe(text.hic);
+    expect(odometers.overlay, route).toEqual(odometers.hic);
+    expect(odometers.css, route).toEqual(odometers.hic);
   }
 });
 

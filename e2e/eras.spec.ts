@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { career } from "../src/content/career";
 import { site } from "../src/content/site";
-import { path } from "./helpers";
+import { path, project } from "./helpers";
 
 /**
  * Work told in nine eras (#29): the DOM order and numbering, the compact Roles index, deep links to
@@ -18,7 +18,7 @@ const projectsOf = (id: string) => {
 /** The home page with a hash, after the css project's `?tier=css`. */
 const hashed = (id: string) => `${path("/")}#${id}`;
 /** The scroll margin of a deep-link target: `scroll-mt-24`. */
-const MARGIN = 96;
+const HEADER_MARGIN = 96;
 const SIZES = [
   { name: "1440", viewport: { width: 1440, height: 900 } },
   { name: "390", viewport: { width: 390, height: 844 } },
@@ -71,10 +71,15 @@ test.describe("structure", () => {
     expect(await page.locator(".pk-era-list a").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(
       chapters.map((c) => `#era-${c.id}`),
     );
-    // Corridors carry no text and are hidden.
-    for (const c of await page.locator(".pk-corridor").all()) {
+    // Corridors are hidden and carry nothing to reach: their only text is the year odometer into the next era (1b32ebd),
+    // decorative and hidden too; the corridor after the last era is empty.
+    const corridors = await page.locator(".pk-corridor").all();
+    expect(corridors).toHaveLength(chapters.length);
+    for (const [i, c] of corridors.entries()) {
       await expect(c).toHaveAttribute("aria-hidden", "true");
-      expect(await c.textContent()).toBe("");
+      await expect(c.locator("a, button, input, [tabindex]")).toHaveCount(0);
+      const children = await c.evaluate((el) => [...el.childNodes].map((n) => (n instanceof Element ? n.className : `text:${n.textContent}`)));
+      expect(children).toEqual(i < chapters.length - 1 ? ["pk-odo"] : []);
     }
   });
 
@@ -101,7 +106,11 @@ test.describe("structure", () => {
     const ramps = await page.locator(".pk-corridor[data-ramp]").evaluateAll((els) =>
       els.map((el) => `${(el as HTMLElement).dataset.ramp} ${(el as HTMLElement).dataset.rampEra} ${getComputedStyle(el).backgroundImage.startsWith("linear-gradient")}`),
     );
-    expect(ramps).toEqual(["dawn nutri-ventures true", "dusk nutri-ventures true", "dawn novabase true", "dusk novabase true"]);
+    // Leo Burnett is a light era since the colour story (#28): a yellow billboard on its own ground.
+    expect(await bg("#era-leo-burnett")).not.toBe("rgba(0, 0, 0, 0)");
+    const light = chapters.filter((c) => c.light).map((c) => c.id);
+    expect(light).toEqual(["nutri-ventures", "leo-burnett", "novabase"]);
+    expect(ramps).toEqual(light.flatMap((id) => [`dawn ${id} true`, `dusk ${id} true`]));
   });
 });
 
@@ -126,6 +135,9 @@ test.describe("deep links", () => {
           await page.goto(hashed(`${id}`));
           await settled(page);
           const top = () => page.locator(`#${id}`).evaluate((el) => el.getBoundingClientRect().top);
+          // On a phone where the scene draws, Work's eras land under its band, 34svh under the 80px header, with 12px to spare
+          // (r4-scene); elsewhere under the header.
+          const MARGIN = size.viewport.width < 900 && project() !== "css" ? 0.34 * size.viewport.height + 80 + 12 : HEADER_MARGIN;
           expect(Math.abs((await top()) - MARGIN), `first load: ${await top()}`).toBeLessThanOrEqual(2);
           await page.waitForTimeout(1600);
           const ys = await page.evaluate(() => [...new Set((window as unknown as { __ys: number[] }).__ys.filter((y) => y > 0))]);
@@ -177,32 +189,46 @@ test.describe("toys", () => {
     });
   }
 
-  test("the toggles report their state with aria-pressed, the ticket pile and the certificate appear", async ({ page }) => {
+  // A toy's label names the next action (Feed hold / Cycle start), so it carries no aria-pressed, which would contradict a
+  // changing label (7cac756); its state is the polite status it is described by.
+  test("the toggles report their state by label and status, the ticket pile and the certificate appear", async ({ page }) => {
+    const toys = site.work.eras.toys;
+    const reportsState = async (id: string, label: string) => {
+      const toy = page.locator(`#toy-${id}`);
+      await expect(toy).not.toHaveAttribute("aria-pressed");
+      await expect(toy).toHaveAttribute("aria-describedby", `toy-${id}-status`);
+      await expect(toy).toHaveAccessibleName(label);
+      await expect(page.locator(`#toy-${id}-status`)).toHaveAttribute("aria-live", "polite");
+    };
+    // The status opens with the era's name for screen readers (sr-only), then what the toy did.
+    const status = (id: string, text: string) =>
+      expect(page.locator(`#toy-${id}-status`)).toHaveText(`${chapters.find((c) => c.id === id)?.name}: ${text}`);
     await page.goto(hashed("era-undrd"));
     const undrd = page.locator("#toy-undrd");
     await expect(undrd).toBeEnabled();
-    await expect(undrd).toHaveAttribute("aria-pressed", "false");
+    await reportsState("undrd", toys.undrd.label);
+    await status("undrd", toys.undrd.idle);
     await undrd.click();
-    await expect(undrd).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator("#toy-undrd-status")).toHaveText(site.work.eras.toys.undrd.held);
+    await reportsState("undrd", toys.undrd.alt);
+    await status("undrd", toys.undrd.held);
 
     await page.locator("#toy-mobbit").scrollIntoViewIfNeeded();
     for (let i = 0; i < 7; i++) await page.locator("#toy-mobbit").click();
     await expect(page.locator(".pk-ticket")).toHaveCount(5);
-    await expect(page.locator("#toy-mobbit-status")).toHaveText("Your number is A 038. 10 ahead of you.");
+    await status("mobbit", "Your number is A 038. 10 ahead of you.");
 
     const nova = page.locator("#toy-novabase");
     await nova.scrollIntoViewIfNeeded();
     for (let i = 0; i < 9; i++) await nova.click();
-    await expect(page.locator("#toy-novabase-status")).toHaveText("Module 12 of 12 complete. Course complete.");
+    await status("novabase", "Module 12 of 12 complete. Course complete.");
     await expect(page.locator(".pk-cert")).toBeVisible();
-    await expect(nova).toHaveText(site.work.eras.toys.novabase.alt);
+    await expect(nova).toHaveText(toys.novabase.alt);
 
     const pkage = page.locator("#toy-pkage");
-    await expect(pkage).toHaveAttribute("aria-pressed", "false");
+    await reportsState("pkage", toys.pkage.label);
     await pkage.click();
-    await expect(pkage).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator("#toy-pkage-status")).toHaveText(site.work.eras.toys.pkage.playing);
+    await reportsState("pkage", toys.pkage.alt);
+    await status("pkage", toys.pkage.playing);
     await expect(page.locator(".pk-preload__text")).toHaveText(/^Loop 01 · 0:0[0-9] \/ 0:48$/);
   });
 
@@ -260,7 +286,10 @@ test.describe("rail and readout", () => {
 
   test("the rail shows in Work only and marks the era under the centre; the readout names it", async ({ page }) => {
     await page.goto(path());
-    const rail = page.getByRole("navigation", { name: site.work.eras.railLabel });
+    // The rail duplicates the era list for sight only (7cac756): hidden from assistive tech, its links out of the tab order.
+    const rail = page.locator(`nav.pk-rail[aria-label="${site.work.eras.railLabel}"]`);
+    await expect(rail).toHaveAttribute("aria-hidden", "true");
+    expect(await rail.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("tabindex")))).toEqual(chapters.map(() => "-1"));
     await expect(rail).toBeHidden();
     await page.goto(hashed("era-gamesys"));
     await expect(rail).toBeVisible();
@@ -309,7 +338,7 @@ test.describe("fixed chrome never covers a toy, a link or a row title", () => {
           }
         }
         return [...new Set(out)];
-      }, MARGIN);
+      }, HEADER_MARGIN);
       expect(hits).toEqual([]);
     });
   }

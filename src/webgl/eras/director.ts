@@ -420,7 +420,21 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       let meshing: Promise<MeshPass | null> | null = null;
       let meshes: MeshPass | null = null;
       const meshPass = () => (meshing ??= models().then((m) => m.createMeshPass(gl, signal)).then((p) => (meshes = p)));
-      const idle = (run: () => void) => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 600 }) : window.setTimeout(run));
+      const soon = (run: () => void) => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 600 }) : window.setTimeout(run));
+      // A docked stage (a project page) is mounted mid-kill, and cutting its model is one long task (about 400 ms): forced in
+      // by the idle timeout, it froze the shatter and held the arriving page's copy past it (the curtain parked closed).
+      // Docked, the stage shows without its model's cut (`fixed.full`), so the cut waits for the transition to end and then
+      // the settle cap, clear of the frames in which input comes back.
+      const idle = (run: () => void) => {
+        const root = document.documentElement;
+        if (!fixed || !root.dataset.transition) return soon(run);
+        const after = new MutationObserver(() => {
+          if (root.dataset.transition && !disposed) return;
+          after.disconnect();
+          if (!disposed) window.setTimeout(() => !disposed && soon(run), killTokens.settleCap);
+        });
+        after.observe(root, { attributes: true, attributeFilter: ["data-transition"] });
+      };
       /** An era's model's pieces for a cut, cut now if the model is in and they are not (src/webgl/assets voxelize). */
       const modelCut = (slot: Slot, narrow: boolean): EraPiece[][] | undefined => {
         const ms = slot.model;
