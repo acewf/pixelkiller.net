@@ -38,6 +38,8 @@ export function linkProgram(
       release();
       return program;
     }
+    // A context lost meanwhile (a stage disposed mid-compile) reports every status as null: not a shader error to log.
+    if (gl.isContextLost()) return null;
     for (const [shader, stage] of [[vertex, "vertex"], [fragment, "fragment"]] as const) {
       if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
         console.error(`[webgl] ${label} ${stage} shader: ${gl.getShaderInfoLog(shader)}`);
