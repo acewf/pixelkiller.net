@@ -423,14 +423,15 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const soon = (run: () => void) => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 600 }) : window.setTimeout(run));
       // A docked stage (a project page) is mounted mid-kill, and cutting its model is one long task (about 400 ms): forced in
       // by the idle timeout, it froze the shatter and held the arriving page's copy past it (the curtain parked closed).
-      // Docked, the stage shows without its model's cut (`fixed.full`), so the cut waits for the transition to end.
+      // Docked, the stage shows without its model's cut (`fixed.full`), so the cut waits for the transition to end and then
+      // the settle cap, clear of the frames in which input comes back.
       const idle = (run: () => void) => {
         const root = document.documentElement;
         if (!fixed || !root.dataset.transition) return soon(run);
         const after = new MutationObserver(() => {
           if (root.dataset.transition && !disposed) return;
           after.disconnect();
-          if (!disposed) soon(run);
+          if (!disposed) window.setTimeout(() => !disposed && soon(run), killTokens.settleCap);
         });
         after.observe(root, { attributes: true, attributeFilter: ["data-transition"] });
       };
