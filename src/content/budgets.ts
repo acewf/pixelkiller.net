@@ -1,5 +1,6 @@
 import { kill } from "@/motion/tokens";
 import { COST_LIMIT_MS, INTERVAL_LIMIT_MS } from "@/webgl/core/ladder";
+import manifest from "../../public/models/eras/manifest.json";
 
 /**
  * The budgets Practices 07 ("Budgets, not hopes") prints. Each figure is read from the code that holds it, or,
@@ -27,9 +28,17 @@ export interface Budget {
   unit: string;
   /** Where the number lives, so it can be checked. */
   source: string;
+  /**
+   * The measured figure, where a build or a test records one: `value` in the budget's unit and `share` of the budget
+   * (0..1). Budgets with no recorded measurement print the budget alone.
+   */
+  actual?: { value: string; share: number };
 }
 
 const seconds = (ms: number) => (ms / 1000).toFixed(1);
+
+/** The heaviest era model at full quality, gzipped, as scripts/models/build.mjs measured it into manifest.json. */
+export const MODEL_GZIP_MAX = Math.max(...Object.values(manifest.models).map((m) => m.files.hi.gzip));
 
 export const BUDGETS: Record<BudgetId, Budget> = {
   "kill-first": { value: seconds(kill.first), unit: "s", source: "motion/tokens.ts" },
@@ -37,7 +46,12 @@ export const BUDGETS: Record<BudgetId, Budget> = {
   draw: { value: String(COST_LIMIT_MS), unit: "ms", source: "webgl/core/ladder.ts" },
   interval: { value: String(INTERVAL_LIMIT_MS), unit: "ms", source: "webgl/core/ladder.ts" },
   "era-chunk": { value: String(CHUNK_BUDGET_KB.era), unit: "kB", source: "chunk-budget spec" },
-  "era-model": { value: String(MODEL_BUDGET.gzipKb), unit: "kB", source: "models/build.mjs" },
+  "era-model": {
+    value: String(MODEL_BUDGET.gzipKb),
+    unit: "kB",
+    source: "models/build.mjs",
+    actual: { value: (MODEL_GZIP_MAX / 1024).toFixed(1), share: MODEL_GZIP_MAX / (MODEL_BUDGET.gzipKb * 1024) },
+  },
   shift: { value: String(LAYOUT_SHIFT), unit: "", source: "e2e/tiers.spec.ts" },
   fallback: { value: String(FALLBACK_KB), unit: "kB", source: "e2e/tiers.spec.ts" },
 };

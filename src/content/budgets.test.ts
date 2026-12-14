@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { kill } from "@/motion/tokens";
 import { COST_LIMIT_MS, INTERVAL_LIMIT_MS } from "@/webgl/core/ladder";
-import { BUDGETS, CHUNK_BUDGET_KB, fillBudget, MODEL_BUDGET } from "./budgets";
+import { BUDGETS, CHUNK_BUDGET_KB, fillBudget, MODEL_BUDGET, MODEL_GZIP_MAX } from "./budgets";
 import { site } from "./site";
 
 const root = join(__dirname, "../..");
@@ -22,6 +22,16 @@ describe("the budgets Practices prints", () => {
     expect(m).not.toBeNull();
     expect(Number(m![1])).toBe(MODEL_BUDGET.tris);
     expect(Number(m![2])).toBe(MODEL_BUDGET.gzipKb);
+  });
+
+  it("measures the heaviest era model from the manifest the build writes, inside its budget", () => {
+    const manifest = JSON.parse(read("public/models/eras/manifest.json"));
+    const hi = Object.values(manifest.models as Record<string, { files: { hi: { gzip: number } } }>).map((m) => m.files.hi.gzip);
+    expect(MODEL_GZIP_MAX).toBe(Math.max(...hi));
+    expect(BUDGETS["era-model"].actual).toEqual({ value: (MODEL_GZIP_MAX / 1024).toFixed(1), share: MODEL_GZIP_MAX / (80 * 1024) });
+    expect(BUDGETS["era-model"].actual!.share).toBeLessThanOrEqual(1);
+    // Only the model has a recorded measurement; every other row prints its budget alone.
+    expect(Object.entries(BUDGETS).filter(([, b]) => b.actual).map(([id]) => id)).toEqual(["era-model"]);
   });
 
   it("matches the zero layout shift and the zero fallback code the end-to-end tests hold", () => {

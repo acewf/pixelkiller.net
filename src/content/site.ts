@@ -174,7 +174,13 @@ export interface SiteContent {
      * The last card's table of this site's real budgets. The figures come from src/content/budgets.ts; a row's label
      * may quote `{director}` and `{tris}`.
      */
-    budgets: { label: string; sourceLabel: string; rows: { id: BudgetId; label: string }[] };
+    budgets: {
+      label: string;
+      sourceLabel: string;
+      /** Beside the bar of a budget whose measured figure is recorded (src/content/budgets.ts `actual`). */
+      actualLabel: string;
+      rows: { id: BudgetId; label: string }[];
+    };
   };
   craft: SectionMeta & { title: string; intro: string; tryLabel: string; items: CraftItem[] };
   /** The 12 short month names used to format dates such as "Jul 2025 – May 2026". */
@@ -429,6 +435,7 @@ export const site: SiteContent = {
     budgets: {
       label: "This site’s budgets",
       sourceLabel: "Held in",
+      actualLabel: "Heaviest today",
       rows: [
         { id: "kill-first", label: "The first kill, from click to control back" },
         { id: "kill-later", label: "Every kill after it" },
