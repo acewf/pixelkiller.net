@@ -109,7 +109,7 @@ export interface SiteContent {
      * plan cell, and the headline figure of a project whose outcome has one (its digits are the outcome's own:
      * panel.test.ts checks).
      */
-    panel: { back: string; next: string; /** The band's label on the last project, which leads back to the first. */ start: string; cell: string; figures: Partial<Record<string, string>> };
+    panel: { back: string; next: string; /** The band's label on the last project, which leads back to the first. */ start: string; cell: string; /** Before the era layer's years, under the cell label. */ layer: string; figures: Partial<Record<string, string>> };
     /** The nine eras that Work is told in. */
     eras: {
       /** The era list under the Work heading (a nav). */
@@ -179,6 +179,8 @@ export interface SiteContent {
     email: Link;
     /** Announced (and shown in the readout as `chrome.readout.copied`) when a click copies the address. */
     copied: string;
+    /** Under the finale cube: what its hollow cells are. */
+    scoreNote: string;
     linksLabel: string;
     links: Link[];
   };
@@ -266,6 +268,7 @@ export const site: SiteContent = {
       next: "Next",
       start: "Back to the start",
       cell: "Cell {n} / {total}",
+      layer: "Layer",
       figures: {
         "ledger-wallet": "20 s → 2 s",
         "square-enix-game-sites": "High 90s",
@@ -517,6 +520,7 @@ export const site: SiteContent = {
     email: { label: email, href: `mailto:${email}`, event: "contact-email" },
     line: "Email is the quickest way to reach me.",
     copied: "Email address copied.",
+    scoreNote: "Hollow cells are the projects you opened this visit.",
     linksLabel: "Elsewhere",
     links: [
       { label: "LinkedIn", href: "https://www.linkedin.com/in/acewf", event: "outbound-linkedin" },

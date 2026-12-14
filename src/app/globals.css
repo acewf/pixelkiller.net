@@ -569,6 +569,23 @@ html[style*="--ro-ground"] .pk-hud::before {
   }
 }
 
+/* Compact (r5 #7): outside the hero and Work's eras (ground.ts writes `data-hud`) the line would sit on the columns people read
+   (the Gantt, Craft, a project page's stack; Work too below 1280px), so it drops to the kill count and the sound toggle, and the chip shrinks to fit.
+   A hovered cell, the loading count and a notice still take the full overlay. */
+@media (min-width: 720px) {
+  html[data-hud="compact"] .pk-readout:not([data-mode], [data-loading]) :is(.pk-readout__main, .pk-readout__cells, .pk-readout__era, .pk-readout__era-name, .pk-readout__build) {
+    display: none;
+  }
+
+  html[data-hud="compact"] .pk-readout:not([data-mode], [data-loading]) .pk-readout__killed {
+    display: block;
+  }
+
+  html[data-hud="compact"] .pk-readout:not([data-mode], [data-loading]) .pk-readout__killed::before {
+    content: none;
+  }
+}
+
 /* The sound toggle: the one clickable thing in the chrome layer, at the end of the readout's line. A 24px
    target, in the readout's ink (4.5:1 on its plate on every ground). */
 .pk-snd {
@@ -770,6 +787,9 @@ html[style*="--ro-ground"] .pk-hud::before {
 }
 
 .pk-header[data-scrolled] {
+  /* ground.ts writes the plate every frame of the scroll, so a transition here would only trail it (r5: the header sat
+     a muddy olive over Leo Burnett's yellow for most of the approach). The veil still fades out at the top. */
+  transition: none;
   background: color-mix(in srgb, var(--pk-ground) 92%, transparent);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
@@ -1274,7 +1294,9 @@ html:is([data-tier="css"], [data-gl="off"])[data-intro="load"] .css-hero__cube {
   top: var(--iy, 53svh);
   z-index: 1;
   margin: 0;
-  translate: -50% -50%;
+  /* Beside the cube, never over a cell: right-aligned to a line clear of its left edge, centred on its height. */
+  translate: calc(-100% - clamp(120px, 12vw, 190px)) -50%;
+  text-align: right;
   font-family: var(--font-mono);
   font-size: clamp(56px, 6.7vw, 96px);
   font-weight: 500;
@@ -1306,6 +1328,8 @@ html[data-intro="load"] .pk-intro-count {
   .pk-intro-count {
     left: var(--ix, 50%);
     top: var(--iy, 28svh);
+    /* Under the cube on a phone. */
+    translate: -50% calc(-50% + 22svh);
   }
 }
 
@@ -1394,9 +1418,37 @@ html:is([data-tier="css"], [data-gl="off"]) .pk-finale > svg {
   display: block;
 }
 
+.pk-finale-wrap {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  margin-inline: auto;
+}
+
+.pk-finale-wrap .pk-finale {
+  margin-inline: 0;
+}
+
+.pk-finale__note {
+  max-width: 28ch;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--pk-muted);
+}
+
 @media (min-width: 900px) {
   .pk-finale {
     margin-inline: 0;
+  }
+
+  .pk-finale-wrap {
+    margin-inline: 0;
+    justify-items: start;
+  }
+
+  .pk-finale__note {
+    text-align: start;
   }
 }
 
@@ -1458,6 +1510,21 @@ html[data-cell-drag] * {
 .pk-plan {
   flex: 0 1 auto;
   color: var(--pk-muted);
+}
+
+/* The plans leave over the hero's first 20svh of scroll, before the cube opens, so their labels never cross it. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    #top .pk-plan__layers {
+      animation: pk-plan-leave linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 20svh;
+    }
+  }
+}
+
+@keyframes pk-plan-leave {
+  to { opacity: 0; }
 }
 
 .pk-plan__layers {
@@ -1980,10 +2047,10 @@ html[data-tier="css"] {
   color: var(--pk-muted);
 }
 
-/* The separators are drawn, not typed, so a wrapped line never starts with a dot and the text stays clean. */
-.pk-era__meta > span + span::before {
+/* The separators are drawn, not typed, so a wrapped line never starts with a dot (it ends on one) and the text stays clean. */
+.pk-era__meta > span:not(:last-child)::after {
   content: "·";
-  margin-inline-end: 0.9em;
+  margin-inline-start: 0.9em;
 }
 
 .pk-era__meta > span {
@@ -2361,24 +2428,26 @@ html[data-tier="css"] {
 }
 
 @media (max-width: 719.98px) {
-  /* A phone: the year sits at the top of the corridor, clear of the header, where the matter cloud is thinnest. */
+  /* A phone: the pinned scene holds the band under the header (--pk-band, 34svh + 80px), so the year stands below it
+     (12px clear), never in it. After a dawn it follows the band's edge; after a dusk it sits low in the corridor, where
+     the ground has gone dark. The css tier has no band: it keeps clear of the header. */
   .pk-odo__year {
-    font-size: min(22vw, 22svh);
+    font-size: min(22vw, 20svh);
   }
 
   .pk-odo {
     justify-content: flex-start;
-    padding-top: 88px;
+    padding-top: calc(var(--pk-band, 88px) + 12px);
   }
 
   .pk-odo[data-spot="dawn"] {
-    padding-top: 88px;
+    padding-top: calc(var(--pk-band, 88px) + 12px);
   }
 
   .pk-odo[data-spot="dusk"] {
     justify-content: flex-end;
-    padding-top: 0;
-    padding-bottom: 24%;
+    padding-top: calc(var(--pk-band, 88px) + 12px);
+    padding-bottom: 8%;
   }
 }
 
@@ -2412,6 +2481,13 @@ main {
 
 main > #work ~ section {
   background-color: var(--pk-ground);
+}
+
+/* Roles' top edge fades in over 30svh (r3 #5): the cube has just reassembled, and it recedes into the section instead
+   of being sliced by a straight edge. */
+html:not([data-tier="css"], [data-gl="off"]) main > #work ~ #roles {
+  background-color: transparent;
+  background-image: linear-gradient(to bottom, transparent, var(--pk-ground) 30svh);
 }
 
 /* Contact lets the hero's canvas through: the cube returns there as the visit's scoreboard (#28, CubeStage). */
@@ -3185,10 +3261,8 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 }
 
 .pk-dock .pk-era-stage {
-  mask:
-    linear-gradient(to right, transparent, #000 9%, #000 91%, transparent),
-    linear-gradient(to bottom, transparent, #000 9%, #000 91%, transparent);
-  mask-composite: intersect;
+  /* An ellipse, not a rectangle (r3 #8): the scene dissolves into the page's ground with no box to see. */
+  mask: radial-gradient(ellipse closest-side at 50% 50%, #000 70%, transparent 100%);
 }
 
 .pk-dock__scene:has(> .pk-era-stage[data-stage="on"][style*="visible"]) > .pk-dock__plate {
@@ -3761,7 +3835,20 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   text-transform: uppercase;
   font-weight: 900;
   font-size: clamp(36px, 7vw, 112px);
-  overflow-wrap: anywhere;
+  /* Never mid-word (r3 #6): the long word sets the size, and a title is wrapped only between words. */
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+
+/* On its own page the title is sized to its column (a container), so the longest word always fits: CAMPAIGNS is
+   about 6.6em set at this weight, and the title can sit beside the docked scene without running under it. */
+.pk-project__head {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.pk-era.pk-project[data-era="leo-burnett"] .pk-project__title {
+  font-size: clamp(28px, 12cqi, 112px);
 }
 
 /* The slant is on the inner line, so the title's reveal (a transform on the h3) leaves it alone. */
