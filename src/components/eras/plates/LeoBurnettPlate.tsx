@@ -29,7 +29,7 @@ const TRAINER: [number[], string][] = [
  */
 export function LeoBurnettPlate() {
   return (
-    <svg viewBox="-150 -120 300 205" className="pk-plate__svg" aria-hidden="true" focusable="false">
+    <svg viewBox="-150 -120 300 205" className="pk-plate__svg block h-auto w-full" aria-hidden="true" focusable="false">
       <g transform={ISO}>
         <circle r={2.25 * U} fill="#0b0b0b" stroke="#ff3d8b" strokeWidth="5" strokeDasharray="2 5.9" />
         {SEGMENTS.map(({ x, z, orange }) => (

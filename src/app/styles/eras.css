@@ -111,8 +111,6 @@ html[data-tier="css"] {
 .pk-era {
   --w: 1;
   --on-acc: var(--pk-ground);
-  position: relative;
-  padding-bottom: clamp(56px, 7vw, 104px);
 }
 
 /* A light era stands on its own ground until the era stage has drawn it there (data-drawn), and gets it back
@@ -125,27 +123,6 @@ html[data-tier="css"] {
 
 .pk-era[data-light][data-drawn] {
   background: none;
-}
-
-.pk-era__col {
-  max-width: min(640px, 100%);
-}
-
-/* From 900px the column keeps to the left: the right of the screen is the era stage's. */
-@media (min-width: 900px) {
-  .pk-era__col {
-    max-width: min(640px, 52vw);
-  }
-}
-
-
-/* The era's first screen: at least a screen tall, its content centred. */
-.pk-era__head {
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 120px 0 56px;
 }
 
 .pk-era__head .reveal {
@@ -174,14 +151,6 @@ html[data-tier="css"] {
   }
 }
 
-.pk-era__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.9em;
-  align-items: center;
-  color: var(--pk-muted);
-}
-
 /* The separators are drawn, not typed, so a wrapped line never starts with a dot (it ends on one) and the text stays clean. */
 .pk-era__meta > span:not(:last-child)::after {
   content: "·";
@@ -205,27 +174,8 @@ html[data-tier="css"] {
   color: var(--pk-accent);
 }
 
-.pk-era__title {
-  margin: 18px 0 10px;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-stretch: 118%;
-  font-size: clamp(44px, 6.2vw, 96px);
-  line-height: 0.92;
-  letter-spacing: -0.03em;
-  text-wrap: balance;
-}
-
 .pk-era__title .a {
   color: color-mix(in srgb, var(--pk-ink), var(--acc) calc(var(--w) * 100%));
-}
-
-.pk-era__role {
-  margin: 12px 0 6px;
-  font-size: clamp(18px, 1.6vw, 22px);
-  font-weight: 700;
-  font-stretch: 110%;
-  line-height: 1.15;
 }
 
 .pk-era__role span {
@@ -237,25 +187,8 @@ html[data-tier="css"] {
   color: var(--pk-ink-soft);
 }
 
-.pk-era__remit {
-  margin-top: 12px;
-  max-width: 34em;
-  font-size: 19px;
-  line-height: 1.5;
-  color: var(--pk-ink-soft);
-  text-wrap: pretty;
-}
-
-/* The folded-in roles: the label stays mono caps, the sentence is body text. */
-.pk-era__also {
-  margin-top: 14px;
-  max-width: 60ch;
-  font-size: 14px;
-  line-height: 1.55;
-  color: var(--pk-muted);
-  text-wrap: pretty;
-}
-
+/* The folded-in roles: the label stays mono caps (smaller than label-mono, which as a utility would win), the sentence
+   is body text. */
 .pk-era__also-label {
   font-size: 11px;
   letter-spacing: 0.08em;
@@ -266,41 +199,10 @@ html[data-tier="css"] {
   color: var(--pk-ink-soft);
 }
 
-.pk-era__rows {
-  display: grid;
-  gap: 56px;
-}
-
 /* ---- the toy: one real button and the status line that says what it did */
-.pk-toy-row {
-  margin-top: 28px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px 20px;
-}
-
 .pk-toy {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 0 22px;
   font: 500 12px/1 var(--font-mono);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--pk-ink);
-  background: color-mix(in srgb, var(--pk-ground) 70%, transparent);
   border: 1px solid color-mix(in srgb, var(--pk-line) 30%, var(--acc) calc(var(--w) * 70%));
-  cursor: pointer;
-}
-
-/* Disabled only until the page is hydrated: it looks the same, it just does not take the press yet. */
-.pk-toy:disabled {
-  cursor: default;
 }
 
 .pk-toy::before {
@@ -342,27 +244,9 @@ html[data-tier="css"] {
   .pk-toy::before {
     transition: clip-path var(--pk-dur-3) var(--pk-ease-out);
   }
-
-  .pk-toy:not(:disabled):active {
-    scale: 0.98;
-  }
-}
-
-.pk-toy__status {
-  min-height: 1.5em;
-  color: var(--pk-muted);
 }
 
 /* ---- the era list: the nine eras as the plan, under the Work heading */
-.pk-era-list {
-  margin-top: clamp(40px, 5vw, 64px);
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  max-width: 640px;
-  border-top: 1px solid color-mix(in srgb, var(--pk-line) 16%, transparent);
-  border-left: 1px solid color-mix(in srgb, var(--pk-line) 16%, transparent);
-}
-
 .pk-era-list li {
   border-right: 1px solid color-mix(in srgb, var(--pk-line) 16%, transparent);
   border-bottom: 1px solid color-mix(in srgb, var(--pk-line) 16%, transparent);
@@ -414,22 +298,7 @@ html[data-tier="css"] {
 
 /* ---- the rail: the eras as a 3x3 plan at the right edge, while Work is on screen (900px and up) */
 .pk-rail {
-  position: fixed;
-  z-index: 8;
-  right: 18px;
-  top: 50%;
-  translate: 0 -50%;
-  display: grid;
-  grid-template-columns: repeat(3, 10px);
-  gap: 8px;
   color: var(--chrome-mid);
-  visibility: hidden;
-  opacity: 0;
-}
-
-.pk-rail[data-on] {
-  visibility: visible;
-  opacity: 1;
 }
 
 .pk-rail a {
@@ -459,6 +328,7 @@ html[data-tier="css"] {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* A list of two (here, not a utility: one would compute a single duration, easing and delay). */
   .pk-rail {
     transition:
       opacity var(--pk-dur-3) var(--pk-ease-out),
@@ -472,25 +342,9 @@ html[data-tier="css"] {
   }
 }
 
-@media (max-width: 899.98px) {
-  .pk-rail {
-    display: none;
-  }
-}
-
 /* ---- corridors: no text, only distance (and the dawn and dusk ramps, written inline from eras.ts) */
 .pk-corridor {
-  height: var(--pk-corridor);
-}
-
-.pk-corridor {
-  position: relative;
   view-timeline: --pk-corr block;
-}
-
-.pk-corridor[data-ramp] {
-  height: var(--pk-corridor-light);
-  background: var(--pk-ramp);
 }
 
 /* ---- the year odometer: the left column of a corridor, a year in the display face (outline in the incoming
@@ -523,14 +377,6 @@ html[data-tier="css"] {
 }
 
 .pk-odo__year {
-  display: flex;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-stretch: 62%;
-  font-size: min(26vw, 52svh);
-  line-height: 1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
   color: color-mix(in srgb, var(--odo) 10%, transparent);
   -webkit-text-stroke: 2px var(--odo);
 }
@@ -538,14 +384,10 @@ html[data-tier="css"] {
 /* Each digit rolls inside its own window: a soft mask at the top and bottom, so the digits passing through
    fade in and out of the cell and never cut at a hard edge. */
 .pk-odo__d {
-  display: block;
-  height: 1em;
-  overflow: clip;
   mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
 }
 
 .pk-odo__strip {
-  display: block;
   /* At rest the destination year; `--p` (0..1) is the fallback script's progress, the animation below the scrub. */
   transform: translateY(calc(var(--p, 1) * var(--steps) * -1em));
 }
@@ -554,19 +396,6 @@ html[data-tier="css"] {
   display: block;
   height: 1em;
   font-style: normal;
-}
-
-.pk-odo__line {
-  margin-top: 14px;
-  font-size: 12px;
-  color: var(--pk-ink);
-}
-
-/* A phone: the year stands in its corridor as it does on a wide screen, and scrolls with it. */
-@media (max-width: 719.98px) {
-  .pk-odo__year {
-    font-size: min(22vw, 20svh);
-  }
 }
 
 @supports (animation-timeline: view()) {
@@ -581,11 +410,6 @@ html[data-tier="css"] {
 
 @keyframes pk-odo {
   from { transform: none; }
-}
-
-/* The era stage draws the same ramp, bound to the corridor, once it runs there. */
-.pk-corridor[data-ramp][data-drawn] {
-  background: none;
 }
 
 /* ---- the era stage (#30): a fixed, opaque canvas under the page, drawn all through Work, and the props layer
@@ -613,30 +437,6 @@ html:not([data-tier="css"], [data-gl="off"]) main > #work ~ #contact {
   background-color: transparent;
 }
 
-.pk-era-stage {
-  position: fixed;
-  inset: 0;
-  z-index: -2;
-  display: block;
-  width: 100%;
-  height: 100%;
-  /* The large viewport (spec 8): a mobile toolbar that shows or hides leaves the box, and so the drawing buffer,
-     as it is, rather than reallocating it on every frame of the toolbar's slide. */
-  height: 100lvh;
-  pointer-events: none;
-  visibility: hidden;
-}
-
-.pk-era-props {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  contain: strict;
-  pointer-events: none;
-  visibility: hidden;
-}
-
 .pk-era-props > * {
   position: absolute;
   left: 0;
@@ -645,7 +445,6 @@ html:not([data-tier="css"], [data-gl="off"]) main > #work ~ #contact {
 }
 
 html:is([data-tier="css"], [data-gl="off"]) :is(.pk-era-stage, .pk-era-props),
-.pk-era-stage[data-stage="off"],
 .pk-era-stage[data-stage="off"] + .pk-era-props {
   display: none;
 }
@@ -661,22 +460,9 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--pk-ground) 88%, transparent);
 }
 
-/* Below 900px the era's object stands in its slot above the header, and the header follows it in the flow. */
-@media (max-width: 899.98px) {
-  .pk-era__head {
-    min-height: 0;
-    justify-content: flex-start;
-    padding: 20px 0 48px;
-  }
-}
-
 /* The live tag an era stands beside its object (Undrd's G-code, the other eras' readouts). */
 .pk-tag {
-  padding: 5px 7px 5px 9px;
   font: 400 10px/1 var(--font-mono);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  white-space: nowrap;
   color: var(--tc);
   border-left: 1px solid var(--tc);
   background: color-mix(in srgb, var(--tb, var(--pk-ground)) 72%, transparent);
@@ -689,10 +475,6 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 
 /* Nutri-Ventures' creatures: each clipped by its hole's rim, so it comes up out of the ground. They blink, and
    their eyes shut happily while they jump. */
-.pk-critter {
-  overflow: hidden;
-}
-
 .pk-critter svg {
   display: block;
   width: 100%;
@@ -701,15 +483,9 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 }
 
 .pk-critter__lid {
-  transform-box: fill-box;
-  transform-origin: 50% 0;
   transform: scaleY(0);
   animation: pk-blink calc(var(--pk-dur-6) * 3 + var(--pk-dur-3)) infinite;
   animation-delay: calc(var(--i) * var(--pk-dur-6) * -1);
-}
-
-.pk-critter__happy {
-  display: none;
 }
 
 .pk-critter[data-joy] .pk-critter__happy {
@@ -735,15 +511,6 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 .pk-sticker svg {
   display: block;
   overflow: visible;
-}
-
-.pk-xp {
-  position: absolute;
-  inset: auto 0 0;
-  height: 3px;
-  pointer-events: none;
-  background: rgb(237 28 36 / 0.16);
-  opacity: 0;
 }
 
 .pk-xp i {
@@ -792,33 +559,7 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 }
 
 /* ---- the css tier's floor and plates, where the era stage does not run */
-.pk-work {
-  position: relative;
-}
-
-.pk-grid-plane {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-}
-
-.pk-grid-plane__view {
-  position: sticky;
-  top: 0;
-  height: 100svh;
-  overflow: hidden;
-  perspective: 900px;
-  perspective-origin: 70% 30%;
-}
-
 .pk-grid-plane__floor {
-  position: absolute;
-  left: 50%;
-  top: 46%;
-  width: 1800px;
-  height: 1800px;
-  margin: -900px 0 0 -900px;
   transform: translateX(18vw) rotateX(58deg) rotateZ(-32deg);
   background:
     radial-gradient(closest-side, transparent 55%, var(--pk-ground) 100%),
@@ -828,47 +569,7 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 
 @media (max-width: 899.98px) {
   .pk-grid-plane__floor {
-    top: 24%;
     transform: rotateX(58deg) rotateZ(-32deg) scale(0.7);
-  }
-}
-
-.pk-plate {
-  color: var(--pk-ink);
-  pointer-events: none;
-}
-
-.pk-plate__svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-@media (min-width: 900px) {
-  .pk-plate {
-    position: absolute;
-    top: 50svh;
-    right: max(4vw, 32px);
-    width: min(34vw, 480px);
-    translate: 0 -50%;
-  }
-}
-
-@media (max-width: 899.98px) {
-  /* In its era's slot (.pk-slot), where the stage would stand the era's object. */
-  .pk-plate {
-    width: min(78vw, 360px, calc(var(--pk-era-slot) * 0.9));
-  }
-
-  .pk-plate--work {
-    display: none;
-  }
-}
-
-@media (min-width: 900px) {
-  .pk-plate--work {
-    top: 50%;
-    width: min(26vw, 360px);
   }
 }
 

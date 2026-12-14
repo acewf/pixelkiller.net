@@ -36,7 +36,7 @@ export function NextBand({ from, to }: { from: Project; to: Project }) {
         data-swatch={b.id}
         data-light={b.light ? "" : undefined}
         aria-label={wraps ? work.panel.start : work.panel.next}
-        className="pk-era pk-next text-ink"
+        className="pk-era pk-next relative text-ink"
       >
         <TransitionLink href={`/work/${to.slug}`} slug={to.slug} ret="next" className="pk-next__link shell grid gap-4 py-[clamp(56px,8vw,112px)]">
           <span className="pk-next__meta label-mono flex flex-wrap gap-x-[0.6em] gap-y-0 text-muted">

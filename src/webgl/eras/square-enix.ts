@@ -252,7 +252,7 @@ export const createEra: EraFactory = () => {
     props() {
       // The experience bar sits along the header's bottom edge: it never covers the page.
       const xp = document.createElement("div");
-      xp.className = "pk-xp";
+      xp.className = "pk-xp pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-[rgb(237_28_36/0.16)] opacity-0";
       xp.setAttribute("aria-hidden", "true");
       xp.innerHTML = `<i></i><p class="shell label-mono">${copy.up}</p>`;
       document.querySelector(".pk-header")?.append(xp);

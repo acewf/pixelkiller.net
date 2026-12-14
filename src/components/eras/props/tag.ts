@@ -24,7 +24,7 @@ export interface Tag {
 /** A tag's edge colour, and optionally its bright text and its plate (a light era's tag is navy on paper). */
 export function createTag(layer: HTMLElement, edge: string, look: { bright?: string; ground?: string } = {}): Tag {
   const node = document.createElement("div");
-  node.className = "pk-tag";
+  node.className = "pk-tag pt-[5px] pr-[7px] pb-[5px] pl-[9px] tracking-[0.1em] whitespace-nowrap uppercase";
   node.style.setProperty("--tc", edge);
   if (look.bright) node.style.setProperty("--th", look.bright);
   if (look.ground) node.style.setProperty("--tb", look.ground);

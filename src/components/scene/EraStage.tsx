@@ -90,8 +90,15 @@ export function EraStage({ era }: { era?: ChapterId } = {}) {
 
   return (
     <>
-      <canvas ref={canvasRef} aria-hidden="true" data-stage="pending" className="pk-era-stage" />
-      <div ref={propsRef} aria-hidden="true" className="pk-era-props" />
+      {/* The large viewport (spec 8): a mobile toolbar that shows or hides leaves the box, and so the drawing buffer, as it
+          is, rather than reallocating it on every frame of the toolbar's slide. */}
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        data-stage="pending"
+        className="pk-era-stage pointer-events-none invisible fixed inset-0 -z-2 block h-lvh w-full data-[stage=off]:hidden"
+      />
+      <div ref={propsRef} aria-hidden="true" className="pk-era-props pointer-events-none invisible fixed inset-0 -z-1 overflow-hidden contain-strict" />
     </>
   );
 }

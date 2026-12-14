@@ -20,7 +20,7 @@ const at = (x: number, z: number) => [0.707 * U * (x - z), 0.409 * U * (x + z)] 
  */
 export function NutriPlate() {
   return (
-    <svg viewBox="-150 -110 300 210" className="pk-plate__svg" aria-hidden="true" focusable="false">
+    <svg viewBox="-150 -110 300 210" className="pk-plate__svg block h-auto w-full" aria-hidden="true" focusable="false">
       <defs>
         {HILLS.map(([, fill], i) => (
           <linearGradient key={fill} id={`pk-nv-hill-${i}`} x1="0" y1="0" x2="0" y2="1">

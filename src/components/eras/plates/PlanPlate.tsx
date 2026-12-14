@@ -18,7 +18,7 @@ const SQUARES = [-1, 0, 1].flatMap((z) =>
  */
 export function PlanPlate() {
   return (
-    <svg viewBox="-150 -100 300 200" className="pk-plate__svg" aria-hidden="true" focusable="false">
+    <svg viewBox="-150 -100 300 200" className="pk-plate__svg block h-auto w-full" aria-hidden="true" focusable="false">
       <g transform={ISO}>
         {SQUARES.map(({ x, z, orange, strips: column }) => (
           <g key={`${x},${z}`}>

@@ -43,10 +43,10 @@ export function CorridorYear({ from, to, line, color, spot }: { from: number; to
   return (
     <div ref={root} className="pk-odo" data-spot={spot} aria-hidden="true" style={{ "--odo": color } as CSSProperties}>
       <div className="shell">
-        <p className="pk-odo__year">
+        <p className="pk-odo__year flex font-display text-[min(26vw,52svh)] leading-none font-extrabold font-stretch-62% tracking-[-0.02em] tabular-nums max-tab:text-[min(22vw,20svh)]">
           {rollDigits(from, to).map((strip, i) => (
-            <span key={i} className="pk-odo__d">
-              <span className="pk-odo__strip" style={{ "--steps": strip.length - 1 } as CSSProperties}>
+            <span key={i} className="pk-odo__d block h-[1em] overflow-clip">
+              <span className="pk-odo__strip block" style={{ "--steps": strip.length - 1 } as CSSProperties}>
                 {strip.map((n, k) => (
                   <i key={k}>{n}</i>
                 ))}
@@ -54,7 +54,7 @@ export function CorridorYear({ from, to, line, color, spot }: { from: number; to
             </span>
           ))}
         </p>
-        <p className="pk-odo__line label-mono">{line}</p>
+        <p className="label-mono mt-3.5 text-ink">{line}</p>
       </div>
     </div>
   );
