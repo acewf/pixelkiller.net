@@ -13,8 +13,8 @@ export function EraList() {
             <a href={`#era-${ch.id}`} data-swatch={ch.id}>
               <span>
                 <b>{pad(ch.n)}</b>
-                <span className="pk-era-list__sep"> · </span>
-                <span className="pk-era-list__years">{chapterYears(ch)}</span>
+                <span className="max-tab:hidden"> · </span>
+                <span className="max-tab:block">{chapterYears(ch)}</span>
               </span>
               <span className="sr-only">, </span>
               <strong>{ch.name}</strong>

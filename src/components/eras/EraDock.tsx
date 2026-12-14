@@ -25,15 +25,15 @@ export function EraDock({ project }: { project: Project }) {
   const index = layer * 9 + cz * 3 + cx;
   return (
     <div className="pk-dock">
-      <div className="pk-dock__scene">
-        <div className="pk-dock__plate" aria-hidden="true">
+      <div className="pk-dock__scene relative h-[60svh] min-h-[320px] overflow-hidden max-wide:-mx-[clamp(16px,4vw,48px)] max-wide:h-[46svh] max-wide:min-h-[280px]">
+        <div className="pk-dock__plate absolute inset-0 grid place-items-center p-[6%] text-ink" aria-hidden="true">
           {eraPlate(ch.id)}
         </div>
         <EraStage era={ch.id} />
       </div>
-      <div className="pk-dock__under">
-        <p className="pk-dock__cell label-mono">
-          <span className="pk-dock__plan" aria-hidden="true">
+      <div className="pk-dock__under flex flex-col items-start">
+        <p className="label-mono mt-[18px] inline-flex items-center gap-3 text-muted">
+          <span className="pk-dock__plan grid grid-cols-[repeat(3,9px)] gap-0.5" aria-hidden="true">
             {AXES.flatMap((z) =>
               AXES.map((x) => {
                 const state =

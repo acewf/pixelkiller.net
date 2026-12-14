@@ -72,10 +72,13 @@ const CONFIGS = args.quick
 /** In the page: a key and a `prop:value` list for every element and its drawn pseudo-elements. */
 function snapshot(rootSelector) {
   const out = {};
+  // Elements that never render (script, style, template…) are left out of the index: the RSC payload is split into
+  // a varying number of inline scripts, and counting them would shift every later sibling's key.
+  const SILENT = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "LINK", "META"]);
   const keyOf = (el) => {
     const parts = [];
     for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
-      const i = Array.prototype.indexOf.call(e.parentElement?.children ?? [], e);
+      const i = [...(e.parentElement?.children ?? [])].filter((c) => !SILENT.has(c.tagName)).indexOf(e);
       parts.push(`${e.tagName.toLowerCase()}${e.id ? "#" + e.id : ""}:${i}`);
     }
     return parts.reverse().join(">");
@@ -85,8 +88,10 @@ function snapshot(rootSelector) {
   const kebab = (p) => p.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
   const animated = (el, pseudo) => {
     const out = new Set();
-    for (const a of el.getAnimations?.() ?? []) {
-      if ((a.effect?.pseudoElement ?? null) !== pseudo || a.playState !== "running") continue;
+    // Without `subtree`, getAnimations() leaves out the element's own ::before / ::after; with it, descendants come
+    // too, so keep only the animations whose target is this element and whose pseudo-element is the one read.
+    for (const a of el.getAnimations?.({ subtree: true }) ?? []) {
+      if (a.effect?.target !== el || (a.effect?.pseudoElement ?? null) !== pseudo || a.playState !== "running") continue;
       for (const kf of a.effect.getKeyframes()) for (const k of Object.keys(kf)) out.add(kebab(k));
     }
     return out;

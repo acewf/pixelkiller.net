@@ -62,9 +62,9 @@ export default async function ProjectPanel({ params }: { params: Promise<Params>
           data-era={ch.id}
           data-swatch={ch.id}
           data-light={ch.light ? "" : undefined}
-          className="pk-era pk-project"
+          className="pk-era pk-project pt-[136px] text-ink"
         >
-          <div className="shell pk-project__grid">
+          <div className="shell pk-project__grid grid gap-9 wide:grid-cols-[minmax(0,1fr)_45%] wide:grid-rows-[auto_1fr] wide:gap-x-[clamp(32px,4vw,72px)] wide:gap-y-3">
             <div className="pk-project__head">
               <TransitionLink
                 href="/"
@@ -82,9 +82,9 @@ export default async function ProjectPanel({ params }: { params: Promise<Params>
               </p>
               <EraTitle as="h1" panel era={ch.id} text={project.title} accent={accent} id="panel-title" className="pk-project__title" />
               {figure && (
-                <p className="pk-figure">
-                  <span className="label-mono pk-figure__label">{work.labels.outcome}</span>
-                  <span className="pk-figure__value">{figure}</span>
+                <p className="mt-7 grid gap-2">
+                  <span className="label-mono text-muted">{work.labels.outcome}</span>
+                  <span className="pk-figure__value font-mono text-[clamp(44px,7vw,112px)] leading-none font-medium tracking-[-0.05em] tabular-nums">{figure}</span>
                 </p>
               )}
             </div>

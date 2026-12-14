@@ -23,12 +23,12 @@ export function NextBand({ from, to }: { from: Project; to: Project }) {
       {ramp && (
         <div
           aria-hidden="true"
-          className="pk-next__ramp"
+          className="pk-next__ramp relative h-[clamp(120px,22svh,240px)]"
           data-ramp={ramp.dir}
           data-ramp-era={ramp.era}
         >
-          <i className="pk-next__edge" data-edge="top" data-swatch={a.id} />
-          <i className="pk-next__edge" data-edge="bottom" data-swatch={b.id} />
+          <i className="pk-next__edge absolute inset-x-0 top-0 h-[14%]" data-edge="top" data-swatch={a.id} />
+          <i className="pk-next__edge absolute inset-x-0 bottom-0 h-[14%]" data-edge="bottom" data-swatch={b.id} />
         </div>
       )}
       <section
@@ -36,18 +36,19 @@ export function NextBand({ from, to }: { from: Project; to: Project }) {
         data-swatch={b.id}
         data-light={b.light ? "" : undefined}
         aria-label={wraps ? work.panel.start : work.panel.next}
-        className="pk-era pk-next"
+        className="pk-era pk-next text-ink"
       >
-        <TransitionLink href={`/work/${to.slug}`} slug={to.slug} ret="next" className="pk-next__link shell">
-          <span className="pk-next__meta label-mono">
-            <span className="pk-next__label">{wraps ? work.panel.start : work.panel.next}</span>
+        <TransitionLink href={`/work/${to.slug}`} slug={to.slug} ret="next" className="pk-next__link shell grid gap-4 py-[clamp(56px,8vw,112px)]">
+          <span className="pk-next__meta label-mono flex flex-wrap gap-x-[0.6em] gap-y-0 text-muted">
+            <span className="font-normal text-accent">{wraps ? work.panel.start : work.panel.next}</span>
             <span>
               · {work.eras.meta} <b>{pad(b.n)}</b> / {pad(career.chapters.length)} · {b.name}
             </span>
           </span>
-          <span className="pk-next__title">
+          <span className="font-display text-[clamp(40px,6.6vw,96px)] leading-[0.95] font-[780] font-stretch-118% tracking-[-0.03em] text-balance">
             {to.title}
-            <ArrowRight className="pk-next__arrow pk-arrow" />
+            {/* The arrow rides the title's last line. */}
+            <ArrowRight className="pk-next__arrow pk-arrow ml-[0.25em] size-[0.62em] align-[-0.02em]" />
           </span>
         </TransitionLink>
       </section>
