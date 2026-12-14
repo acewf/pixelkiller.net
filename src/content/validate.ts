@@ -123,7 +123,7 @@ export function assertContent(site: SiteContent): void {
   for (const item of items) {
     if (craftIds.has(item.id)) fail(`duplicate craft id "${item.id}"`);
     craftIds.add(item.id);
-    if (item.try !== undefined && item.try.trim() === "") fail(`craft item "${item.id}" has an empty "try"`);
+    if (strings(item.demo).some((text) => text.trim() === "")) fail(`craft item "${item.id}" has an empty demo string`);
     for (const text of strings(item)) {
       for (const [, token] of text.matchAll(/\{([^{}]*)\}/g)) {
         if (!isCraftFactKey(token)) fail(`craft item "${item.id}" uses unknown token "{${token}}"`);

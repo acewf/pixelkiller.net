@@ -30,6 +30,8 @@ export interface ChromeSnapshot {
   ground: ChromeGround | null;
   /** Each era's build (0..1, newest first) while the era stage draws them; null where it does not run (builds read 1). */
   builds: readonly number[] | null;
+  /** A short answer the readout shows over everything else (`COPIED`), or null. */
+  notice: string | null;
 }
 
 export interface ChromeEra {
@@ -133,6 +135,7 @@ function createChromeState() {
     era: null,
     ground: null,
     builds: null,
+    notice: null,
   };
   const listeners = new Set<Listener>();
   const set = (next: Partial<ChromeSnapshot>) => {
@@ -163,6 +166,10 @@ function createChromeState() {
       const now = snapshot.builds;
       if (now === builds || (now && builds && now.length === builds.length && now.every((b, i) => b === builds[i]))) return;
       set({ builds });
+    },
+    /** A short answer for the readout (Contact's email copy), or null to clear it. */
+    setNotice: (notice: string | null) => {
+      if (snapshot.notice !== notice) set({ notice });
     },
     /** The ground under the chrome (components/eras/ground.ts calls this), or null where the page sets none. */
     setGround: (ground: ChromeGround | null) => {

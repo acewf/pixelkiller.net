@@ -1,12 +1,19 @@
 import type { CSSProperties } from "react";
+import type { When } from "@/content/career";
 import { formatRange } from "@/content/format";
 import { site } from "@/content/site";
 import { ERAS } from "@/theme/eras";
 import { pad, SectionLabel } from "../SectionLabel";
+import { RolesSync } from "./RolesSync";
+
+/** A date as a fractional year; a missing month reads as January. */
+const at = (w: When) => w.year + ((w.month ?? 1) - 1) / 12;
 
 /**
  * Roles as a compact index: one line per job, era by era, newest first, each linking to the era that holds
- * it. A short role folded into an era follows the era's own role, marked.
+ * it. A short role folded into an era follows the era's own role, marked. Beside it on wide screens, the same
+ * jobs on a vertical timeline (newest year at the top, a tick a year): a bar per job in its era's colour, the folded
+ * ones hollow beside their era's. A row and its bar light together.
  */
 export function Roles() {
   const { roles, career, months } = site;
@@ -15,6 +22,14 @@ export function Roles() {
     ...ch.roles.map((id) => ({ role: byId.get(id)!, ch, folded: false })),
     ...ch.also.map((id) => ({ role: byId.get(id)!, ch, folded: true })),
   ]);
+
+  // The axis runs from the end of the latest year any job touches down to the start of the first job's year.
+  const first = Math.min(...career.roles.map((r) => r.start.year));
+  const last = Math.max(...career.roles.flatMap((r) => [r.start.year, r.end?.year ?? r.start.year]));
+  const top = last + 1;
+  const y = (t: number) => `${(((top - t) / (top - first)) * 100).toFixed(3)}%`;
+  const years = Array.from({ length: top - first }, (_, i) => last - i);
+
   return (
     <section id={roles.id} aria-labelledby="roles-title">
       <div className="shell section-y">
@@ -26,26 +41,65 @@ export function Roles() {
           {roles.title}
         </h2>
         <p className="max-w-[60ch] text-[19px] leading-[1.5] text-pretty text-ink-soft">{roles.intro}</p>
-        <ol className="pk-roles">
-          {lines.map(({ role, ch, folded }) => {
-            return (
-              <li key={role.id} data-now={role.end === null ? "" : undefined} data-fold={folded ? "" : undefined}>
+        <RolesSync className="pk-roles-grid">
+          <ol className="pk-roles">
+            {lines.map(({ role, ch, folded }) => (
+              <li
+                key={role.id}
+                data-role={role.id}
+                data-now={role.end === null ? "" : undefined}
+                data-fold={folded ? "" : undefined}
+                style={{ "--dot": ERAS[ch.id].dot } as CSSProperties}
+              >
                 <p className="pk-roles__when label-mono">{formatRange(role.start, role.end, months, roles.present)}</p>
                 <h3 className="pk-roles__title">
-                  {role.org} <span>{role.title}</span>
+                  {role.org}
+                  <span className="sr-only">, </span> <span className="pk-roles__role">{role.title}</span>
                 </h3>
-                <a
-                  href={`#era-${ch.id}`}
-                  className="pk-roles__to label-mono"
-                  style={{ "--dot": ERAS[ch.id].dot } as CSSProperties}
-                >
+                <a href={`#era-${ch.id}`} className="pk-roles__to label-mono">
                   {(folded ? roles.foldedLink : roles.eraLink).replace("{n}", pad(ch.n))}
                   <span className="sr-only">, {ch.name}</span>
                 </a>
               </li>
-            );
-          })}
-        </ol>
+            ))}
+          </ol>
+          <nav className="pk-gantt" aria-label={roles.timelineLabel}>
+            <div className="pk-gantt__axis" aria-hidden="true">
+              {years.map((year) => (
+                <span key={year} className="pk-gantt__year" style={{ "--y": y(year), "--mid": y(year + 0.5) } as CSSProperties}>
+                  <i>{year}</i>
+                </span>
+              ))}
+            </div>
+            <ul className="pk-gantt__bars">
+              {lines.map(({ role, ch, folded }) => {
+                const from = role.end ? at(role.end) : top;
+                const to = at(role.start);
+                return (
+                  <li
+                    key={role.id}
+                    data-role={role.id}
+                    data-fold={folded ? "" : undefined}
+                    style={{ "--y0": y(from), "--y1": y(to), "--dot": ERAS[ch.id].dot } as CSSProperties}
+                  >
+                    <i className="pk-gantt__fill" aria-hidden="true" />
+                    <a href={`#era-${ch.id}`} className="pk-gantt__bar">
+                      <span className="sr-only">
+                        {role.org}, {role.title}, {formatRange(role.start, role.end, months, roles.present)},{" "}
+                        {folded && `${roles.foldedLink.replace("{n}", pad(ch.n))}, ${ch.name}`}
+                      </span>
+                      {!folded && (
+                        <span className="pk-gantt__label label-mono">
+                          {pad(ch.n)} {ch.name}
+                        </span>
+                      )}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        </RolesSync>
       </div>
     </section>
   );
