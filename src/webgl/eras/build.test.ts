@@ -38,11 +38,12 @@ function layout(vh: number, narrow: boolean): Extent[] {
 
 /**
  * `handOver`: the length (in screens) of a hand-over between two dark eras. A phone's corridors are short (20 svh), so
- * its hand-overs run about a quarter of a screen, and two eras' builds can both pass 0.5 for a moment.
+ * its hand-overs run about a quarter of a screen, and the two eras of a hand-over can both pass 0.5 for a moment
+ * (`overlap`): never any other pair, and only inside their hand-over.
  */
 const SIZES = [
-  { name: "1440 x 900", vh: 900, narrow: false, handOver: [0.75, 1.2] },
-  { name: "390 x 844", vh: 844, narrow: true, handOver: [0.2, 0.35] },
+  { name: "1440 x 900", vh: 900, narrow: false, handOver: [0.75, 1.2], overlap: false },
+  { name: "390 x 844", vh: 844, narrow: true, handOver: [0.2, 0.35], overlap: true },
 ];
 
 describe("an era's build", () => {
@@ -72,16 +73,24 @@ describe("an era's build", () => {
   });
 
   for (const size of SIZES) {
-    // A phone's corridors are too short to keep two builds apart: see SIZES.
-    if (!size.narrow)
-      it(`never has two eras both above 0.5 at ${size.name}, with the shipped corridors`, () => {
-        const eras = layout(size.vh, size.narrow);
-        const end = eras[eras.length - 1].bot + 2 * size.vh;
-        for (let c = 0; c < end; c += 4) {
-          const ws = eras.map((e) => wAt(e, c, size.vh));
-          expect(ws.filter((w) => w > 0.5).length, `at ${c}: ${ws.map((w) => w.toFixed(2)).join(" ")}`).toBeLessThanOrEqual(1);
+    it(`keeps two eras both above 0.5 ${size.overlap ? "to the two of a hand-over, inside it," : "from ever happening"} at ${size.name}, with the shipped corridors`, () => {
+      const eras = layout(size.vh, size.narrow);
+      const end = eras[eras.length - 1].bot + 2 * size.vh;
+      for (let c = 0; c < end; c += 4) {
+        const ws = eras.map((e) => wAt(e, c, size.vh));
+        const above = ws.flatMap((w, i) => (w > 0.5 ? [i] : []));
+        const at = `at ${c}: ${ws.map((w) => w.toFixed(2)).join(" ")}`;
+        if (!size.overlap || above.length < 2) {
+          expect(above.length, at).toBeLessThanOrEqual(1);
+          continue;
         }
-      });
+        expect(above.length, at).toBe(2);
+        expect(above[1] - above[0], `${at}: neighbours`).toBe(1);
+        const [a, b] = hSpan(eras[above[0]], eras[above[1]], size.vh);
+        expect(c, `${at}: inside their hand-over`).toBeGreaterThanOrEqual(a);
+        expect(c, `${at}: inside their hand-over`).toBeLessThanOrEqual(b);
+      }
+    });
 
     it(`orders the ten hand-overs at ${size.name}: each starts before it ends, and ends before the next starts`, () => {
       const eras = layout(size.vh, size.narrow);
