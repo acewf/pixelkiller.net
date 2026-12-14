@@ -13,7 +13,7 @@ export function Craft() {
   const { craft } = site;
   return (
     <section id={craft.id} aria-labelledby="craft-title">
-      <div className="shell section-y">
+      <div className="shell pt-[clamp(88px,10vw,152px)] pb-[clamp(56px,7.8vw,120px)]">
         <SectionLabel meta={craft} />
         <h2
           id="craft-title"

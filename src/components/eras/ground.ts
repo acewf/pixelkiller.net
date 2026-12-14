@@ -146,6 +146,11 @@ export function remeasureGround(): void {
   for (const remeasure of watches) remeasure();
 }
 
+/** Where the readout keeps its full line: the hero and Work's eras, whose text stands clear of the bottom right. Anywhere else (the sections' columns, a project page) it shrinks to the kill count and the sound toggle, so it sits over little of what is read. */
+const FULL_HUD = ["top", "work"] as const;
+/** Below this width the full line (500px) reaches the era's text column, so Work compacts too. */
+const FULL_HUD_IN_WORK = 1280;
+
 const VARS = ["--chrome-top", "--chrome-mid", "--chrome-bot", "--hdr-ground", "--hdr-ink", "--ro-ground", "--ro-ink"] as const;
 
 /**
@@ -177,6 +182,13 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
     write("--hdr-ink", c.header.ink);
     write("--ro-ground", c.readout ? rgbToCss(c.readout.color) : null);
     write("--ro-ink", c.readout ? c.readout.ink : null);
+    const hudY = window.innerHeight - 23;
+    const full = FULL_HUD.some((id) => {
+      if (id === "work" && window.innerWidth < FULL_HUD_IN_WORK) return false;
+      const r = document.getElementById(id)?.getBoundingClientRect();
+      return !!r && r.top <= hudY && r.bottom > hudY;
+    });
+    if (root.dataset.hud !== (full ? "full" : "compact")) root.dataset.hud = full ? "full" : "compact";
     chromeState.setGround({ top: rgbToCss(c.under.top), mid: rgbToCss(c.under.mid), bot: rgbToCss(c.under.bot) });
   };
   const schedule = () => {
@@ -203,6 +215,7 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
     window.removeEventListener("scroll", schedule);
     window.removeEventListener("resize", remeasure);
     for (const name of VARS) write(name, null);
+    delete root.dataset.hud;
     chromeState.setGround(null);
   };
 }
