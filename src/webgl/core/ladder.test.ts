@@ -78,6 +78,49 @@ describe("cadence by coefficient of variation", () => {
   });
 });
 
+describe("late-frame share", () => {
+  // Spreads lateCount late frames evenly over the 30-frame window.
+  const spread = (lateCount: number, lateMs: number, ms = 16.7) => (i: number) => ({
+    interval: Math.floor(((i + 1) * lateCount) / 30) > Math.floor((i * lateCount) / 30) ? lateMs / 1000 : ms / 1000,
+    cpu: 2,
+    gpu: null,
+  });
+
+  it("asks for a trial at 85% 16.7 ms and 15% 33 ms, where the median says hold", () => {
+    expect(decide(run(30, spread(5, 33)))).toBe("trial");
+    expect(decide(run(30, spread(5, 50)))).toBe("trial");
+  });
+
+  it("holds at 93% 16.7 ms and 7% 33 ms", () => {
+    expect(decide(run(30, spread(2, 33)))).toBe("hold");
+  });
+
+  it("does not false-trigger on a steady 120 Hz display, or its occasional 16.7 ms frame", () => {
+    expect(decide(run(30, () => ({ interval: 0.0083, cpu: 2, gpu: null })))).toBe("hold");
+    expect(decide(run(30, spread(6, 16.7, 8.3)))).toBe("hold");
+  });
+
+  it("reverts a trial whose late share does not improve", () => {
+    const ladder = createLadder();
+    expect(feed(ladder, spread(5, 33))).toBe("down");
+    expect(feed(ladder, spread(5, 33))).toBe("up");
+    expect(feed(ladder, spread(5, 33))).toBe("hold");
+  });
+
+  it("reverts a trial whose late share falls by less than a third", () => {
+    const ladder = createLadder();
+    expect(feed(ladder, spread(6, 33))).toBe("down");
+    expect(feed(ladder, spread(5, 33))).toBe("up");
+  });
+
+  it("keeps a trial whose late share drops, though the median is unchanged", () => {
+    const ladder = createLadder();
+    expect(feed(ladder, spread(5, 33))).toBe("down");
+    expect(feed(ladder, spread(1, 33))).toBe("hold");
+    expect(ladder.trialing).toBe(false);
+  });
+});
+
 describe("ladder", () => {
   it("clamps one long stall instead of resetting the window", () => {
     const ladder = createLadder();
