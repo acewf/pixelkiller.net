@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { site } from "../../content/site";
-import { cellLine, cellNumber, chromeState, cursorLabel, readoutLine, readoutParts } from "./chromeState";
+import { cellChip, cellLine, cellNumber, chromeState, cursorLabel, readoutLine, readoutParts } from "./chromeState";
 
 const copy = site.chrome;
 
@@ -103,5 +103,18 @@ describe("readout notice", () => {
     chromeState.setNotice(null);
     off();
     expect(seen).toEqual(["Copied", null]);
+  });
+});
+
+describe("cellChip", () => {
+  it("names a project cell's era, its number and its years", () => {
+    // Square Enix game sites: cell [2, 2, 2].
+    expect(cellChip(26, "Now")).toEqual({ text: "03 · Square Enix · 2018–25", era: "square-enix" });
+    // Undrd Control, the open role: cell [0, 2, 2].
+    expect(cellChip(24, "Now")?.text).toMatch(/^01 · Undrd · \d{4}–Now$/);
+  });
+  it("is null over a hollow cell", () => {
+    expect(cellChip(13, "Now")).toBeNull();
+    expect(cellChip(0, "Now")).toBeNull();
   });
 });

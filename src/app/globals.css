@@ -255,6 +255,49 @@
   }
 }
 
+/* The intro (#28): the hero's type holds while the cube's cells land, and rises on the beat the last one does. Held,
+   each line is wholly out of its mask (never half-revealed), so a page that holds (`data-hold`, from the head script)
+   rises from there; the rest fade in from nothing. Leaving "load" swaps the animation's name, so it starts afresh,
+   staggered, on that beat. Should nothing move the intro on, the held animations run anyway after the loader's cap. */
+html[data-hold] #top .line-mask > span {
+  animation-name: pk-rise-in;
+}
+
+html[data-intro="load"] #top .line-mask > span {
+  animation-name: pk-rise-late;
+  animation-delay: calc(var(--pk-dur-6) * 2);
+}
+
+html[data-intro="load"] #top .fade-in {
+  animation-name: pk-fade-late;
+  animation-delay: calc(var(--pk-dur-6) * 2);
+}
+
+@keyframes pk-rise-in {
+  from {
+    transform: translateY(120%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes pk-rise-late {
+  from {
+    transform: translateY(120%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes pk-fade-late {
+  from {
+    opacity: 0;
+    translate: 14px 0;
+  }
+}
+
 @keyframes pk-rise {
   from {
     /* Starts partly inside the mask so the headline paints at t=0 (it is the LCP element). */
@@ -1148,8 +1191,8 @@ html:is([data-tier="css"], [data-gl="off"]) .css-hero {
 
 @keyframes pk-plan-flash {
   from {
-    border-color: var(--pk-accent);
-    background: var(--pk-accent);
+    border-color: var(--c, var(--pk-accent));
+    background: var(--c, var(--pk-accent));
   }
 }
 
@@ -1216,6 +1259,142 @@ html:is([data-tier="css"], [data-gl="off"])[data-intro="load"] .css-hero__cube {
 
 @keyframes pk-hero-leave {
   to { translate: 0 50svh; opacity: 0; }
+}
+
+/* The intro's count, the hero of the load (#28): `09 / 27`, the count large, over the cube while its cells land. The scene
+   says where the cube is (--ix, --iy); the css tier's hero leaves it over its plan. Gone as the last cell lands. It is
+   the hero's, so a page opened further down never shows it. */
+.pk-intro-count {
+  position: absolute;
+  /* Until the scene says, where the cube stands over the era stage's plan (scene/camera.ts). */
+  left: var(--ix, 71%);
+  top: var(--iy, 53svh);
+  z-index: 1;
+  margin: 0;
+  translate: -50% -50%;
+  font-family: var(--font-mono);
+  font-size: clamp(56px, 6.7vw, 96px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--pk-ink);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* The total rides small at the count's shoulder, so the count fits the cube's column beside the headline. */
+.pk-intro-count__of {
+  margin-left: 0.12em;
+  vertical-align: 0.62em;
+  font-size: 0.26em;
+  letter-spacing: 0.08em;
+  color: var(--pk-muted);
+}
+
+html[data-intro="load"] .pk-intro-count {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (max-width: 899.98px) {
+  .pk-intro-count {
+    left: var(--ix, 50%);
+    top: var(--iy, 28svh);
+  }
+}
+
+html:is([data-tier="css"], [data-gl="off"]) .pk-intro-count {
+  left: 72%;
+  top: 45%;
+}
+
+@media (max-width: 719.98px) {
+  html:is([data-tier="css"], [data-gl="off"]) .pk-intro-count {
+    left: 50%;
+    top: 27%;
+  }
+}
+
+/* The career cube in SVG, coloured by era (ScoreCube): the css tier's hero, and Contact's scoreboard. */
+.pk-score polygon {
+  fill: var(--pk-ink);
+  stroke: var(--c, transparent);
+  stroke-width: 0.05;
+  stroke-linejoin: round;
+}
+
+.pk-score--index [data-face="top"] {
+  fill: color-mix(in srgb, var(--c, var(--pk-ink)) 20%, var(--pk-ink));
+}
+
+.pk-score--index [data-face="z"] {
+  fill: var(--pk-muted);
+}
+
+.pk-score--index [data-face="x"] {
+  fill: color-mix(in srgb, var(--pk-ink) 40%, transparent);
+}
+
+.pk-score--score polygon,
+.pk-score [data-signal] {
+  fill: var(--c);
+}
+
+.pk-score--score [data-face="z"],
+.pk-score [data-signal][data-face="z"] {
+  fill: color-mix(in srgb, var(--c) 72%, var(--pk-ground));
+}
+
+.pk-score--score [data-face="x"],
+.pk-score [data-signal][data-face="x"] {
+  fill: color-mix(in srgb, var(--c) 48%, var(--pk-ground));
+}
+
+.pk-score [data-signal] {
+  --c: var(--pk-accent);
+}
+
+.pk-score polygon:is([data-hollow], [data-killed]) {
+  fill: none;
+  stroke-width: 0.07;
+}
+
+.pk-score polygon[data-hollow] {
+  stroke: color-mix(in srgb, var(--pk-ink) 40%, transparent);
+}
+
+/* A cell killed this visit: hollow, its era's colour broken into a cracked outline. */
+.pk-score polygon[data-killed] {
+  stroke-dasharray: 0.34 0.1 0.12 0.1;
+}
+
+/* Contact's box for the cube: the WebGL tiers draw it on the hero's canvas, the css tier shows the SVG. */
+.pk-finale {
+  flex: none;
+  width: clamp(200px, 22vw, 320px);
+  aspect-ratio: 0.871;
+  margin-inline: auto;
+  pointer-events: none;
+}
+
+.pk-finale > svg {
+  display: none;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+html:is([data-tier="css"], [data-gl="off"]) .pk-finale > svg {
+  display: block;
+}
+
+@media (min-width: 900px) {
+  .pk-finale {
+    margin-inline: 0;
+  }
 }
 
 /* ------------------------------------------------------------------- stage --
@@ -1500,6 +1679,16 @@ html[data-cursor="on"] .pk-cursor {
   color: var(--cur-face);
   background: var(--cur-halo);
   will-change: transform;
+}
+
+/* The era the hovered cell's colour stands for (#28), under the action: a mono chip in the era's colour. */
+.pk-cursor__chip {
+  display: block;
+  margin: 4px -5px -3px;
+  padding: 3px 5px 3px 4px;
+  border-left: 2px solid var(--chip);
+  color: var(--chip);
+  background: rgb(7 8 10 / 0.86);
 }
 
 @media (prefers-reduced-motion: reduce), (pointer: coarse), (hover: none) {
@@ -2158,6 +2347,11 @@ main {
 
 main > #work ~ section {
   background-color: var(--pk-ground);
+}
+
+/* Contact lets the hero's canvas through: the cube returns there as the visit's scoreboard (#28, CubeStage). */
+html:not([data-tier="css"], [data-gl="off"]) main > #work ~ #contact {
+  background-color: transparent;
 }
 
 .pk-era-stage {

@@ -1,4 +1,4 @@
-import { dur } from "../../motion/tokens";
+import { stepSpring, type SpringOptions } from "../../motion/spring";
 import { BASE_POSE, NARROW, TANF, viewFor } from "../eras/camera";
 import { FLOOR, HERO_ZOOM, UNIT } from "./handoff";
 
@@ -25,10 +25,11 @@ export const MOBILE_WIDTH = 720;
 /** The camera looks at the plan's centre on the floor, as the era stage's does. */
 const TARGET: Vec3 = [0, FLOOR, 0];
 
-/** Pointer parallax, in degrees at the edge of the viewport, eased over ~300 ms. */
-const PARALLAX_YAW = rad(9);
-const PARALLAX_PITCH = rad(3);
-const PARALLAX_TAU = dur[3] / 1000;
+/** The pointer tilts the cube up to 8 degrees each way at the edge of the viewport, on a spring (#28). */
+const PARALLAX_YAW = rad(8);
+const PARALLAX_PITCH = rad(8);
+/** A little softer than the cursor's ticks, with a small overshoot. */
+const TILT_SPRING: SpringOptions = { stiffness: 110, damping: 0.68 };
 
 /** Drag: radians per pixel, the orbit limits, and the spring that brings it home. */
 const DRAG_RATE = 0.006;
@@ -237,7 +238,7 @@ export function poseCamera({ aspect, cssWidth, scroll, stacked, fit = 1, lift = 
 export function createCameraRig(): CameraRig {
   let introTilt = 1;
   const target = { x: 0, y: 0 };
-  const parallax = { x: 0, y: 0 };
+  const parallax = { x: { value: 0, velocity: 0 }, y: { value: 0, velocity: 0 } };
   const drag = { yaw: 0, pitch: 0, vYaw: 0, vPitch: 0, active: false };
   const offsets = { yaw: 0, pitch: 0 };
 
@@ -262,13 +263,12 @@ export function createCameraRig(): CameraRig {
     },
     step(dt, still) {
       if (still) {
-        parallax.x = 0;
-        parallax.y = 0;
+        parallax.x = { value: 0, velocity: 0 };
+        parallax.y = { value: 0, velocity: 0 };
         drag.yaw = drag.pitch = drag.vYaw = drag.vPitch = 0;
       } else {
-        const k = 1 - Math.exp(-dt / PARALLAX_TAU);
-        parallax.x += (target.x - parallax.x) * k;
-        parallax.y += (target.y - parallax.y) * k;
+        stepSpring(parallax.x, target.x, dt, TILT_SPRING);
+        stepSpring(parallax.y, target.y, dt, TILT_SPRING);
         if (!drag.active) {
           // Sub-stepped so a long frame cannot make the spring explode.
           const steps = Math.max(1, Math.ceil(dt / 0.008));
@@ -281,8 +281,8 @@ export function createCameraRig(): CameraRig {
           }
         }
       }
-      offsets.yaw = parallax.x * PARALLAX_YAW + drag.yaw;
-      offsets.pitch = parallax.y * PARALLAX_PITCH + drag.pitch;
+      offsets.yaw = parallax.x.value * PARALLAX_YAW + drag.yaw;
+      offsets.pitch = parallax.y.value * PARALLAX_PITCH + drag.pitch;
     },
     setIntro(tilt) {
       introTilt = clamp(tilt);

@@ -44,6 +44,12 @@ describe("fill order", () => {
     expect(new Set(order).size).toBe(27);
     expect(order.slice(0, 3)).toEqual([18, 9, 0]);
   });
+  it("holds the orange cell back to land last", () => {
+    const order = fillOrder(24);
+    expect(new Set(order).size).toBe(27);
+    expect(order[26]).toBe(24);
+    expect(order.slice(0, 3)).toEqual([18, 9, 0]);
+  });
 });
 
 describe("loader", () => {
