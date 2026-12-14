@@ -1000,10 +1000,11 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         // --w on each section (1 under reduced motion: every type accent in full), and the builds for the readout.
         // Only on the sections on screen: some accents change a title's width, and a section re-laid out off screen
         // above would move what the visitor is reading (a deep link lands, and stays, where it landed).
-        // Docked, the page's own `--w` (1) stands, and the chrome reports no builds.
+        // Docked, the page's own `--w` (1) stands, and the chrome reports no builds. To two places: a finer step restyles
+        // the section on nearly every frame of a build for no change that can be seen.
         slots.forEach((s, i) => {
           if (fixed) return;
-          const v = wNow[i].toFixed(3);
+          const v = wNow[i].toFixed(2);
           const onScreen = s.ext.bot > sy - 0.1 * vh && s.ext.top < sy + 1.1 * vh;
           if (onScreen && v !== s.written) {
             s.written = v;
