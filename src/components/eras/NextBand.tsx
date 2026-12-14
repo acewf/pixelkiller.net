@@ -48,7 +48,7 @@ export function NextBand({ from, to }: { from: Project; to: Project }) {
           <span className="font-display text-[clamp(40px,6.6vw,96px)] leading-[0.95] font-[780] font-stretch-118% tracking-[-0.03em] text-balance">
             {to.title}
             {/* The arrow rides the title's last line. */}
-            <ArrowRight className="pk-next__arrow pk-arrow ml-[0.25em] size-[0.62em] align-[-0.02em]" />
+            <ArrowRight className="pk-next__arrow pk-arrow block ml-[0.25em] size-[0.62em] align-[-0.02em] motion-safe:transition-[translate] motion-safe:duration-(--pk-dur-3) motion-safe:ease-(--pk-ease-snap)" />
           </span>
         </TransitionLink>
       </section>

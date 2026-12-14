@@ -79,13 +79,6 @@
    Every revealed element is fully visible by default; animation only runs where
    the browser supports scroll-driven timelines and the visitor allows motion. */
 @layer components {
-  .line-mask {
-    display: block;
-    overflow: hidden;
-    padding-bottom: 0.1em;
-    margin-bottom: -0.1em;
-  }
-
   .line-mask > span {
     display: block;
     animation: pk-rise var(--pk-dur-5) var(--pk-ease-out) both;
@@ -101,10 +94,6 @@
 
   .line-mask:nth-child(n + 4) > span {
     animation-delay: calc(var(--pk-stagger-line) * 3);
-  }
-
-  .fade-in {
-    animation: pk-fade var(--pk-dur-5) var(--pk-ease-out) calc(var(--pk-stagger-line) * 5) both;
   }
 
   .word-reveal {

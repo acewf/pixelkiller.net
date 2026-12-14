@@ -24,7 +24,7 @@ export function PlanView() {
   const byCell = new Map(career.projects.map((p) => [p.cell.join(","), p]));
   const layers = [...career.eras].sort((a, b) => b.layer - a.layer);
   return (
-    <nav aria-label={hero.plan.label} data-hero-safe className="pk-plan fade-in">
+    <nav aria-label={hero.plan.label} data-hero-safe className="pk-plan fade-in animate-[pk-fade_var(--pk-dur-5)_var(--pk-ease-out)_calc(var(--pk-stagger-line)*5)_both]">
       <ol className="pk-plan__layers">
         {layers.map((era) => (
           <li key={era.id} className="pk-plan__layer">

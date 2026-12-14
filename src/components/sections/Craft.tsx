@@ -67,7 +67,7 @@ export function Craft() {
                     >
                       {item.link.label}
                       <span className="sr-only"> {site.newTab}</span>
-                      <ArrowUpRight className="pk-arrow pk-arrow--ne size-3.5" />
+                      <ArrowUpRight className="pk-arrow pk-arrow--ne block size-3.5 motion-safe:transition-[translate] motion-safe:duration-(--pk-dur-3) motion-safe:ease-(--pk-ease-snap)" />
                     </a>
                   )}
                 </div>

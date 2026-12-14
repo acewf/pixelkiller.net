@@ -52,35 +52,35 @@ export function Hero() {
       <div className="shell relative z-[2] flex flex-1 flex-col justify-end pt-[168px] pb-[104px]">
         {/* Below 900 px the cube stands here, above the type, and scrolls away with the hero (CubeStage, eras/fold). */}
         <div className="pk-slot pk-slot--hero" data-slot="hero" aria-hidden="true" />
-        <p data-hero-safe className="fade-in label-mono mb-[22px] w-fit text-muted">{hero.eyebrow}</p>
+        <p data-hero-safe className="fade-in label-mono mb-[22px] w-fit text-muted animate-[pk-fade_var(--pk-dur-5)_var(--pk-ease-out)_calc(var(--pk-stagger-line)*5)_both]">{hero.eyebrow}</p>
         <h1
           id="hero-title"
           data-hero-safe
           className="w-fit max-w-full font-display text-hero font-[780] [font-stretch:118%]"
         >
           {hero.titleLines.map((line) => (
-            <span key={line} className="line-mask">
+            <span key={line} className="line-mask mb-[-0.1em] block overflow-hidden pb-[0.1em]">
               <span>{line}</span>
             </span>
           ))}
         </h1>
 
         <div className="mt-9 flex flex-wrap items-start justify-between gap-x-14 gap-y-9">
-          <div data-hero-safe className="fade-in max-w-[580px] flex-[1_1_420px]">
+          <div data-hero-safe className="fade-in max-w-[580px] flex-[1_1_420px] animate-[pk-fade_var(--pk-dur-5)_var(--pk-ease-out)_calc(var(--pk-stagger-line)*5)_both]">
             <p className="text-[clamp(17px,1.35vw,19px)] leading-[1.55] text-pretty text-ink-quiet">{hero.lead}</p>
             <div className="mt-7 flex flex-wrap gap-3">
               <a
                 href={hero.primary.href}
                 data-event={hero.primary.event}
-                className="pk-btn pk-btn--primary inline-flex min-h-[52px] items-center gap-3.5 rounded-[2px] bg-accent px-[22px] text-base font-[650] text-on-accent"
+                className="pk-btn pk-btn--primary relative isolate overflow-hidden transition-[color] duration-(--pk-dur-3) ease-(--pk-ease-out) focus-visible:text-on-accent data-hover:text-on-accent motion-safe:active:scale-[0.98] inline-flex min-h-[52px] items-center gap-3.5 rounded-[2px] bg-accent px-[22px] text-base font-[650] text-on-accent"
               >
                 {hero.primary.label}
-                <ArrowRight className="pk-arrow size-[18px]" />
+                <ArrowRight className="pk-arrow block motion-safe:transition-[translate] motion-safe:duration-(--pk-dur-3) motion-safe:ease-(--pk-ease-snap) size-[18px]" />
               </a>
               <a
                 href={hero.secondary.href}
                 data-event={hero.secondary.event}
-                className="pk-btn pk-btn--ghost inline-flex min-h-[52px] items-center rounded-[2px] px-[22px] text-base font-[550] text-ink"
+                className="pk-btn relative isolate overflow-hidden transition-[color] duration-(--pk-dur-3) ease-(--pk-ease-out) focus-visible:text-on-accent data-hover:text-on-accent motion-safe:active:scale-[0.98] border border-[color-mix(in_srgb,var(--pk-line)_30%,transparent)] data-hover:border-accent inline-flex min-h-[52px] items-center rounded-[2px] px-[22px] text-base font-[550] text-ink"
               >
                 {hero.secondary.label}
               </a>

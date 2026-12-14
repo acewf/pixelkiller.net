@@ -7,26 +7,9 @@
    final frame. */
 
 /* -------------------------------------------------------------------- grain --
-   One tiled 180px noise layer, overscanned by a tile on every side so the
-   stepped translation never exposes an edge. Static under reduced motion. */
+   One tiled 180px noise layer (placed and stepped in components/chrome/Grain.tsx). */
 .pk-grain {
-  position: fixed;
-  top: -180px;
-  left: -180px;
-  width: calc(100% + 360px);
-  height: calc(100% + 360px);
-  z-index: 90;
-  pointer-events: none;
-  opacity: 0.07;
-  mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n' x='0' y='0' width='100%25' height='100%25'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='180' height='180' filter='url(%23n)'/></svg>");
-  background-size: 180px 180px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .pk-grain {
-    animation: pk-grain var(--pk-grain-cycle) steps(1, end) infinite;
-  }
 }
 
 @keyframes pk-grain {
@@ -43,22 +26,10 @@
 /* ------------------------------------------------------------------- chrome --
    Registration crosses, scroll ruler and readout. Below 720px only the corner
    marks (and the readout slot) remain. */
-.pk-chrome {
-  position: fixed;
-  z-index: 91;
-  pointer-events: none;
-  color: color-mix(in srgb, var(--pk-ink) 42%, transparent);
-}
-
-.pk-reg {
-  width: 14px;
-  height: 14px;
-}
-
-.pk-reg--tl { top: 18px; left: 18px; --i: 0; }
-.pk-reg--tr { top: 18px; right: 18px; --i: 1; }
-.pk-reg--bl { bottom: 18px; left: 18px; --i: 2; }
-.pk-reg--br { bottom: 18px; right: 18px; --i: 3; }
+.pk-reg--tl { --i: 0; }
+.pk-reg--tr { --i: 1; }
+.pk-reg--bl { --i: 2; }
+.pk-reg--br { --i: 3; }
 
 /* The chrome's ink follows the ground under it (components/eras/ground.ts writes the three tones over the
    light eras and their corridors; elsewhere they are the Signal ink). */
@@ -92,31 +63,10 @@
 }
 
 .pk-ruler {
-  top: 76px;
-  bottom: 76px;
-  left: 18px;
-  width: 22px;
-  container-type: size;
   color: color-mix(in srgb, var(--chrome-mid) 42%, transparent);
   background:
     repeating-linear-gradient(to bottom, currentColor 0 1px, transparent 1px 12px) 0 0 / 6px 100% no-repeat,
     repeating-linear-gradient(to bottom, currentColor 0 1px, transparent 1px 60px) 0 0 / 14px 100% no-repeat;
-}
-
-.pk-ruler__tick {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 22px;
-  height: 2px;
-  background: var(--pk-accent);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .pk-ruler {
-    transform-origin: 50% 0;
-    animation: pk-grow-y var(--pk-dur-4) var(--pk-ease-out) calc(var(--pk-stagger) * 4) both;
-  }
 }
 
 @keyframes pk-grow-y {
@@ -128,21 +78,6 @@
   to { translate: 0 calc(100cqh - 2px); }
 }
 
-/* The readout and the sound toggle share one chip, bottom right: the ground at 85% (the plate ground.ts writes
-   over a light era or a ramp), 6px round. They sit on one baseline; the chip clears the corner cross. */
-.pk-hud {
-  position: fixed;
-  z-index: 91;
-  right: 38px;
-  bottom: 12px;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 6px;
-  pointer-events: none;
-  isolation: isolate;
-}
-
 /* The 404 has no cells to kill and no sound: no readout or toggle. */
 html:has([data-not-found]) .pk-hud {
   display: none;
@@ -152,6 +87,8 @@ main:focus {
   outline: none;
 }
 
+/* The readout and the sound toggle share one chip (components/chrome/Chrome.tsx): the ground at 85% (the plate
+   ground.ts writes over a light era or a ramp). */
 .pk-hud::before {
   content: "";
   position: absolute;
@@ -168,15 +105,6 @@ html[style*="--ro-ground"] .pk-hud::before {
 }
 
 .pk-readout {
-  position: relative;
-  display: flex;
-  gap: 14px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  white-space: nowrap;
   color: var(--ro-ink, var(--pk-muted));
 }
 
@@ -211,16 +139,6 @@ html[style*="--ro-ground"] .pk-hud::before {
   width: calc(13 * var(--pk-glyph));
 }
 
-.pk-readout__live {
-  position: absolute;
-  right: 0;
-  top: 0;
-  max-width: calc(100vw - 100px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  visibility: hidden;
-}
-
 .pk-readout[data-mode="cell"] .pk-readout__live,
 .pk-readout[data-loading] .pk-readout__live {
   visibility: visible;
@@ -229,12 +147,6 @@ html[style*="--ro-ground"] .pk-hud::before {
 .pk-readout[data-mode="cell"] > :not(.pk-readout__live),
 .pk-readout[data-loading] > :not(.pk-readout__live) {
   visibility: hidden;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .pk-readout {
-    animation: pk-fade var(--pk-dur-4) var(--pk-ease-out) calc(var(--pk-stagger) * 6) both;
-  }
 }
 
 /* Compact (r5 #7): outside the hero and Work's eras (ground.ts writes `data-hud`) the line would sit on the columns people read
@@ -249,23 +161,11 @@ html[style*="--ro-ground"] .pk-hud::before {
 /* Compact: the chip is the sound toggle alone and keeps its plate (above, hugging the 6px padding): body copy scrolls
    under a fixed chip, and text over text is worse than a small plate over text. */
 
-/* The sound toggle: the one clickable thing in the chrome layer, at the end of the readout's line. A 24px
-   target, in the readout's ink (4.5:1 on its plate on every ground). */
+/* The sound toggle: the one clickable thing in the chrome layer, at the end of the readout's line, in the
+   readout's ink. The `background` shorthand stays here: no utility resets the position the way it does. */
 .pk-snd {
-  pointer-events: auto;
-  min-width: 24px;
-  min-height: 24px;
-  padding: 7px 4px;
-  border: 1px solid transparent;
   background: none;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--ro-ink, var(--pk-muted));
-  cursor: pointer;
-  position: relative;
 }
 
 /* A larger touch target than the 11px text: the hit area reaches 44px tall. */
@@ -277,8 +177,6 @@ html[style*="--ro-ground"] .pk-hud::before {
 
 .pk-snd[aria-pressed="true"] {
   color: var(--ro-ink, var(--pk-ink));
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .pk-snd:hover {
@@ -287,7 +185,6 @@ html[style*="--ro-ground"] .pk-hud::before {
 
 .pk-snd:focus-visible {
   outline: 1px solid var(--ro-ink, var(--pk-ink));
-  outline-offset: -1px;
 }
 
 /* A short viewport (a desktop zoomed to 200% or more): the readout would sit on the headline, so only the sound toggle stays;
@@ -304,47 +201,12 @@ html[style*="--ro-ground"] .pk-hud::before {
   }
 }
 
-/* The ruler needs the shell's side padding to clear the text: wide screens only. */
-@media (max-width: 1039.98px) {
-  .pk-ruler {
-    display: none;
-  }
-}
-
 @media (max-width: 719.98px) {
-  .pk-ruler,
-  .pk-readout__main,
-  .pk-readout__cells,
-  .pk-readout__live {
-    display: none;
-  }
-
-  /* The readout and the sound toggle move up into the header row, clear of the plan view at the fold. */
-  .pk-hud {
-    top: 4px;
-    bottom: auto;
-    right: 18px;
-    padding-block: 2px;
-    align-items: center;
-  }
-
   /* Corners and the kill count only (in Work, the era's number only): no separator in front of it. */
   .pk-readout__killed::before,
   .pk-readout__era::before {
     content: none;
   }
-
-  .pk-readout__era-name,
-  .pk-readout__build {
-    display: none !important;
-  }
-
-
-  .pk-reg { width: 10px; height: 10px; }
-  .pk-reg--tl { top: 6px; left: 6px; }
-  .pk-reg--tr { top: 6px; right: 6px; }
-  .pk-reg--bl { bottom: 6px; left: 6px; }
-  .pk-reg--br { bottom: 6px; right: 6px; }
 }
 
 /* Scroll progress rides the ruler, and the bottom chrome steps aside for the
@@ -373,12 +235,6 @@ html[style*="--ro-ground"] .pk-hud::before {
    6px accent square rides its head, then returns and parks at the left end.
    DrawIn marks below-the-fold separators data-draw="armed", then "in". Without
    it the separator is simply drawn. */
-.pk-sep {
-  position: relative;
-  padding-top: 20px;
-  container-type: inline-size;
-}
-
 .pk-sep::before {
   content: "";
   position: absolute;
@@ -386,15 +242,6 @@ html[style*="--ro-ground"] .pk-hud::before {
   height: 1px;
   background: var(--pk-hairline);
   transform-origin: 0 50%;
-}
-
-.pk-sep__sq {
-  position: absolute;
-  top: -2.5px;
-  left: 0;
-  width: 6px;
-  height: 6px;
-  background: var(--pk-accent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -435,8 +282,6 @@ html[style*="--ro-ground"] .pk-hud::before {
   --pk-ground: var(--hdr-ground);
   --pk-ink: var(--hdr-ink);
   --pk-hairline: color-mix(in srgb, var(--hdr-ink) 10%, transparent);
-  color: var(--pk-ink);
-  transition: background-color var(--pk-dur-3) var(--pk-ease-out);
 }
 
 .pk-header::after {
@@ -453,9 +298,6 @@ html[style*="--ro-ground"] .pk-hud::before {
   /* ground.ts writes the plate every frame of the scroll, so a transition here would only trail it (r5: the header sat
      a muddy olive over Leo Burnett's yellow for most of the approach). The veil still fades out at the top. */
   transition: none;
-  background: color-mix(in srgb, var(--pk-ground) 92%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
 }
 
 .pk-header[data-scrolled]::after {
@@ -463,36 +305,14 @@ html[style*="--ro-ground"] .pk-hud::before {
 }
 
 .pk-nav-marker {
-  position: absolute;
-  bottom: 3px;
-  left: 0;
-  width: 6px;
-  height: 6px;
-  background: var(--pk-accent);
-  opacity: 0;
   translate: var(--x, 0) 0;
-  pointer-events: none;
-}
-
-.pk-nav-marker[data-on] {
-  opacity: 1;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .pk-nav-marker {
-    transition: opacity var(--pk-dur-3) var(--pk-ease-out);
-  }
-
   .pk-nav-marker[data-ready] {
     transition:
       translate var(--pk-dur-4) var(--pk-ease-inout),
       opacity var(--pk-dur-3) var(--pk-ease-out);
-  }
-}
-
-@media (max-width: 719.98px) {
-  .pk-nav-marker {
-    display: none;
   }
 }
 
@@ -529,16 +349,6 @@ html[style*="--ro-ground"] .pk-hud::before {
   }
 }
 
-.pk-arrow {
-  display: block;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .pk-arrow {
-    transition: translate var(--pk-dur-3) var(--pk-ease-snap);
-  }
-}
-
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .pk-btn[data-hover] .pk-arrow,
   .pk-btn:focus-visible .pk-arrow {
@@ -556,11 +366,7 @@ html[style*="--ro-ground"] .pk-hud::before {
    PointerEdge; left without it). Press scales to 0.98. Reduced motion keeps the
    fill but drops the wipe and the press. */
 .pk-btn {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
   --pk-wipe: var(--pk-accent);
-  transition: color var(--pk-dur-3) var(--pk-ease-out);
 }
 
 .pk-btn::before {
@@ -580,24 +386,11 @@ html[style*="--ro-ground"] .pk-hud::before {
   --pk-wipe: var(--pk-ink);
 }
 
-.pk-btn--ghost {
-  border: 1px solid color-mix(in srgb, var(--pk-line) 30%, transparent);
-}
-
 /* The pointer state is the data-hover attribute PointerEdge sets after it has
    picked the entry edge; :hover alone would start the wipe from the last edge. */
-.pk-btn[data-hover],
-.pk-btn:focus-visible {
-  color: var(--pk-on-accent);
-}
-
 .pk-btn[data-hover]::before,
 .pk-btn:focus-visible::before {
   clip-path: inset(0);
-}
-
-.pk-btn--ghost[data-hover] {
-  border-color: var(--pk-accent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -614,9 +407,5 @@ html[style*="--ro-ground"] .pk-hud::before {
 
   .pk-btn[data-reset]::before {
     transition: none;
-  }
-
-  .pk-btn:active {
-    scale: 0.98;
   }
 }
