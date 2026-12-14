@@ -2,6 +2,7 @@ import { site } from "@/content/site";
 import { ArrowUpRight } from "../icons";
 import { FinaleCube } from "../scene/FinaleCube";
 import { SectionLabel } from "../SectionLabel";
+import { FinaleNote } from "./FinaleNote";
 import { CopyEmail } from "./CopyEmail";
 import { MoveHeadline } from "./MoveHeadline";
 
@@ -52,7 +53,7 @@ export function Contact() {
           </div>
           <div className="pk-finale-wrap">
             <FinaleCube />
-            <p className="pk-finale__note label-mono">{contact.scoreNote}</p>
+            <FinaleNote />
           </div>
         </div>
       </div>

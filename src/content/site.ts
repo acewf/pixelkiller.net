@@ -186,8 +186,11 @@ export interface SiteContent {
     email: Link;
     /** Announced (and shown in the readout as `chrome.readout.copied`) when a click copies the address. */
     copied: string;
-    /** Under the finale cube: what its hollow cells are. */
+    /** Under the finale cube: what cracked cells and wireframes are (static, true before any kill). */
     scoreNote: string;
+    /** The live line above it: `02 killed this visit.` (count, then this), or `scoreNone` at zero. Filled on the client. */
+    scoreKilled: string;
+    scoreNone: string;
     linksLabel: string;
     links: Link[];
   };
@@ -531,7 +534,9 @@ export const site: SiteContent = {
     email: { label: email, href: `mailto:${email}`, event: "contact-email" },
     line: "Email is the quickest way to reach me.",
     copied: "Email address copied.",
-    scoreNote: "Hollow cells are the projects you killed this visit.",
+    scoreNote: "Cracked cells are the projects you opened; wireframes are still empty.",
+    scoreKilled: "killed this visit.",
+    scoreNone: "Open a project and its cell cracks here.",
     linksLabel: "Elsewhere",
     links: [
       { label: "LinkedIn", href: "https://www.linkedin.com/in/acewf", event: "outbound-linkedin" },
