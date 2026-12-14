@@ -24,7 +24,7 @@ export function FinaleCube() {
     };
   }, []);
   return (
-    <div ref={ref} aria-hidden="true" data-finale-cube="" className="pk-finale">
+    <div ref={ref} aria-hidden="true" data-finale-cube="" className="pk-finale pointer-events-none mx-auto aspect-[0.871] w-[clamp(200px,22vw,320px)] flex-none wide:mx-0">
       <ScoreCube variant="score" />
     </div>
   );

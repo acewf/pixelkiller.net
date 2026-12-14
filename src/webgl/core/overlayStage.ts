@@ -97,7 +97,7 @@ export interface OverlayStage {
 /** Creates the canvas and the driver. Resolves null when WebGL2 or the shaders are unavailable. */
 export async function mountOverlayStage(): Promise<OverlayStage | null> {
   const canvas = document.createElement("canvas");
-  canvas.className = "pk-curtain";
+  canvas.className = "pk-curtain pointer-events-none fixed inset-0 z-60 h-full w-full data-[state=idle]:hidden";
   canvas.setAttribute("aria-hidden", "true");
   canvas.dataset.state = "idle";
   const gl = canvas.getContext("webgl2", OVERLAY_ATTRIBUTES);

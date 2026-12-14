@@ -31,27 +31,27 @@ export function Hero() {
         className="pk-hero-fade pointer-events-none absolute inset-x-0 bottom-0 h-[300px] bg-linear-to-b from-ground/0 to-ground/86"
       />
       {/* Shown only in the css tier (globals.css); the WebGL tiers draw the cube instead. */}
-      <div aria-hidden="true" className="css-hero">
-        <div className="css-hero__stage">
-          <div className="css-hero__grid">
-            <div className="css-hero__glow" />
-            <div className="css-hero__floor" />
-            <div className="css-hero__pool" />
-            <div className="css-hero__shadow" />
+      <div aria-hidden="true" className="css-hero hidden">
+        <div className="css-hero__stage absolute left-[72%] top-[45%] -translate-1/2 max-wide:left-1/2 max-wide:top-[calc(96px+var(--pk-hero-slot)/2)]">
+          <div className="css-hero__grid absolute inset-0 motion-safe:transition-[translate] motion-safe:duration-(--pk-dur-3) motion-safe:ease-(--pk-ease-out)">
+            <div className="css-hero__glow absolute left-1/2 top-1/2 h-[240%] w-[240%] -translate-1/2 bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--pk-accent)_17%,transparent),color-mix(in_srgb,var(--pk-accent)_5%,transparent)_55%,transparent)]" />
+            <div className="css-hero__floor absolute left-1/2 top-[94%] -translate-1/2" />
+            <div className="css-hero__pool absolute left-1/2 top-[94%] h-[34%] w-[150%] -translate-1/2 bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--pk-accent)_30%,transparent),color-mix(in_srgb,var(--pk-accent)_8%,transparent)_60%,transparent)]" />
+            <div className="css-hero__shadow absolute left-1/2 top-[95%] h-[20%] w-[118%] -translate-1/2 bg-[radial-gradient(closest-side,rgb(0_0_0/0.82),rgb(0_0_0/0.4)_60%,transparent)]" />
           </div>
-          <div className="css-hero__front">
-            <div className="css-hero__plan">
+          <div className="css-hero__front absolute inset-0 motion-safe:transition-[translate] motion-safe:duration-(--pk-dur-3) motion-safe:ease-(--pk-ease-out)">
+            <div className="css-hero__plan hidden absolute left-1/2 top-1/2 -translate-1/2 grid-cols-[repeat(3,1fr)] opacity-0 transition-[opacity] duration-(--pk-dur-4) ease-(--pk-ease-out)">
               {PLAN_SQUARES.map(({ column, style }) => (
                 <span key={column} data-plan-square style={style} />
               ))}
             </div>
-            <ScoreCube variant="index" className="css-hero__cube" />
+            <ScoreCube variant="index" className="css-hero__cube absolute inset-0 block h-full w-full overflow-visible" />
           </div>
         </div>
       </div>
       <div className="shell relative z-[2] flex flex-1 flex-col justify-end pt-[168px] pb-[104px]">
         {/* Below 900 px the cube stands here, above the type, and scrolls away with the hero (CubeStage, eras/fold). */}
-        <div className="pk-slot pk-slot--hero" data-slot="hero" aria-hidden="true" />
+        <div className="pk-slot hidden max-wide:grid max-wide:place-items-center max-wide:pointer-events-none max-wide:w-(--pk-hero-slot) max-wide:aspect-[1] max-wide:mx-auto max-wide:mt-0 max-wide:mb-[28px]" data-slot="hero" aria-hidden="true" />
         <p data-hero-safe className="fade-in label-mono mb-[22px] w-fit text-muted animate-[pk-fade_var(--pk-dur-5)_var(--pk-ease-out)_calc(var(--pk-stagger-line)*5)_both]">{hero.eyebrow}</p>
         <h1
           id="hero-title"

@@ -467,10 +467,16 @@ export function CubeStage() {
 
   return (
     <>
-      <canvas ref={canvasRef} aria-hidden="true" data-stage="pending" className="pk-stage" />
-      <p ref={countRef} aria-hidden="true" className="pk-intro-count">
+      <canvas ref={canvasRef} aria-hidden="true" data-stage="pending" className="pk-stage pointer-events-none fixed inset-0 -z-1 block h-full w-full" />
+      {/* Until the scene says, where the cube stands over the era stage's plan (scene/camera.ts); below 900px, at the foot of
+          the hero's slot. */}
+      <p
+        ref={countRef}
+        aria-hidden="true"
+        className="pk-intro-count pointer-events-none invisible absolute left-[71%] top-[53svh] z-1 m-0 text-right font-mono text-[length:clamp(56px,6.7vw,96px)] leading-none font-medium tracking-[-0.04em] whitespace-nowrap text-ink tabular-nums opacity-0 max-wide:left-1/2 max-wide:top-[calc(96px+var(--pk-hero-slot)/2)]"
+      >
         <span ref={filledRef}>00</span>
-        <span className="pk-intro-count__of">/ {CELL_COUNT}</span>
+        <span className="ml-[0.12em] align-[0.62em] text-[0.26em] tracking-[0.08em] text-muted">/ {CELL_COUNT}</span>
       </p>
     </>
   );

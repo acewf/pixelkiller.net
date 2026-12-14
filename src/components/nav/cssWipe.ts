@@ -22,7 +22,7 @@ export function createCssWipe(): CurtainDriver {
   const element = () => {
     if (!el) {
       el = document.createElement("div");
-      el.className = "pk-wipe";
+      el.className = "pk-wipe pointer-events-none fixed inset-0 z-60 bg-accent [&[hidden]]:hidden";
       el.setAttribute("aria-hidden", "true");
       el.hidden = true;
       document.body.append(el);

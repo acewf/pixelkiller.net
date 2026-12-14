@@ -24,12 +24,12 @@ export function PlanView() {
   const byCell = new Map(career.projects.map((p) => [p.cell.join(","), p]));
   const layers = [...career.eras].sort((a, b) => b.layer - a.layer);
   return (
-    <nav aria-label={hero.plan.label} data-hero-safe className="pk-plan fade-in animate-[pk-fade_var(--pk-dur-5)_var(--pk-ease-out)_calc(var(--pk-stagger-line)*5)_both]">
-      <ol className="pk-plan__layers">
+    <nav aria-label={hero.plan.label} data-hero-safe className="pk-plan fade-in flex-initial text-muted animate-[pk-fade_var(--pk-dur-5)_var(--pk-ease-out)_calc(var(--pk-stagger-line)*5)_both]">
+      <ol className="pk-plan__layers flex gap-[28px]">
         {layers.map((era) => (
-          <li key={era.id} className="pk-plan__layer">
-            <span className="pk-plan__era">{era.range}</span>
-            <ul className="pk-plan__grid">
+          <li key={era.id} className="grid gap-[10px]">
+            <span className="font-mono text-[10px] tracking-[0.1em] whitespace-nowrap uppercase">{era.range}</span>
+            <ul className="grid grid-cols-[repeat(3,24px)]">
               {AXES.flatMap((z) =>
                 AXES.map((x) => {
                   const key = `${x},${era.layer},${z}`;
@@ -50,7 +50,7 @@ export function PlanView() {
                             n: projectNumbers.get(project.slug) ?? 0,
                             total: career.projects.length,
                           })}
-                          className="pk-plan__cell pk-plan__cell--project"
+                          className="pk-plan__cell pk-plan__cell--project relative block h-[24px] w-[24px]"
                           style={c ? ({ "--c": rgbToCss(c) } as CSSProperties) : undefined}
                         />
                       </li>
@@ -61,7 +61,7 @@ export function PlanView() {
                     <li key={key} aria-hidden="true">
                       <span
                         data-plan-cell={reserved ? undefined : index}
-                        className={`pk-plan__cell ${reserved ? "pk-plan__cell--reserved" : "pk-plan__cell--hollow"}`}
+                        className={`pk-plan__cell relative block h-[24px] w-[24px] ${reserved ? "invisible" : "pk-plan__cell--hollow"}`}
                       />
                     </li>
                   );

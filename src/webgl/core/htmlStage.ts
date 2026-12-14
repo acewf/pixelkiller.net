@@ -331,7 +331,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
   const probe = document.createElement("canvas");
   if (!supported(probe)) return null;
   const canvas = probe;
-  canvas.className = `pk-curtain ${HTML_STAGE_MARKER}`;
+  canvas.className = `pk-curtain pointer-events-none fixed inset-0 z-60 h-full w-full data-[state=idle]:hidden ${HTML_STAGE_MARKER}`;
   canvas.setAttribute("content", "drawable");
   canvas.setAttribute("aria-hidden", "true");
   canvas.dataset.state = "idle";
