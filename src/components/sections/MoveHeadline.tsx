@@ -142,9 +142,9 @@ export function MoveHeadline({ id, className, title }: { id: string; className?:
         {words.map((word, w) => (
           <Fragment key={w}>
             {w > 0 && " "}
-            <span className="pk-move__word">
+            <span className="inline-block whitespace-nowrap">
               {[...word].map((ch, i) => (
-                <span key={i} data-l="" className="pk-move__l">
+                <span key={i} data-l="" className="inline-block will-change-[translate] motion-reduce:translate-none! motion-reduce:will-change-auto">
                   {ch}
                 </span>
               ))}

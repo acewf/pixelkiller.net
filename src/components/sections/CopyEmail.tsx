@@ -56,7 +56,10 @@ export function CopyEmail({ email, copied, notice, className }: { email: Link; c
         {status}
       </span>
       {status && (
-        <span aria-hidden="true" className="pk-copied">
+        <span
+          aria-hidden="true"
+          className="ms-3.5 inline-block bg-accent px-2 py-1 align-middle font-mono text-[13px] leading-none font-medium tracking-[0.08em] text-ground uppercase"
+        >
           {notice}
         </span>
       )}
