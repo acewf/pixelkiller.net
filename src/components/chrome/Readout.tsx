@@ -99,7 +99,7 @@ export function Readout() {
         if (eraNameEl.textContent !== idle.eraName) eraNameEl.textContent = idle.eraName;
         if (buildEl.textContent !== idle.build) buildEl.textContent = idle.build;
         // In Work the era replaces the cell and kill counts (CSS hides the empty parts by this flag).
-        if (idle.era) rootEl.dataset.inEra = "";
+        if (idle.eraName) rootEl.dataset.inEra = "";
         else delete rootEl.dataset.inEra;
       }
       if (s.loading === null) delete rootEl.dataset.loading;
@@ -132,13 +132,13 @@ export function Readout() {
 
   return (
     <p ref={root} aria-hidden="true" className="pk-readout relative flex gap-[14px] font-mono text-[11px] leading-none tracking-[0.1em] whitespace-nowrap uppercase motion-safe:animate-[pk-fade_var(--pk-dur-4)_var(--pk-ease-out)_calc(var(--pk-stagger)*6)_both]">
-      <span ref={main} className="pk-readout__main max-tab:hidden">{initial.main}</span>
-      <span ref={cells} className="pk-readout__cells max-tab:hidden">{initial.cells}</span>
+      <span ref={main} className="pk-readout__main max-wide:hidden">{initial.main}</span>
+      <span ref={cells} className="pk-readout__cells max-wide:hidden">{initial.cells}</span>
       <span ref={killed} className="pk-readout__killed">{initial.killed}</span>
       <span ref={era} className="pk-readout__era">{initial.era}</span>
-      <span ref={eraName} className="pk-readout__era-name max-tab:hidden!">{initial.eraName}</span>
-      <span ref={build} className="pk-readout__build max-tab:hidden!">{initial.build}</span>
-      <span ref={live} className="pk-readout__live invisible absolute top-0 right-0 max-w-[calc(100vw-100px)] overflow-hidden text-ellipsis max-tab:hidden" />
+      <span ref={eraName} className="pk-readout__era-name max-wide:hidden!">{initial.eraName}</span>
+      <span ref={build} className="pk-readout__build max-wide:hidden!">{initial.build}</span>
+      <span ref={live} className="pk-readout__live invisible absolute top-0 right-0 max-w-[calc(100vw-100px)] overflow-hidden text-ellipsis max-wide:hidden" />
     </p>
   );
 }

@@ -112,6 +112,24 @@ html[data-hud="compact"] .pk-hud::before {
   color: var(--ro-ink, var(--pk-muted));
 }
 
+/* Over Contact and the footer (ground.ts writes `data-end`) the chip fades out, so it never reads as a line of the footer. Desktop only: below 900px
+   the chip lives in the header. Hidden, it takes no click either. */
+@media (min-width: 900px) {
+  .pk-hud {
+    transition:
+      opacity var(--pk-dur-3) var(--pk-ease-out),
+      visibility 0s linear 0s;
+  }
+
+  .pk-hud[data-end] {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity var(--pk-dur-3) var(--pk-ease-out),
+      visibility 0s linear var(--pk-dur-3);
+  }
+}
+
 .pk-readout__cells::before,
 .pk-readout__killed::before,
 .pk-readout__era::before,
@@ -156,7 +174,7 @@ html[data-hud="compact"] .pk-hud::before {
 /* Compact (r5 #7): outside the hero and Work's eras (ground.ts writes `data-hud`) the line would sit on the columns people read
    (the Gantt, Craft, a project page's stack; Work too below 1280px), so it drops to the sound toggle alone (r7: the kill count goes too; it returns in Contact's finale line), and the chip shrinks to fit.
    A hovered cell, the loading count and a notice still take the full overlay. */
-@media (min-width: 720px) {
+@media (min-width: 900px) {
   html[data-hud="compact"] .pk-readout:not([data-mode], [data-loading]) :is(.pk-readout__main, .pk-readout__cells, .pk-readout__killed, .pk-readout__era, .pk-readout__era-name, .pk-readout__build) {
     display: none;
   }
@@ -183,7 +201,7 @@ html[data-hud="compact"] .pk-hud::before {
    (it showed as a hard dark box on the project pages' grounds), and over a light ground it takes the header's ink, which
    ground.ts picked for that veil. The toggle's hit area (its 15px padding box, which ::after is placed in, plus 29px) reaches down to 44px, never up into the MENU summary; while
    the menu is open it stays on the toggle, clear of the menu's first link. */
-@media (max-width: 719.98px) {
+@media (max-width: 899.98px) {
   .pk-hud::before {
     display: none;
   }
@@ -227,7 +245,7 @@ html[data-hud="compact"] .pk-hud::before {
   }
 }
 
-@media (max-width: 719.98px) {
+@media (max-width: 899.98px) {
   /* Corners and the kill count only (in Work, the era's number only): no separator in front of it. */
   .pk-readout__killed::before,
   .pk-readout__era::before {
