@@ -119,7 +119,7 @@
   --pk-beat: 484ms;
 }
 
-/* The chrome's ground and ink, the Signal values until components/eras/ground.ts writes others. */
+/* The chrome's ground and ink, the Signal values until components/eras/ground.ts writes others on the elements that read them. */
 :root {
   --chrome-top: var(--pk-ink);
   --chrome-mid: var(--pk-ink);

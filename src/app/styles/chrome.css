@@ -31,8 +31,8 @@
 .pk-reg--bl { --i: 2; }
 .pk-reg--br { --i: 3; }
 
-/* The chrome's ink follows the ground under it (components/eras/ground.ts writes the three tones over the
-   light eras and their corridors; elsewhere they are the Signal ink). */
+/* The chrome's ink follows the ground under it (components/eras/ground.ts writes the three tones on each
+   [data-chrome-ink] element over the light eras and their corridors; elsewhere they inherit the Signal ink from :root). */
 .pk-reg--tl,
 .pk-reg--tr {
   color: color-mix(in srgb, var(--chrome-top) 42%, transparent);
@@ -99,8 +99,8 @@ main:focus {
   backdrop-filter: blur(6px);
 }
 
-/* Over a ramp or a light era (ground.ts has written the plate) the plate is solid: its ink was picked for 4.5:1 on the plate alone. */
-html[style*="--ro-ground"] .pk-hud::before {
+/* Over a ramp or a light era (ground.ts has written the plate, and `data-plate`) the plate is solid: its ink was picked for 4.5:1 on the plate alone. */
+.pk-hud[data-plate]::before {
   background: var(--ro-ground);
 }
 

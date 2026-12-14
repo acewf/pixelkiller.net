@@ -16,6 +16,7 @@ export function Registration() {
           viewBox="0 0 14 14"
           aria-hidden="true"
           focusable="false"
+          data-chrome-ink
           className={`pk-chrome pk-reg pk-reg--${corner} pointer-events-none fixed z-91 size-[14px] text-[color-mix(in_srgb,var(--pk-ink)_42%,transparent)] max-tab:size-[10px] ${CORNERS[corner]}`}
         >
           <path d="M7 0V14" pathLength="1" />

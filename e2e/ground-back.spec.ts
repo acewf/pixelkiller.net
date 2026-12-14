@@ -19,16 +19,16 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("pk-intro", "1"));
 });
 
-/** The header's ink on its veil, and the readout's ground as ground.ts wrote it ("" on the plain ground). */
+/** The header's ink on its veil, and the readout's ground as ground.ts wrote it on the chip ("" on the plain ground). */
 const chrome = (page: Page) =>
   page.evaluate(() => {
     const header = document.querySelector("header")!;
     const style = getComputedStyle(header);
-    const root = document.documentElement.style;
+    const hud = document.querySelector<HTMLElement>(".pk-hud")!.style;
     return {
       ink: style.color,
-      ground: root.getPropertyValue("--hdr-ground") || getComputedStyle(document.documentElement).getPropertyValue("--pk-ground"),
-      readout: root.getPropertyValue("--ro-ground"),
+      ground: header.style.getPropertyValue("--hdr-ground") || getComputedStyle(document.documentElement).getPropertyValue("--pk-ground"),
+      readout: hud.getPropertyValue("--ro-ground"),
     };
   });
 
