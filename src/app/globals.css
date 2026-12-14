@@ -1285,17 +1285,18 @@ html:is([data-tier="css"], [data-gl="off"])[data-intro="load"] .css-hero__cube {
 }
 
 /* The intro's count, the hero of the load (#28): `09 / 27`, the count large, over the cube while its cells land. The scene
-   says where the cube is (--ix, --iy); the css tier's hero leaves it over its plan. Gone as the last cell lands. It is
+   says where the cube is (--idx, --idy); the css tier's hero leaves it over its plan. Gone as the last cell lands. It is
    the hero's, so a page opened further down never shows it. */
 .pk-intro-count {
   position: absolute;
   /* Until the scene says, where the cube stands over the era stage's plan (scene/camera.ts). */
-  left: var(--ix, 71%);
-  top: var(--iy, 53svh);
+  left: 71%;
+  top: 53svh;
   z-index: 1;
   margin: 0;
-  /* Beside the cube, never over a cell: right-aligned to a line clear of its left edge, centred on its height. */
-  translate: calc(-100% - clamp(120px, 12vw, 190px)) -50%;
+  /* Beside the cube, never over a cell: right-aligned to a line clear of its left edge, centred on its height. The scene's
+     own place for it is an offset (`--idx`, `--idy`, CubeStage), so it moves without a layout shift. */
+  translate: calc(-100% - clamp(120px, 12vw, 190px) + var(--idx, 0px)) calc(-50% + var(--idy, 0px));
   text-align: right;
   font-family: var(--font-mono);
   font-size: clamp(56px, 6.7vw, 96px);
@@ -1326,10 +1327,10 @@ html[data-intro="load"] .pk-intro-count {
 
 @media (max-width: 899.98px) {
   .pk-intro-count {
-    left: var(--ix, 50%);
-    top: var(--iy, 28svh);
+    left: 50%;
+    top: 28svh;
     /* Under the cube on a phone. */
-    translate: -50% calc(-50% + 22svh);
+    translate: calc(-50% + var(--idx, 0px)) calc(-50% + 22svh + var(--idy, 0px));
   }
 }
 
