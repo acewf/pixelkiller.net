@@ -36,8 +36,12 @@ const noise = args.noise ? JSON.parse(readFileSync(args.noise, "utf8")) : {};
 // per-load random offset (the grain) lands on other values each time, and one recording does not see them all.
 noise["*"] = [...new Set(Object.values(noise).flat())];
 
-/** Transforms carry sub-pixel jitter from layout and animation clocks: equal within half a pixel. */
-const JITTER = /^(transform|translate|rotate|scale|transform-origin|perspective-origin)$/;
+/**
+ * Transforms and box geometry carry sub-pixel jitter from animation clocks and from script that sizes an element each
+ * frame (its children and its right / bottom follow): equal within half a pixel. A CSS change moves them by whole pixels.
+ */
+const JITTER =
+  /^(transform|translate|rotate|scale|transform-origin|perspective-origin|width|height|inline-size|block-size|(min|max)-(width|height|inline-size|block-size)|top|right|bottom|left|inset(-(block|inline)(-(start|end))?)?)$/;
 const near = (a, b) => {
   const na = a.match(/-?[\d.]+(e-?\d+)?/g), nb = b.match(/-?[\d.]+(e-?\d+)?/g);
   if (!na || !nb || na.length !== nb.length || a.replace(/-?[\d.]+(e-?\d+)?/g, "#") !== b.replace(/-?[\d.]+(e-?\d+)?/g, "#")) return false;
@@ -91,8 +95,17 @@ function snapshot(rootSelector) {
     // Without `subtree`, getAnimations() leaves out the element's own ::before / ::after; with it, descendants come
     // too, so keep only the animations whose target is this element and whose pseudo-element is the one read.
     for (const a of el.getAnimations?.({ subtree: true }) ?? []) {
-      if (a.effect?.target !== el || (a.effect?.pseudoElement ?? null) !== pseudo || a.playState !== "running") continue;
-      for (const kf of a.effect.getKeyframes()) for (const k of Object.keys(kf)) out.add(kebab(k));
+      // Running or paused: either way its value is wherever its clock stood at this load (a paused one too, once an
+      // observer paused it mid-cycle). Only a finished, filled animation holds a fixed value, and that is compared.
+      if (a.effect?.target !== el || (a.effect?.pseudoElement ?? null) !== pseudo || !["running", "paused"].includes(a.playState)) continue;
+      // Keyframes name longhands (background-position-x) where the computed style may list the shorthand
+      // (background-position): an animated longhand marks every shorthand above it too.
+      for (const kf of a.effect.getKeyframes())
+        for (const k of Object.keys(kf)) {
+          let p = kebab(k);
+          out.add(p);
+          while (p.includes("-")) out.add((p = p.slice(0, p.lastIndexOf("-"))));
+        }
     }
     return out;
   };
@@ -115,7 +128,13 @@ function snapshot(rootSelector) {
       // A property the element's own style attribute sets is written by script (a scene's per-frame transform), not
       // by the stylesheet: skip it. Custom properties stay compared.
       const own = animated(el, null);
-      for (let i = 0; i < (el.style?.length ?? 0); i++) if (!el.style[i].startsWith("--")) own.add(el.style[i]);
+      const ALIAS = { width: "inline-size", height: "block-size", "min-width": "min-inline-size", "min-height": "min-block-size", "max-width": "max-inline-size", "max-height": "max-block-size" };
+      for (let i = 0; i < (el.style?.length ?? 0); i++) {
+        const p = el.style[i];
+        if (p.startsWith("--")) continue;
+        own.add(p);
+        if (ALIAS[p]) own.add(ALIAS[p]);
+      }
       out[k] = read(getComputedStyle(el), own);
       for (const p of ["::before", "::after"]) {
         const cs = getComputedStyle(el, p);
@@ -141,6 +160,27 @@ async function open(browser, base, path, cfg, tier) {
   await page.evaluate(() => document.fonts.ready);
   await page.mouse.move(0, 0);
   await page.waitForTimeout(1200);
+  // Then until the enhancers have settled: no element added or removed and no attribute other than `style` changed for
+  // 600 ms (a stage switches on with data-stage, a scene writes its per-frame values into style), at most 6 s more.
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        let timer = setTimeout(finish, 600);
+        const cap = setTimeout(finish, 6000);
+        const mo = new MutationObserver((records) => {
+          if (records.every((r) => r.type === "attributes" && r.attributeName === "style")) return;
+          clearTimeout(timer);
+          timer = setTimeout(finish, 600);
+        });
+        mo.observe(document, { subtree: true, childList: true, attributes: true });
+        function finish() {
+          mo.disconnect();
+          clearTimeout(timer);
+          clearTimeout(cap);
+          done();
+        }
+      }),
+  );
   return { ctx, page };
 }
 
