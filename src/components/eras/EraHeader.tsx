@@ -83,9 +83,13 @@ export function EraHeader({ ch }: { ch: Chapter }) {
         </p>
       )}
       {ch.id === "leo-burnett" && (
-        <p className="pk-adstrip label-mono" aria-hidden="true">
-          <span>{Array.from({ length: 4 }, () => decor.adSpeak).join(" ")}</span>
-        </p>
+        // The text is a CSS `content` (not a node): the run is wider than the strip, and axe measures contrast at the
+        // centre of a text node's box, which lies in the clipped part, over whatever the era has behind it.
+        <p
+          className="pk-adstrip label-mono"
+          aria-hidden="true"
+          data-speak={Array.from({ length: 4 }, () => decor.adSpeak).join(" ")}
+        />
       )}
       <p className="pk-era__role">
         {role.org !== ch.title && <>{role.org} </>}
