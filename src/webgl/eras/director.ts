@@ -31,14 +31,13 @@ import { linkProgram, uniformLocations } from "../core/program";
 import type { createStage, Stage, StageFrame } from "../core/stage";
 import type { QualityLevel, SceneRenderer } from "../core/types";
 import { backAt, killAt } from "../scene/killFx";
-import { clamp01, hAt, hSpan, ss, stages, wAt, type Extent } from "./build";
+import { clamp01, FLOOR_FALL, FLOOR_RISE, hAt, hSpan, ss, stages, wAt, type Extent } from "./build";
 import { BASE_POSE, blendPoses, dockView, floorAt, makeCamera, NARROW, POINTER_PITCH, POINTER_YAW, viewFor, type Camera, type Pose, type View } from "./camera";
 import { FLOOR_UNIFORMS, FLOOR_VERTEX, floorFragment, type FloorUniform } from "./floor";
 import { LIGHT_ERAS, NO_BAND } from "./ramps";
 import { ERA_MODULES, eraColours, eraTint } from "./registry";
 import type { GlbPart } from "../assets/glb";
 import type { MeshPass, MeshSet } from "./meshes";
-import type { Fold } from "./fold";
 import type { EraColours, EraFrame, EraGlsl, EraModule, EraPiece, EraProps, EraVoxels, Vox } from "./types";
 import { datumVoxels, fillPair, pairUp, poolSeeds, poolSize, STRIDE } from "./voxels";
 
@@ -187,12 +186,12 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       stage = created;
       const gl = created.gl;
       const signal = abort.signal;
-      const [genericFull, genericSeep, voxels, fold] = await Promise.all([
-        floorProgram(gl, null, true, [], "era generic", signal),
+      const [[genericFull, fold], genericSeep, voxels] = await Promise.all([
+        // The hero's fold, with the plan the generic program draws (fold.ts `PLAN`), and the cube program are their own
+        // chunks, fetched while the seep links.
+        import("./fold").then(({ createFold, PLAN }) => Promise.all([floorProgram(gl, PLAN, true, ["uPlan"], "era generic", signal), createFold(gl, signal)])),
         floorProgram(gl, null, false, [], "era generic", signal),
-        // The cube program and the hero's fold are their own chunks, fetched while the floor programs link.
         import("./voxelPass").then(({ createVoxelPass }) => createVoxelPass(gl, signal)),
-        import("./fold").then(({ createFold }): Promise<Fold | null> => createFold(gl, signal)),
       ]);
       if (disposed || !genericFull || !genericSeep || !voxels || !fold) {
         for (const p of [genericFull, genericSeep]) if (p && !gl.isContextLost()) gl.deleteProgram(p.p);
@@ -282,6 +281,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         return r.bottom > 0 && r.top < window.innerHeight;
       })();
       let snap = true;
+      /** How much of its era colour the bare floor's plan keeps (fold.ts `PLAN`), from the eased builds. */
+      let plan = 1;
       let paused = false;
       let kill: { start: number; total: number; lead: number } | null = null;
       let relight: { start: number; total: number } | null = null;
@@ -566,6 +567,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         gl.uniform4f(at.uBand, ...shared.band);
         gl.uniform1f(at.uRamp, shared.ramp);
         if (s?.full && s.module) s.module.upload(gl, prog.at);
+        if (prog === genericFull) gl.uniform1f(prog.at.uPlan, s ? 0 : plan);
         gl.bindVertexArray(emptyVao);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       };
@@ -714,6 +716,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           const flying = h > 0 && h < 1;
           const cur = pair < 0 ? 0 : h >= 0.5 ? pair + 1 : pair;
           const curSlot = slotOf(cur);
+          // The plan is coloured round the cube (fold.ts PLAN): neutral by the time Undrd's build reaches its hand-over,
+          // coloured again as the last era's falls past its own, so no piece leaves or lands on a tinted tile.
+          plan = 1 - (cur ? ss(0, FLOOR_FALL, slots[slots.length - 1].w) : ss(0, FLOOR_RISE, slots[0].w));
           waiting = unready(curSlot, narrow);
           if ((pair < 0 || fs.h >= 0) && wNow.every((w) => w === 0)) heroRatio = fs.ratio;
 
@@ -760,7 +765,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           gl.disable(gl.BLEND);
           gl.depthMask(true);
           // The hero's cube, laid into the plan or folded back before Roles.
-          if (fs.h >= 0) fold.draw(fs.h, { cam, view, f, safeX, text, band, ramp, light: shared.light, cover: created.samples > 1 });
+          if (fs.h >= 0) fold.draw(fs.h, { cam, view, f, safeX, text, band, ramp, light: shared.light, cover: created.samples > 1, plan });
           // 3. The cubes, while a hand-over is in flight, and an era's own while they fly.
           const voxelsOn = (burst: boolean) => {
             const at = voxels.at;
@@ -819,6 +824,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           // Reduced motion: one still frame per era, fully built, cross-faded when the era under the centre changes.
           // Docked: the one era at its peak, live (its time, its toy, the pointer and a kill's dip) unless motion is reduced.
           const live = !!fixed && !still;
+          plan = 1;
           let under = -1;
           if (fixed) under = slots.indexOf(fixed);
           else

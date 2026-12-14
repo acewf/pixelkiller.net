@@ -8,8 +8,8 @@
  * - **full**: the floor with the era's seep, object and alive; it writes the depth the cubes are tested against;
  * - **seep-only**: the era's seep alone, starting from nothing, drawn over the neighbour's full program: what it adds
  *   as light adds, and what it paints with `pkPaint(colour, amount)` covers (premultiplied alpha).
- * The generic fallback (an era with no module yet) is the same two programs with no era GLSL: its seep is its glow
- * colour as light (`uGlow`), and its object is the plain plan.
+ * The generic program (the bare floor, and an era with no module yet) is the same two: the full one with the plan as
+ * its object (fold.ts `PLAN`), the seep-only one with no era GLSL; its seep is its glow colour as light (`uGlow`).
  *
  * Text safety: from 900 px everything an era adds is drawn at 28% inside the text column (`uSafe`: its right edge
  * plus 30 px, feathered 70 px); below 900 px the two runs of text on screen (`uText`) quieten the scene under them.
@@ -49,32 +49,8 @@ void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)
 
 const EMPTY: EraGlsl = { head: "", seep: "", object: "", alive: "" };
 
-/** The bare floor's plan tiles (and the generic fallback's): the voxel pass's pieces of them are this colour too. */
+/** The bare floor's plan tiles (fold.ts `PLAN`, the generic program's object): the voxel pass's pieces of them are this colour too. */
 export const TILE: Rgb = [0.3, 0.3, 0.32];
-
-/**
- * The generic object (the bare floor's, and an era's until its module lands): the plan's nine squares as thin raised
- * tiles, each gated cell by cell, so the pieces that fly from them and land on them are matter, not paint. Their
- * colours are the voxel pass's at rest: the top's tone and lit rim, and two tones on the walls.
- */
-const GENERIC: EraGlsl = {
-  head: "",
-  seep: "",
-  object: /* glsl */ `
-    float hT = 0.04 * step(0.0005, rest);
-    vec2 pt = pkPlaneAt(rf, hT), tf = fract(pt + 1.5), tc = floor(pt + 1.5);
-    float tm = min(min(tf.x, 1.0 - tf.x), min(tf.y, 1.0 - tf.y));
-    vec3 tile = mix(vec3(${TILE}), ACC, step(tc.x, 0.5) * step(1.5, tc.y));
-    if (hT > 0.0 && tm > 0.08 && max(abs(pt.x), abs(pt.y)) < 1.5 && pkPresent(pt, uVin, uVout) > 0.5) {
-      col = mix(col, mix(tile * 0.98, tile * 1.45 + 0.05, 0.32 * (1.0 - smoothstep(0.08, 0.11, tm))), deco);
-      zHit = dot(vec3(pt.x, hT, pt.y) - uCam, uF);
-    } else if (hT > 0.0 && m > 0.08 && inPlan > 0.5 && pkPresent(p, uVin, uVout) > 0.5) {
-      vec2 tw = abs(fract(pt + 1.5) - 0.5);
-      col = mix(col, mix(vec3(${TILE}), ACC, isAcc) * (tw.x > tw.y ? 0.69 : 0.45), deco);
-    }
-`,
-  alive: "",
-};
 
 /**
  * The floor's fragment shader: `full` with the era's object and depth, or its seep alone. (The GLSL carries no
@@ -88,7 +64,7 @@ const GENERIC: EraGlsl = {
  *   yet its glow), then the era's seep, object and alive.
  */
 export function floorFragment(era: EraGlsl | null, full: boolean): string {
-  const g = era ?? (full ? GENERIC : EMPTY);
+  const g = era ?? EMPTY;
   return /* glsl */ `#version 300 es
 precision highp float;
 out vec4 o;

@@ -20,8 +20,9 @@ import { linkProgram, uniformLocations } from "../core/program";
 import { createStage, sceneAttributes, type Stage } from "../core/stage";
 import type { CellEvent, IntroPhase, NdcRect, QualityLevel, RendererOptions, SceneRenderer } from "../core/types";
 import { EASING, GRAIN, GRID_LINE, SAFE_ZONE } from "../glsl/chunks";
+import { FACE_TONE } from "../glsl/voxel";
 import { createCameraRig, mat4, MOBILE_WIDTH, poseCamera, projectToNdc, rayFloor, rayThrough, type CameraState } from "../scene/camera";
-import { cellColours } from "../scene/cellColours";
+import { cellColours, REST_TINT } from "../scene/cellColours";
 import {
   buildCells,
   CELL_SCALE,
@@ -185,10 +186,9 @@ void main(){
 }`;
 
 /**
- * The cells. Three tones from a key light at the upper left (top 0.84, left
- * 0.63, right 0.39), a height gradient and a seam darkening for ambient
- * occlusion, a rim, and the accent cell as a point light that tints its
- * neighbours. Hollow cells are wire; a hovered cell gets an accent outline.
+ * The cells. Three tones by face, the era stage's voxels' (glsl/voxel `pkFaceTone`: top 0.92, left 0.63, right
+ * 0.39), a height gradient and a seam darkening for ambient occlusion, a rim, and the accent cell as a point light
+ * that tints its neighbours. Hollow cells are wire; a hovered cell gets an accent outline.
  */
 const CUBE_FRAGMENT = `${HEAD}
 in vec3 vW, vN, vCol;
@@ -200,7 +200,7 @@ uniform vec3 uCam, uGround, uInk, uAcc, uAccPos;
 uniform vec4 uSafe[4];
 uniform vec2 uRes;
 uniform float uAccOn, uMirror, uFloor, uFogK, uFogStart, uCubeY, uAlpha, uLight;
-${SAFE_ZONE}
+${SAFE_ZONE}${FACE_TONE}
 void main(){
   // The cells keep their light as the hero scrolls out: the era stage takes them over lit as they are (eras/fold.ts).
   float L = mix(0.55, 1.0, uLight);
@@ -214,11 +214,10 @@ void main(){
     if (ep > 1.4) discard;
     col = mix(mix(uInk * 0.34, vCol, vS.w), uAcc, vS.x);
   } else {
-    float lam = max(dot(n, normalize(vec3(0.25, 0.8, 0.55))), 0.0);
-    float tone = 0.15 + 0.85 * lam;
+    float tone = pkFaceTone(n), lam = (tone - 0.15) / 0.85;
     float ao = mix(0.72, 1.0, smoothstep(-1.7, 1.7, vW.y - uCubeY)) * (0.86 + 0.14 * smoothstep(0.0, 0.16, e));
-    // The era's colour: a 20% tint on the top at rest, all of it when full (vS.w: hover, landing, the finale).
-    vec3 base = mix(uInk * 0.93, vCol, max(vS.w, 0.2 * step(0.5, n.y)));
+    // The era's colour: a tint at rest, all of it when full (vS.w: hover, landing, the finale).
+    vec3 base = mix(uInk * 0.93, vCol, max(vS.w, ${REST_TINT}));
     col = base * tone * ao * L;
     col += uInk * pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.16 * L;
     col += base * max(dot(n, vec3(0.0, -1.0, 0.0)), 0.0) * 0.10;

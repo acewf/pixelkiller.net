@@ -81,6 +81,16 @@ vec3 pkShape(vec3 q, vec3 n, float k, out vec3 N){
 `;
 
 /**
+ * `pkFaceTone(n)` alone (see `VOXEL`): the cube's canvas and the era stage's fold light the hero's cells with it too, so
+ * the cube reads as one object from the hero to the eras and back to Contact.
+ */
+export const FACE_TONE = /* glsl */ `float pkFaceTone(vec3 n){
+  vec3 w = n * n;
+  return w.x * (n.x < 0.0 ? 0.63 : 0.30) + w.y * (n.y > 0.0 ? 0.92 : 0.16) + w.z * (n.z > 0.0 ? 0.39 : 0.24);
+}
+`;
+
+/**
  * The shared GLSL, for vertex or fragment stages:
  * - `pkRot(v, axis, angle)`: rotation about a unit axis (Rodrigues);
  * - `pkFaceTone(n)`: the three tones by face, for a normal in a y-up frame: top 0.92, left (-x) 0.63,
@@ -90,11 +100,7 @@ vec3 pkShape(vec3 q, vec3 n, float k, out vec3 N){
  */
 export const VOXEL = /* glsl */ `
 vec3 pkRot(vec3 v, vec3 k, float a){ float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }
-float pkFaceTone(vec3 n){
-  vec3 w = n * n;
-  return w.x * (n.x < 0.0 ? 0.63 : 0.30) + w.y * (n.y > 0.0 ? 0.92 : 0.16) + w.z * (n.z > 0.0 ? 0.39 : 0.24);
-}
-vec3 pkLitEdge(vec3 col, vec3 base, vec2 local, float k){
+${FACE_TONE}vec3 pkLitEdge(vec3 col, vec3 base, vec2 local, float k){
   vec2 e = smoothstep(vec2(0.0), vec2(0.1), local) * smoothstep(vec2(0.0), vec2(0.1), 1.0 - local);
   return mix(col, base * 1.45 + 0.05, (1.0 - e.x * e.y) * k);
 }
