@@ -1230,7 +1230,9 @@ html:is([data-tier="css"], [data-gl="off"]) .pk-stage {
   display: none;
 }
 
-html:not([data-tier="css"], [data-gl="off"]) #top {
+/* The hero by its css hero as well as its id: the hic snapshot's copy drops ids (htmlStage.ts), and a copied hero that kept
+   its ground would cover the copied cube under it. */
+html:not([data-tier="css"], [data-gl="off"]) :is(#top, section:has(> .css-hero)) {
   background-color: transparent;
 }
 
