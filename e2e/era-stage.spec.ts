@@ -943,13 +943,6 @@ test.describe("era stage", () => {
         await scrollTo(page, y);
         const texts = await page.evaluate(() => {
           const out: { x: number; y: number; w: number; h: number; c: number[]; large: boolean; text: string }[] = [];
-          // On a phone the scene keeps a band under the header (r4-scene): an era's text is masked out above the band's edge,
-          // so only what is below it is seen. The band's height, resolved (0 where there is none).
-          const probe = document.createElement("div");
-          probe.style.cssText = "position: fixed; top: 0; height: var(--pk-band, 0px); visibility: hidden";
-          document.body.append(probe);
-          const band = probe.getBoundingClientRect().height;
-          probe.remove();
           const walker = document.createTreeWalker(document.querySelector("#work")!, NodeFilter.SHOW_TEXT);
           for (let n = walker.nextNode(); n; n = walker.nextNode()) {
             const t = n.textContent?.trim();
@@ -964,9 +957,8 @@ test.describe("era stage", () => {
             const range = document.createRange();
             range.selectNodeContents(n);
             const r = range.getBoundingClientRect();
-            const shell = el.closest<HTMLElement>(".pk-era > .shell");
-            const masked = !!shell && [getComputedStyle(shell).maskImage, getComputedStyle(shell).webkitMaskImage].some((m) => m && m !== "none");
-            const top = masked ? Math.max(84, band) : 84;
+            // Below the header, everywhere: no scene band, and no mask, hides any of an era's text (#28 m1).
+            const top = 84;
             if (r.width < 2 || r.height < 2 || r.bottom < top || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
             const cs = getComputedStyle(el);
             const m = /rgba?\(([^)]+)\)/.exec(cs.color);
@@ -1011,4 +1003,119 @@ test.describe("era stage", () => {
       expect(worst).toEqual([]);
     });
   }
+});
+
+test.describe("phones: each scene stands in its slot and scrolls with it (#28 m1)", () => {
+  test.skip(() => !["chrome-hic", "firefox", "webkit"].includes(project()), "WebGL tiers: chrome-hic, firefox and webkit");
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  type Box = { top: number; bottom: number; left: number; right: number };
+  /** The era's slot, the stage's anchor and its object's box on screen, once three readings 250 ms apart agree. */
+  const steady = async (page: Page, id: string) => {
+    let last = "";
+    let agreed = 0;
+    let out: { slot: Box; anchor: Box | null; b: Box | null } | null = null;
+    await expect
+      .poll(
+        async () => {
+          out = await page.evaluate((era) => {
+            const s = document.querySelector(`#era-${era} > [data-slot]`)!.getBoundingClientRect();
+            const e = (window as unknown as { __pkEra: { anchor: { top: number; left: number; width: number; height: number } | null; bounds(): Box | null } }).__pkEra;
+            const a = e.anchor;
+            return { slot: { top: s.top, bottom: s.bottom, left: s.left, right: s.right }, anchor: a && { top: a.top, bottom: a.top + a.height, left: a.left, right: a.left + a.width }, b: e.bounds() };
+          }, id);
+          const now = JSON.stringify(out);
+          agreed = now === last ? agreed + 1 : 0;
+          last = now;
+          return agreed >= 2;
+        },
+        { intervals: [250], timeout: 10_000 },
+      )
+      .toBe(true);
+    return out!;
+  };
+
+  test("each era's object stands inside its slot and moves one for one with the page", async ({ page }) => {
+    test.setTimeout(180_000);
+    await boot(page, project() === "chrome-hic" ? "/?perf" : "/?perf&quality=2");
+    for (const id of MODULES) {
+      const top = await page.locator(`#era-${id}`).evaluate((el) => el.getBoundingClientRect().top + scrollY);
+      // Past the deep link's landing, at the era's full build: its pose no longer moves with the scroll.
+      await scrollTo(page, top - 96 + 120);
+      const a = await steady(page, id);
+      expect(a.anchor, id).not.toBeNull();
+      for (const k of ["top", "bottom", "left", "right"] as const) expect(Math.abs(a.anchor![k] - a.slot[k]), `${id} anchor ${k}`).toBeLessThanOrEqual(1);
+      expect(a.b, id).not.toBeNull();
+      expect(a.b!.top, `${id} top`).toBeGreaterThanOrEqual(a.slot.top - 1);
+      expect(a.b!.bottom, `${id} bottom`).toBeLessThanOrEqual(a.slot.bottom + 1);
+      // Across, the box is the object's voxel cut, a little coarser than the model drawn: centred, and within a tenth.
+      const w = a.slot.right - a.slot.left;
+      expect(Math.abs((a.b!.left + a.b!.right) / 2 - (a.slot.left + a.slot.right) / 2), `${id} centre`).toBeLessThanOrEqual(w / 6);
+      expect(a.b!.left, `${id} left`).toBeGreaterThanOrEqual(a.slot.left - w / 10);
+      expect(a.b!.right, `${id} right`).toBeLessThanOrEqual(a.slot.right + w / 10);
+      await scrollTo(page, top - 96 + 200);
+      const b = await steady(page, id);
+      expect(b.slot.top - a.slot.top, id).toBeCloseTo(-80, 0);
+      for (const k of ["top", "bottom"] as const) expect(Math.abs(b.b![k] - a.b![k] - (b.slot.top - a.slot.top)), `${id} ${k} moved with the page`).toBeLessThanOrEqual(1);
+      for (const k of ["left", "right"] as const) expect(Math.abs(b.b![k] - a.b![k]), `${id} ${k} held`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  for (const motion of ["no-preference", "reduce"] as const) {
+    test(`the hero's cube stands inside its slot and moves with the page (${motion})`, async ({ browser }) => {
+      const context = await browser.newContext({ reducedMotion: motion, viewport: { width: 390, height: 844 } });
+      const page = await context.newPage();
+      await page.route(/umami\.undrd\.app/, (route) => route.abort());
+      await page.addInitScript(() => sessionStorage.setItem("pk-intro", "1"));
+      await boot(page, project() === "chrome-hic" ? "/?perf" : "/?perf&quality=2");
+      // Read in one frame: the slot, and the cube as the cube's canvas last drew it (it bobs while it moves, by under 4 px).
+      const read = () =>
+        page.evaluate(
+          () =>
+            new Promise<{ slot: Box; cube: Box | null }>((done) =>
+              requestAnimationFrame(() =>
+                requestAnimationFrame(() => {
+                  const s = document.querySelector("#top [data-slot='hero']")!.getBoundingClientRect();
+                  const c = (window as unknown as { __pkScene: { bounds(): Box | null } }).__pkScene.bounds();
+                  done({ slot: { top: s.top, bottom: s.bottom, left: s.left, right: s.right }, cube: c && { top: c.top * innerHeight, bottom: c.bottom * innerHeight, left: c.left * innerWidth, right: c.right * innerWidth } });
+                }),
+              ),
+            ),
+        );
+      const bob = motion === "reduce" ? 1 : 4;
+      const at = async (y: number) => {
+        await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), y);
+        await page.waitForTimeout(500);
+        return read();
+      };
+      const a = await at(0);
+      expect(a.cube).not.toBeNull();
+      expect(a.cube!.top).toBeGreaterThanOrEqual(a.slot.top - 1);
+      expect(a.cube!.bottom).toBeLessThanOrEqual(a.slot.bottom + 1);
+      expect(a.cube!.left).toBeGreaterThanOrEqual(a.slot.left - 1);
+      expect(a.cube!.right).toBeLessThanOrEqual(a.slot.right + 1);
+      // Still the cube's canvas's, before its hand-off: the picture moves with the slot, still or not.
+      const b = await at(24);
+      expect(b.slot.top - a.slot.top).toBeCloseTo(-24, 0);
+      for (const k of ["top", "bottom"] as const) expect(Math.abs(b.cube![k] - a.cube![k] + 24), k).toBeLessThanOrEqual(bob);
+      for (const k of ["left", "right"] as const) expect(Math.abs(b.cube![k] - a.cube![k]), k).toBeLessThanOrEqual(1);
+      await context.close();
+    });
+  }
+
+  test("under reduced motion each era's still stands in its slot", async ({ browser }) => {
+    const context = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.route(/umami\.undrd\.app/, (route) => route.abort());
+    await page.addInitScript(() => sessionStorage.setItem("pk-intro", "1"));
+    await boot(page, project() === "chrome-hic" ? "/?perf" : "/?perf&quality=2");
+    for (const id of ["undrd", "nutri-ventures", "novabase"]) {
+      await page.locator(`#era-${id}`).evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 96, behavior: "instant" }));
+      const s = await steady(page, id);
+      for (const k of ["top", "bottom"] as const) expect(Math.abs(s.anchor![k] - s.slot[k]), `${id} ${k}`).toBeLessThanOrEqual(1);
+      expect(s.b!.top, id).toBeGreaterThanOrEqual(s.slot.top - 1);
+      expect(s.b!.bottom, id).toBeLessThanOrEqual(s.slot.bottom + 1);
+    }
+    await context.close();
+  });
 });

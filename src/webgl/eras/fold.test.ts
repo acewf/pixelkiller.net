@@ -4,7 +4,7 @@ import { buildCells } from "../scene/cells";
 import { poseCamera, projectToNdc } from "../scene/camera";
 import { FLOOR, HANDOFF, HERO_ZOOM, SETTLED, UNIT } from "../scene/handoff";
 import { cellDelay, landAt, letGoAt, present } from "./build";
-import { BASE_POSE, makeCamera, project, viewFor } from "./camera";
+import { BASE_POSE, makeCamera, project, slotRect, slotView, viewFor } from "./camera";
 import { cellColours, planStrips } from "../scene/cellColours";
 import { foldPieces } from "./fold";
 import { foldMatterAt, inOneCell } from "./matter";
@@ -80,6 +80,31 @@ describe("one world for the cube and the eras", () => {
         const [x, y] = projectToNdc(cube, [p[0] * UNIT, p[1] * UNIT + FLOOR, p[2] * UNIT]);
         expect((x + 1) / 2 * w).toBeCloseTo(e.x, 2);
         expect((1 - y) / 2 * h).toBeCloseTo(e.y, 2);
+      }
+    });
+  }
+
+  for (const [w, h] of [[390, 844], [393, 659], [820, 1180]] as const) {
+    it(`stands the cube in the hero's slot in both canvases, the same at the hand-off and 1:1 with the page, ${w} x ${h}`, () => {
+      const side = Math.min(0.76 * w, 0.46 * h, 420);
+      for (const top of [96, -40, 210]) {
+        const slot = slotRect({ left: (w - side) / 2, top, width: side, height: side }, "cube", h);
+        const view = slotView(w, h, slot);
+        // Below 900 px the fold does not stand back: the slot's scale frames the cube (fold `at`, zoom 1).
+        const era = makeCamera(BASE_POSE, view);
+        const cube = poseCamera({ aspect: w / h, cssWidth: w, scroll: 1, fit: 1.3, yaw: 0.1, pitch: -0.05, slot });
+        const ref = project(makeCamera(BASE_POSE, slotView(w, h, { ...slot, top: 96 })), slotView(w, h, { ...slot, top: 96 }), 0, 0, 0);
+        for (const p of [[0, 0, 0], [-1.5, 0, 1.5], [1.5, 0, -1.5], [1, 2.5, 1], [-1, 3.2, -1]] as const) {
+          const e = project(era, view, p[0], p[1], p[2]);
+          const [x, y] = projectToNdc(cube, [p[0] * UNIT, p[1] * UNIT + FLOOR, p[2] * UNIT]);
+          expect((x + 1) / 2 * w).toBeCloseTo(e.x, 2);
+          expect((1 - y) / 2 * h).toBeCloseTo(e.y, 2);
+        }
+        // The plan's anchor is on the slot's aim, and it moves exactly as far as the slot does.
+        const o = project(era, view, 0, 0, 0);
+        expect(o.x).toBeCloseTo(w / 2, 6);
+        expect(o.y).toBeCloseTo(top + side * slot.aim, 6);
+        expect(o.y - ref.y).toBeCloseTo(top - 96, 6);
       }
     });
   }

@@ -1,5 +1,5 @@
 import { stepSpring, type SpringOptions } from "../../motion/spring";
-import { BASE_POSE, NARROW, TANF, viewFor } from "../eras/camera";
+import { BASE_POSE, NARROW, slotView, TANF, viewFor, type SlotRect } from "../eras/camera";
 import { FLOOR, HERO_ZOOM, UNIT } from "./handoff";
 
 /**
@@ -182,9 +182,10 @@ export interface CameraRig {
    * Camera for the current state at this aspect ratio, viewport width (CSS px) and
    * hand-off progress (0..1). `stacked` forces the narrow framing (cube centred above the
    * headline); by default it is chosen below the era stage's NARROW. `fit` multiplies the
-   * distance (above 1 shrinks the cube) when the framing needs more clearance from the type.
+   * distance (above 1 shrinks the cube) when the framing needs more clearance from the type. With `slot` (below 900 px)
+   * the cube stands in that box of the page instead, framed by it alone.
    */
-  update(aspect: number, cssWidth: number, scroll: number, stacked?: boolean, fit?: number, lift?: number): CameraState;
+  update(aspect: number, cssWidth: number, scroll: number, stacked?: boolean, fit?: number, lift?: number, slot?: SlotRect | null): CameraState;
   /** Current yaw and pitch offsets in radians (parallax plus drag), for tests and the debug hook. */
   readonly offsets: { yaw: number; pitch: number };
 }
@@ -202,6 +203,8 @@ interface Pose {
   pitch?: number;
   /** Intro tilt, 0 plan view to 1 rest pose. */
   tilt?: number;
+  /** Below 900 px: the hero's slot on screen, which the cube stands in (eras/camera `slotView`); no lift. */
+  slot?: SlotRect | null;
 }
 
 /** 0 to 1 over the hand-off, eased: how far the rest pose has come back to the era stage's camera. */
@@ -215,14 +218,17 @@ const home = (scroll: number) => {
  * progress (0 at rest, 1 at the hand-off): the back-off, the lift and the pointer's and drag's turn are gone by 1, and
  * the camera is the era stage's base camera standing back (`HERO_ZOOM`), its narrow one when `stacked`.
  */
-export function poseCamera({ aspect, cssWidth, scroll, stacked, fit = 1, lift = 0, yaw: dy = 0, pitch: dp = 0, tilt = 1 }: Pose): CameraState {
-  const mobile = stacked ?? cssWidth < NARROW;
+export function poseCamera({ aspect, cssWidth, scroll, stacked, fit = 1, lift = 0, yaw: dy = 0, pitch: dp = 0, tilt = 1, slot }: Pose): CameraState {
+  const mobile = !!slot || (stacked ?? cssWidth < NARROW);
   const cssHeight = cssWidth / aspect;
-  const view = viewFor(mobile ? Math.min(cssWidth, NARROW - 1) : Math.max(cssWidth, NARROW), cssHeight);
+  const view = slot ? slotView(cssWidth, cssHeight, slot) : viewFor(mobile ? Math.min(cssWidth, NARROW - 1) : Math.max(cssWidth, NARROW), cssHeight);
+  // A slot's scale frames the whole cube already (the era stage's fold stands back by none there either).
+  const zoom = slot ? 1 : HERO_ZOOM;
+  if (slot) lift = 0;
   const rest = 1 - home(scroll);
   const yaw = rad(BASE_POSE.yaw) * tilt + dy * rest;
   const pitch = Math.min(PITCH_MAX, PLAN_PITCH + (rad(BASE_POSE.pitch) - PLAN_PITCH) * tilt + dp * rest);
-  const distance = (UNIT * cssHeight * (1 + (fit - 1) * rest)) / (2 * view.unit * HERO_ZOOM * TANF);
+  const distance = (UNIT * cssHeight * (1 + (fit - 1) * rest)) / (2 * view.unit * zoom * TANF);
   const eye: Vec3 = [
     TARGET[0] + distance * Math.cos(pitch) * Math.sin(yaw),
     TARGET[1] + distance * Math.sin(pitch),
@@ -287,7 +293,7 @@ export function createCameraRig(): CameraRig {
     setIntro(tilt) {
       introTilt = clamp(tilt);
     },
-    update(aspect, cssWidth, scroll, stacked, fit = 1, lift = 0) {
+    update(aspect, cssWidth, scroll, stacked, fit = 1, lift = 0, slot = null) {
       return poseCamera({
         aspect,
         cssWidth,
@@ -298,6 +304,7 @@ export function createCameraRig(): CameraRig {
         yaw: offsets.yaw * introTilt,
         pitch: offsets.pitch * introTilt,
         tilt: introTilt,
+        slot,
       });
     },
   };

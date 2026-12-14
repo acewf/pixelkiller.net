@@ -31,8 +31,8 @@ import { linkProgram, uniformLocations } from "../core/program";
 import type { createStage, Stage, StageFrame } from "../core/stage";
 import type { QualityLevel, SceneRenderer } from "../core/types";
 import { backAt, killAt } from "../scene/killFx";
-import { clamp01, FLOOR_FALL, FLOOR_RISE, hAt, hSpan, ss, stages, wAt, type Extent } from "./build";
-import { BASE_POSE, blendPoses, dockView, floorAt, makeCamera, NARROW, POINTER_PITCH, POINTER_YAW, viewFor, type Camera, type Pose, type View } from "./camera";
+import { clamp01, FLOOR_FALL, FLOOR_RISE, hAt, hSpan, ss, STAGGER, stages, wAt, type Extent } from "./build";
+import { BASE_POSE, blendPoses, clipFeather, dockView, floorAt, lerpSlot, makeCamera, NARROW, NO_CLIP, POINTER_PITCH, POINTER_YAW, project, scissorTo, slotPixels, slotRect, slotView, viewFor, type Camera, type Pose, type SlotRect, type View } from "./camera";
 import { FLOOR_UNIFORMS, FLOOR_VERTEX, floorFragment, type FloorUniform } from "./floor";
 import { LIGHT_ERAS, NO_BAND } from "./ramps";
 import { ERA_MODULES, eraColours, eraTint } from "./registry";
@@ -116,6 +116,8 @@ interface Program {
 interface Slot {
   id: ChapterId;
   el: HTMLElement;
+  /** Its slot in the page (`[data-slot]`), where its object stands below 900 px. */
+  box: HTMLElement | null;
   ext: Extent;
   /** The build, eased. */
   w: number;
@@ -214,6 +216,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const slots: Slot[] = career.chapters.map((ch, i) => ({
         id: ch.id,
         el: env.sections[i] ?? env.work,
+        box: env.sections[i]?.querySelector<HTMLElement>(":scope > [data-slot]") ?? null,
         ext: { top: 0, bot: 0 },
         w: 0,
         colours: eraColours(ch.id),
@@ -507,7 +510,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         gl.uniform1f(at.uLight, shared.light);
         // The models are closed and wound outward: their back faces need no shading (a gated mesh tests depth late).
         gl.enable(gl.CULL_FACE);
+        scissor(true);
         set.draw(0, mod.meshPose?.() ?? null, mod.meshGate?.() ?? null, mod.meshPulse?.());
+        scissor(false);
         gl.disable(gl.CULL_FACE);
         gl.depthFunc(gl.ALWAYS);
       };
@@ -533,6 +538,35 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const v = objectVoxels(o, narrow);
         return v.out ?? v.inn;
       };
+
+      // ---------------------------------------------------------------- slots (below 900 px)
+      const heroBox = document.querySelector<HTMLElement>("#top [data-slot='hero']");
+      const closeBox = env.work.querySelector<HTMLElement>("[data-slot='close']");
+      /** Object o's slot on screen: 0 the hero's (the plan the cube is laid into), 1..9 the eras', 10 the close's. */
+      const slotBox = (o: number): SlotRect | null => {
+        const el = o < 1 ? heroBox : o > slots.length ? closeBox : slots[o - 1].box;
+        const r = el?.getBoundingClientRect();
+        return r && r.width > 0 && r.height > 0 ? slotRect(r, o < 1 || o > slots.length ? "cube" : "era", vh) : null;
+      };
+      /** The slot this frame draws in (null: the whole canvas), its box in device px, and how far in its edge fades. */
+      let anchor: SlotRect | null = null;
+      let clipBox: readonly [number, number, number, number] = NO_CLIP;
+      let feather = 1;
+      const anchorTo = (slot: SlotRect | null, view: View, f: StageFrame): View => {
+        anchor = slot;
+        clipBox = slot ? slotPixels(slot, f.dpr, f.height) : NO_CLIP;
+        feather = slot ? clipFeather(slot, f.dpr) : 1;
+        return slot ? slotView(view.width, view.height, slot) : view;
+      };
+      /** Keeps what is drawn next inside the slot (the fold, the models, an era's own cubes); the hand-over's cubes cross. */
+      const scissor = (on: boolean) => {
+        if (on && anchor) {
+          gl.enable(gl.SCISSOR_TEST);
+          scissorTo(gl, clipBox);
+        } else gl.disable(gl.SCISSOR_TEST);
+      };
+      /** The test hook's view of the object drawn: its camera, its screen and which object. */
+      let shot: { cam: Camera; view: View; o: number } | null = null;
 
       // ---------------------------------------------------------------- drawing
       let lastTime = 0;
@@ -580,6 +614,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         gl.uniform1f(at.uFade, pic.fade);
         gl.uniform4f(at.uBand, ...shared.band);
         gl.uniform1f(at.uRamp, shared.ramp);
+        gl.uniform4f(at.uClip, ...clipBox);
+        gl.uniform1f(at.uClipF, feather);
         if (s?.full && s.module) s.module.upload(gl, prog.at);
         if (prog === genericFull) gl.uniform1f(prog.at.uPlan, s ? 0 : plan);
         gl.bindVertexArray(emptyVao);
@@ -606,9 +642,13 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         stages: stages(w),
         progress: clamp01((c - s.ext.top) / Math.max(1, s.ext.bot - s.ext.top)),
       });
-      /** How clear of text a screen y is (phones): props are gone before text reaches them. */
-      const clearOf = (narrow: boolean) => (y: number) => {
+      /**
+       * How clear of text a screen y is (phones): props are gone before text reaches them. In its slot, a prop is seen
+       * only inside the slot's box, fading out at its edge as the floor does.
+       */
+      const clearOf = (narrow: boolean, box: SlotRect | null) => (y: number) => {
         if (!narrow) return 1;
+        if (box) return ss(box.top - 8, box.top + 28, y) * (1 - ss(box.top + box.height - 28, box.top + box.height + 8, y));
         const sy = window.scrollY;
         let u = 0;
         for (const [a, b] of runs) u = Math.max(u, ss(a - sy - 56, a - sy + 8, y + 40) * (1 - ss(b - sy - 8, b - sy + 56, y + 40)));
@@ -619,7 +659,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const { width, height, dpr, still } = f;
         // Docked: the box fitted to the era's model once it is in (the stage shows only then).
         const model = fixed?.model?.parts;
-        const view = fixed ? (lib && fixed.module?.model && modelReady(fixed, false) ? lib.dockFit(model!.hi ?? model!.lo!, fixed.module.model.draw, poseOf(fixed, false), dockView(width / dpr, height / dpr)) : dockView(width / dpr, height / dpr)) : viewFor(width / dpr, height / dpr);
+        let view = fixed ? (lib && fixed.module?.model && modelReady(fixed, false) ? lib.dockFit(model!.hi ?? model!.lo!, fixed.module.model.draw, poseOf(fixed, false), dockView(width / dpr, height / dpr)) : dockView(width / dpr, height / dpr)) : viewFor(width / dpr, height / dpr);
         const narrow = !fixed && view.width < NARROW;
         if (narrow !== lastNarrow) {
           lastNarrow = narrow;
@@ -637,6 +677,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const fs = fold.at(sy, vh, view, still || !!fixed);
         let more = fs.easing;
         heroRatio = 0;
+        anchorTo(null, view, f);
 
         // Fetch the modules of eras within reach.
         for (const s of slots) {
@@ -702,7 +743,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         gl.depthFunc(gl.ALWAYS);
         gl.disable(gl.BLEND);
 
-        let shownProps: { slot: Slot; cam: Camera; alpha: number; frame: EraFrame }[] = [];
+        let shownProps: { slot: Slot; cam: Camera; view: View; alpha: number; frame: EraFrame }[] = [];
         cubes = 0;
         burstCubes = 0;
         chipCubes = 0;
@@ -738,6 +779,13 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           // The cube's ratio holds until Undrd's pieces are in the air, so the drop lands on a frame full of them, not on a
           // bare plan.
           if ((pair < 0 || fs.h >= 0 || (pair === 0 && hs[0] < 0.15)) && wNow.slice(1).every((w) => w === 0)) heroRatio = fs.ratio;
+          // Below 900 px the object stands in its slot; a hand-over's anchor moves from the slot it leaves to the one it
+          // lands in, once its last cell has let go and before its first lands, so no piece at rest ever slides.
+          if (narrow) {
+            const [from, to] = [slotBox(flying ? pair : cur), flying ? slotBox(pair + 1) : null];
+            view = anchorTo(from && to ? lerpSlot(from, to, ss(STAGGER, 1 - STAGGER, h)) : (from ?? to), view, f);
+          }
+          shot = { cam: null!, view, o: cur };
 
           // The camera leans toward each era's own view, and a little toward the pointer.
           const pose = blendPoses(slots.map((s) => [poseOf(s, narrow), ss(0, 1, s.w)] as const));
@@ -745,6 +793,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           pose.yaw += pointer.px * POINTER_YAW * fs.par;
           pose.pitch -= pointer.py * POINTER_PITCH * fs.par;
           const cam = makeCamera(pose, view);
+          shot.cam = cam;
           const fl = pointer.x >= 0 ? floorAt(cam, view, pointer.x, pointer.y) : null;
           const ptr: [number, number, number] = fl ? [fl[0], fl[1], pointer.on] : [0, 0, 0];
           const glowOf = (o: number) => (slotOf(o)?.colours ?? datumColours).glow;
@@ -762,7 +811,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
               if (s.props && s.w > 0.7) {
                 const o = slots.indexOf(s) + 1;
                 const touching = [o - 1, o].some((j) => hs[j] > 0 && hs[j] < 1);
-                shownProps.push({ slot: s, cam, alpha: touching ? 0 : 1, frame: ef });
+                shownProps.push({ slot: s, cam, view, alpha: touching ? 0 : 1, frame: ef });
               }
             }
           }
@@ -782,7 +831,11 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           gl.disable(gl.BLEND);
           gl.depthMask(true);
           // The hero's cube, laid into the plan or folded back before Roles.
-          if (fs.h >= 0) fold.draw(fs.h, { cam, view, f, safeX, text, band, ramp, light: shared.light, cover: created.samples > 1, plan });
+          if (fs.h >= 0) {
+            scissor(true);
+            fold.draw(fs.h, { cam, view, f, safeX, text, band, ramp, light: shared.light, cover: created.samples > 1, plan });
+            scissor(false);
+          }
           // 3. The cubes, while a hand-over is in flight, and an era's own while they fly.
           const voxelsOn = (burst: boolean) => {
             const at = voxels.at;
@@ -834,13 +887,16 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
               gl.uniform1f(voxels.at.uH, pairH);
               cubes += thrown.count;
             }
+            scissor(true);
             voxels.drawBurst(thrown.data, thrown.count);
+            scissor(false);
             more = true;
           }
         } else {
           // Reduced motion: one still frame per era, fully built, cross-faded when the era under the centre changes.
           // Docked: the one era at its peak, live (its time, its toy, the pointer and a kill's dip) unless motion is reduced.
           const live = !!fixed && !still;
+          const base0 = view;
           plan = 1;
           let under = -1;
           if (fixed) under = slots.indexOf(fixed);
@@ -864,12 +920,16 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           const shared: Shared = { time: live ? time : 0, text, band, ramp, ptr: [0, 0, 0], cloud: [0, 0, 0, 0], hand: [0, 2.5], light: (live ? dim : 1) * fs.light };
           const picture = (i: number, alpha: number, blend: boolean) => {
             const s = i >= 0 ? slots[i] : null;
+            // Below 900 px, in its own slot: the plan in the hero's above Work, in the close's below it.
+            const o = s ? i + 1 : c < (slots[0]?.ext.top ?? 0) ? 0 : slots.length + 1;
+            const view = narrow ? anchorTo(slotBox(o), base0, f) : base0;
             const pose = { ...poseOf(s, narrow) };
             if (live) {
               pose.yaw += pointer.px * POINTER_YAW;
               pose.pitch -= pointer.py * POINTER_PITCH;
             }
             const cam = makeCamera(pose, view);
+            shot = { cam, view, o };
             if (live) {
               const fl = pointer.x >= 0 ? floorAt(cam, view, pointer.x, pointer.y) : null;
               shared.ptr = fl ? [fl[0], fl[1], pointer.on] : [0, 0, 0];
@@ -882,7 +942,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             if (s?.full && s.module) {
               const ef = eraFrame(s, 1, c, live ? { ...base, pointer: shared.ptr } : base);
               if (s.module.update(ef) && live) more = true;
-              if (s.props) shownProps.push({ slot: s, cam, alpha, frame: ef });
+              if (s.props) shownProps.push({ slot: s, cam, view, alpha, frame: ef });
             }
             const at: Picture = { slot: s, w: s ? 1 : 0, vin: s ? 1 : fs.vin0, vout: 0, fade: 1 };
             setFloor(s?.full ?? genericFull, at, cam, view, f, shared);
@@ -896,13 +956,12 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
 
         gl.bindVertexArray(null);
 
-        // Props: what stands on the floor, from the era's own picture.
-        const clear = clearOf(narrow);
-        for (const s of slots) {
+        // Props: what stands on the floor, from the era's own picture, seen only in its slot below 900 px.
+        slots.forEach((s, i) => {
           const shown = shownProps.find((p) => p.slot === s);
-          if (shown) s.props!.place(shown.cam, view, shown.frame, shown.alpha, clear);
+          if (shown) s.props!.place(shown.cam, shown.view, shown.frame, shown.alpha, clearOf(narrow, narrow ? slotBox(i + 1) : null));
           else s.props?.hide();
-        }
+        });
         shownProps = [];
 
         // --w on each section (1 under reduced motion: every type accent in full), and the builds for the readout.
@@ -982,6 +1041,18 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             gl,
             frame: (): StageFrame => ({ time: lastTime, shaderTime: lastTime, width: gl.drawingBufferWidth, height: gl.drawingBufferHeight, dpr: gl.drawingBufferWidth / Math.max(1, canvas.clientWidth), still: false }),
             render: (f) => created.redraw(() => void render(f)),
+            anchor: () => anchor,
+            bounds: () => {
+              if (!shot?.cam) return null;
+              const { cam, view, o } = shot;
+              let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+              for (const v of objectVoxels(o, lastNarrow ?? false).inn)
+                for (const k of [-0.5, 0.5]) {
+                  const q = project(cam, view, v.p[0] + v.s[0] * k, v.p[1] + v.s[1] * k, v.p[2] + v.s[2] * k);
+                  [x0, y0, x1, y1] = [Math.min(x0, q.x), Math.min(y0, q.y), Math.max(x1, q.x), Math.max(y1, q.y)];
+                }
+              return Number.isFinite(x0) ? { left: x0, top: y0, right: x1, bottom: y1 } : null;
+            },
             pause: (on) => {
               paused = on;
               if (!on) wake();

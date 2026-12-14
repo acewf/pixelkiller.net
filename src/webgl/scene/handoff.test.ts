@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lin } from "../eras/build";
-import { HANDOFF, HANDOFF_N, handedAt, handoffSpan, heroScroll, SETTLED, SETTLED_N } from "./handoff";
+import { HANDOFF, HANDOFF_N, handedAt, handoffSpan, HEADER_PX, heroScroll, SETTLED, SETTLED_N, slotSpan } from "./handoff";
 
 describe("the hand-off's eased scroll (heroScroll)", () => {
   // One module state, as both canvases share it: the steps below run in order.
@@ -62,5 +62,21 @@ describe("the hand-off's frame", () => {
     expect(SETTLED_N).toBeLessThan(1);
     expect(handoffSpan(719)).toEqual([HANDOFF_N, SETTLED_N]);
     expect(handoffSpan(720)).toEqual([HANDOFF, SETTLED]);
+  });
+});
+
+describe("the hand-off in the hero's slot (below 900 px)", () => {
+  it("lets go as the slot's top reaches the header, and lays the cube while most of the slot is still on screen", () => {
+    const [top, side, hero] = [96, 296, 1100];
+    const [a, b] = slotSpan(top, side, hero);
+    expect(a * hero).toBeCloseTo(top - HEADER_PX + 0.1 * side, 6);
+    expect(b * hero).toBeCloseTo(top - HEADER_PX + 0.85 * side, 6);
+    expect(b).toBeGreaterThan(a);
+    // At the end of the fold the slot's last 15% is still below the header.
+    expect(top + side - b * hero).toBeCloseTo(HEADER_PX + 0.15 * side, 6);
+  });
+
+  it("stays inside the hero's progress", () => {
+    expect(slotSpan(10, 200, 100)).toEqual([0, 1]);
   });
 });

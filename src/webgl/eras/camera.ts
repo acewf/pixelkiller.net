@@ -44,7 +44,7 @@ export interface View {
   shift: readonly [number, number];
 }
 
-/** Below this width (CSS px) the scene takes the top of the screen and the plan is cut in coarser pieces. */
+/** Below this width (CSS px) each scene stands in its slot of the page (`slotView`) and the plan is cut in coarser pieces. */
 export const NARROW = 900;
 
 export function viewFor(width: number, height: number): View {
@@ -56,6 +56,84 @@ export function viewFor(width: number, height: number): View {
     shift: narrow ? [0, 0.44] : [0.42, -0.06],
   };
 }
+
+/**
+ * Below 900 px each scene stands in a slot of the page's flow (`[data-slot]`: the hero's cube, each era's object, the
+ * close before Roles), and scrolls with it: the canvases stay fixed, and each frame the lens is shifted onto the slot's
+ * box on screen (CSS px from the viewport's top left) and the drawing kept inside it. `unit` is the slot's CSS px per
+ * floor unit.
+ */
+export interface SlotRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  unit: number;
+  /** How far down the slot the plan's anchor sits (0..1): the cube stands over it, an era's object round it. */
+  aim: number;
+}
+
+/**
+ * CSS px per floor unit, as a share of a slot's shorter side (the cube's slots frame the whole cube, an era's its
+ * object), and where the anchor sits in it.
+ */
+export const SLOT_UNIT = { cube: 0.155, era: 0.155 } as const;
+const SLOT_AIM = { cube: 0.7, era: 0.5 } as const;
+
+/** A slot's box on screen as the scene frames it; a box wholly off the screen is held just past its edge. */
+export function slotRect(box: { left: number; top: number; width: number; height: number }, kind: keyof typeof SLOT_UNIT, vh: number): SlotRect {
+  const top = box.top + box.height < 0 ? -box.height - 8 : box.top > vh ? vh + 8 : box.top;
+  return { left: box.left, top, width: box.width, height: box.height, unit: Math.min(box.width, box.height) * SLOT_UNIT[kind], aim: SLOT_AIM[kind] };
+}
+
+/** The slot `t` of the way from `a` to `b`: a hand-over's anchor, from the slot it leaves to the one it lands in. */
+export function lerpSlot(a: SlotRect, b: SlotRect, t: number): SlotRect {
+  const m = (x: number, y: number) => x + (y - x) * t;
+  return { left: m(a.left, b.left), top: m(a.top, b.top), width: m(a.width, b.width), height: m(a.height, b.height), unit: m(a.unit, b.unit), aim: m(a.aim, b.aim) };
+}
+
+/** The camera's screen with the plan's anchor on a slot's aim, at the slot's scale. */
+export function slotView(width: number, height: number, slot: SlotRect): View {
+  return {
+    width,
+    height,
+    unit: slot.unit,
+    shift: [((slot.left + slot.width / 2) / width) * 2 - 1, 1 - ((slot.top + slot.height * slot.aim) / height) * 2],
+  };
+}
+
+/** A slot's box in a canvas's device px, GL's way up (`[x0, y0, x1, y1]`, y from the bottom): its scissor and its clip. */
+export function slotPixels(slot: SlotRect, dpr: number, canvasHeight: number): [number, number, number, number] {
+  return [slot.left * dpr, canvasHeight - (slot.top + slot.height) * dpr, (slot.left + slot.width) * dpr, canvasHeight - slot.top * dpr];
+}
+
+/** Scissors a context to a slot's box (`slotPixels`), whole device px out, none below 0. */
+export function scissorTo(gl: WebGL2RenderingContext, box: readonly [number, number, number, number]): void {
+  const x = Math.max(0, Math.floor(box[0]));
+  const y = Math.max(0, Math.floor(box[1]));
+  gl.scissor(x, y, Math.max(0, Math.ceil(box[2]) - x), Math.max(0, Math.ceil(box[3]) - y));
+}
+
+/** No clip: a box round every canvas. */
+export const NO_CLIP = [-1e6, -1e6, 1e6, 1e6] as const;
+/** How far inside a slot's edge what it draws fades in, as a share of its shorter side: the slot has no drawn border. */
+export const CLIP_FEATHER = 0.2;
+/** A slot's feather in device px. */
+export const clipFeather = (slot: SlotRect, dpr: number) => CLIP_FEATHER * Math.min(slot.width, slot.height) * dpr;
+
+/**
+ * A slot's clip in GLSL: `pkClip(fc)` is 1 inside the box (`uClip`, device px from the bottom left) rounded by `uClipF`,
+ * fading to 0 over `uClipF` px inside its edge, and 0 outside. Light and floors drawn in a slot fade out before its edge,
+ * as a pool round the object rather than a panel, so nothing a scene draws reaches past it.
+ */
+export const CLIP_GLSL = /* glsl */ `
+uniform vec4 uClip;
+uniform float uClipF;
+float pkClip(vec2 fc){
+  vec2 q = abs(fc - (uClip.xy + uClip.zw) * 0.5) - (uClip.zw - uClip.xy) * 0.5 + uClipF;
+  return smoothstep(0.0, uClipF, uClipF - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0));
+}
+`;
 
 /**
  * A docked stage's screen (a project page): the canvas is a box beside the text, not the whole screen, so the plan sits

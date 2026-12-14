@@ -37,7 +37,7 @@ import { backAt, backWindow, FX, killAt, makeShards, SHARDS, shardCount, shardPo
 import { backClock, clearBack, environmentDipped, setEnvironmentDipped } from "../../motion/kill";
 import { createRng } from "../scene/random";
 import { FLOOR, frameNow, handedAt, handoffSpan, heroScroll } from "../scene/handoff";
-import { NARROW } from "../eras/camera";
+import { CLIP_GLSL, clipFeather, NARROW, NO_CLIP, scissorTo, slotPixels, slotRect, type SlotRect } from "../eras/camera";
 
 const BOB = 0.09;
 /** Seconds per bob cycle. */
@@ -82,7 +82,7 @@ uniform float uTime, uHalo, uBeam, uScroll, uLight;
 uniform vec3 uInk, uAcc;
 uniform vec4 uSafe[4];
 out vec4 o;
-${EASING}${GRAIN}${SAFE_ZONE}
+${EASING}${GRAIN}${SAFE_ZONE}${CLIP_GLSL}
 void main(){
   // The halo and the shaft are gone by the hand-off (uScroll is its progress).
   float L = (1.0 - pkEaseInOut(uScroll)) * uLight;
@@ -97,7 +97,7 @@ void main(){
   col += uInk * exp(-perp * perp / (0.012 + max(along, 0.0) * 0.09)) * smoothstep(-0.1, 0.5, along) * uBeam * L;
   col *= 1.0 - 0.85 * pkSafeMask(ndc, uSafe);
   col *= 1.0 + (pkGrain(gl_FragCoord.xy, uTime) - 0.5) * 0.3;
-  o = vec4(col, 0.0);
+  o = vec4(col * pkClip(gl_FragCoord.xy), 0.0);
 }`;
 
 const FLOOR_VERTEX = `${HEAD}
@@ -122,7 +122,7 @@ uniform vec4 uSafe[4];
 uniform vec2 uRes, uAccColumn;
 uniform float uPitch, uBob, uScroll, uFog, uAccOn, uTime, uLight, uWipe, uReach;
 uniform float uOcc[9];
-${EASING}${GRAIN}${GRID_LINE}${SAFE_ZONE}
+${EASING}${GRAIN}${GRID_LINE}${SAFE_ZONE}${CLIP_GLSL}
 float sdBox(vec2 p, vec2 b){ vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 float column(vec2 ci, vec2 target){ return step(abs(ci.x - target.x), 0.1) * step(abs(ci.y - target.y), 0.1); }
 void main(){
@@ -165,7 +165,7 @@ void main(){
   col *= 1.0 + (pkGrain(gl_FragCoord.xy, uTime) - 0.5) * 0.3;
   // The intro wipes the floor outward from the footprint.
   float reveal = (1.0 - smoothstep(uWipe - 6.0, uWipe, max(sd, 0.0))) * exp(-dot(p, p) / uReach);
-  o = vec4(col * reveal, shade * 0.55 * exp(-vd * uFog) * (1.0 - zone) * reveal * (1.0 - pkEaseInOut(uScroll)));
+  o = vec4(col * reveal, shade * 0.55 * exp(-vd * uFog) * (1.0 - zone) * reveal * (1.0 - pkEaseInOut(uScroll))) * pkClip(gl_FragCoord.xy);
 }`;
 
 const CUBE_VERTEX = `${HEAD}
@@ -279,21 +279,22 @@ const DUST_FRAGMENT = `${HEAD}
 in float vA;
 out vec4 o;
 uniform vec3 uInk;
+${CLIP_GLSL}
 void main(){
-  float a = smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)) * vA;
+  float a = smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)) * vA * pkClip(gl_FragCoord.xy);
   o = vec4(uInk * a, 0.0);
 }`;
 
-const BACKGROUND_UNIFORMS = ["uRes", "uCube", "uTime", "uHalo", "uBeam", "uScroll", "uLight", "uInk", "uAcc", "uSafe"] as const;
+const BACKGROUND_UNIFORMS = ["uRes", "uCube", "uTime", "uHalo", "uBeam", "uScroll", "uLight", "uInk", "uAcc", "uSafe", "uClip", "uClipF"] as const;
 const FLOOR_UNIFORMS = [
   "uVP", "uCam", "uInk", "uAcc", "uAccPos", "uCur", "uSafe", "uHot", "uRes", "uAccColumn", "uPitch", "uBob",
-  "uScroll", "uFog", "uAccOn", "uTime", "uLight", "uWipe", "uOcc", "uRing", "uReach",
+  "uScroll", "uFog", "uAccOn", "uTime", "uLight", "uWipe", "uOcc", "uRing", "uReach", "uClip", "uClipF",
 ] as const;
 const CUBE_UNIFORMS = [
   "uVP", "uMirror", "uFloor", "uCam", "uGround", "uInk", "uAcc", "uAccPos", "uSafe", "uRes", "uAccOn", "uFogK",
   "uFogStart", "uCubeY", "uAlpha", "uLight",
 ] as const;
-const DUST_UNIFORMS = ["uVP", "uTime", "uDpr", "uH", "uScroll", "uHeader", "uFade", "uKick", "uCam", "uSafe", "uInk"] as const;
+const DUST_UNIFORMS = ["uVP", "uTime", "uDpr", "uH", "uScroll", "uHeader", "uFade", "uKick", "uCam", "uSafe", "uInk", "uClip", "uClipF"] as const;
 
 /** Off-screen rect: nothing is dimmed. */
 const MAX_ZONES = 4;
@@ -486,6 +487,14 @@ export function createCubeSceneRenderer(): SceneRenderer {
     return framingChoice;
   };
 
+  /** Below 900 px the hero's slot (`[data-slot="hero"]`), which the cube stands in and scrolls with; read every frame. */
+  let heroSlot: HTMLElement | null | undefined;
+  const slotOnScreen = (cssHeight: number): SlotRect | null => {
+    heroSlot ??= document.querySelector<HTMLElement>("#top [data-slot='hero']");
+    const box = heroSlot?.getBoundingClientRect();
+    return box && box.width > 0 && box.height > 0 ? slotRect(box, "cube", cssHeight) : null;
+  };
+
   /** The era stage is up: from the hand-off it draws the cube, and this canvas lets go of it. */
   let eraStage: HTMLElement | null = null;
   const handed = () => (eraStage ??= document.querySelector<HTMLElement>("canvas.pk-era-stage"))?.dataset.stage === "on";
@@ -656,6 +665,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
         lastTime = frame.time;
 
         created.setMaxDpr(Math.min(mobile ? DPR_CAP_MOBILE : DPR_CAP, DPR_AT_QUALITY[quality]));
+        /** Below 900 px the cube stands in the hero's slot. */
+        const narrow = cssWidth < NARROW;
 
         // The intro: reduced motion and a page opened below the hero show the final frame at once.
         if (playIntro && (still || scroll >= handoff)) {
@@ -723,6 +734,10 @@ export function createCubeSceneRenderer(): SceneRenderer {
         // The hand-off's progress: the light lets go, and the cube comes to rest in the era stage's camera.
         const effectiveScroll = still || finale ? 0 : Math.min(1, heroP / handoff);
         const rest = 1 - effectiveScroll;
+        const slot = narrow && !finale ? slotOnScreen(height / dpr) : null;
+        /** What this frame draws is kept to the slot's box: scissored, its light and floor faded in from its edge. */
+        const clip: readonly [number, number, number, number] = slot ? slotPixels(slot, dpr, height) : NO_CLIP;
+        const feather = slot ? clipFeather(slot, dpr) : 1;
         let cam: CameraState;
         if (finale) {
           // The cube at rest, side-framed, its picture scaled and moved into Contact's box.
@@ -730,6 +745,11 @@ export function createCubeSceneRenderer(): SceneRenderer {
           const b = restBounds(poseCamera({ aspect: width / height, cssWidth, scroll: 0, stacked: false }));
           const s = Math.min((finale.x1 - finale.x0) / (b.x1 - b.x0), (finale.y1 - finale.y0) / (b.y1 - b.y0));
           cam = moved(cam, s, (finale.x0 + finale.x1 - s * (b.x0 + b.x1)) / 2, (finale.y0 + finale.y1 - s * (b.y0 + b.y1)) / 2);
+        } else if (slot) {
+          // In the hero's slot: framed by it, moving with it; the kill's push backs the camera off as it does side by side.
+          cam = rig.update(width / height, cssWidth, effectiveScroll, true, 1 - FX.pushAmount * envPush, 0, slot);
+          const since = load?.loadedAt != null ? (frame.time - load.loadedAt) / (dur[3] / 1000) : 1;
+          if (since < 1) cam = moved(cam, 1, 0, (-2 * KICK_PX * (1 - since) ** 3) / (height / dpr));
         } else {
           const framed = chooseFraming(width / height, cssWidth);
           cam = rig.update(width / height, cssWidth, effectiveScroll, framed.stacked, framed.fit * (1 - FX.pushAmount * envPush), framed.lift);
@@ -842,6 +862,10 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.viewport(0, 0, width, height);
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        if (slot) {
+          gl.enable(gl.SCISSOR_TEST);
+          scissorTo(gl, clip);
+        }
         gl.disable(gl.DEPTH_TEST);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -860,6 +884,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
           gl.uniform3fv(bg.u.uInk, ink);
           gl.uniform3fv(bg.u.uAcc, acc);
           gl.uniform4fv(bg.u.uSafe, safeFlat);
+          gl.uniform4f(bg.u.uClip, ...clip);
+          gl.uniform1f(bg.u.uClipF, feather);
           gl.bindVertexArray(emptyVao);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -883,6 +909,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
           gl.uniform1f(fl.u.uLight, envAt);
           gl.uniform1f(fl.u.uWipe, iv.wipe);
           gl.uniform1f(fl.u.uReach, finale ? FINALE_REACH : 1e9);
+          gl.uniform4f(fl.u.uClip, ...clip);
+          gl.uniform1f(fl.u.uClipF, feather);
           gl.uniform1fv(fl.u.uOcc, columnFill);
           gl.uniform4f(
             fl.u.uRing,
@@ -940,10 +968,13 @@ export function createCubeSceneRenderer(): SceneRenderer {
           gl.uniform3fv(du.u.uCam, cam.eye);
           gl.uniform4fv(du.u.uSafe, safeFlat);
           gl.uniform3fv(du.u.uInk, ink);
+          gl.uniform4f(du.u.uClip, ...clip);
+          gl.uniform1f(du.u.uClipF, feather);
           gl.bindVertexArray(dustVao);
           gl.drawArrays(gl.POINTS, 0, dust);
           gl.depthMask(true);
         }
+        gl.disable(gl.SCISSOR_TEST);
         gl.bindVertexArray(null);
         timer?.end();
         const gpuDone = timer?.drain() ?? { latest: null, all: [] };
@@ -993,9 +1024,9 @@ export function createCubeSceneRenderer(): SceneRenderer {
       if (next === scroll) return;
       const wasParked = parked();
       scroll = next;
-      // Reduced motion ignores scroll; a parked loop stays parked until it leaves the park,
-      // and the frame that enters it draws the final state.
-      if (!still && !(wasParked && parked())) wake();
+      // Reduced motion ignores scroll (below 900 px the still cube still stands in its slot, which moves); a parked loop
+      // stays parked until it leaves the park, and the frame that enters it draws the final state.
+      if (still ? cssW < NARROW : !(wasParked && parked())) wake();
     },
 
     setSafeZone(zones) {

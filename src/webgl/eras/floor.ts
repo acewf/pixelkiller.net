@@ -17,7 +17,7 @@
 import { BASE, hexToRgb, type Rgb } from "@/theme/eras";
 import { SDF } from "../glsl/sdf";
 import { PRESENCE_GLSL } from "./build";
-import { CAMERA_GLSL } from "./camera";
+import { CAMERA_GLSL, CLIP_GLSL } from "./camera";
 import { RAMP_GLSL } from "./ramps";
 import type { EraGlsl } from "./types";
 
@@ -40,7 +40,7 @@ float pkUnderText(vec2 fc){ float y = uRes.y - fc.y; return max(pkBand(y, uText.
 export const FLOOR_UNIFORMS = [
   "uCam", "uR", "uU", "uF", "uShift", "uRes", "uSafe", "uText", "uPx",
   "uTime", "uPar", "uPtr", "uW", "uVin", "uVout", "uTint", "uGlow", "uGlowOn",
-  "uCloud", "uHand", "uLight", "uDust", "uFade", "uBand", "uRamp",
+  "uCloud", "uHand", "uLight", "uDust", "uFade", "uBand", "uRamp", "uClip", "uClipF",
 ] as const;
 export type FloorUniform = (typeof FLOOR_UNIFORMS)[number];
 
@@ -62,6 +62,8 @@ export const TILE: Rgb = [0.3, 0.3, 0.32];
  * - `pa`: how much the seep-only program has painted over what is under it (its light adds, its paint covers);
  * - the base floor (full only), then the era's colour as light on the floor (its ground tint, and an era with no module
  *   yet its glow), then the era's seep, object and alive.
+ * Below 900 px the scene stands in a slot (`pkClip`): outside it only the ground and the era's tint are drawn, and the
+ * floor's own light, grid, seep and dust fade out toward its edge; the object and what lives on it are cut only at it.
  */
 export function floorFragment(era: EraGlsl | null, full: boolean): string {
   const g = era ?? EMPTY;
@@ -70,6 +72,7 @@ precision highp float;
 out vec4 o;
 ${CAMERA_GLSL}
 ${SAFETY_GLSL}
+${CLIP_GLSL}
 ${RAMP_GLSL}
 ${SDF}
 ${PRESENCE_GLSL}
@@ -103,6 +106,13 @@ void main(){
   vec3 ground = pkGroundAt(fc, lead, lite);
   float dark = 1.0 - lite;
   vec3 ink = mix(INK, pkLiteInk(), lite);
+  float clip = pkClip(fc);
+  if (clip <= 0.0) {
+    vec2 nd0 = fc / uRes * 2.0 - 1.0;
+    float vig = 1.0 - 0.22 * dot(nd0 * 0.62, nd0 * 0.62) * dark;
+${full ? "    o = vec4((ground + uTint * seep * dark * uLight) * vig, 1.0); gl_FragDepth = 1.0;" : "    o = vec4(uTint * seep * dark * vig * uLight * uFade, 0.0);"}
+    return;
+  }
   float pa = 0.0;
   vec2 q = ${g.grid ?? "p"};
   vec2 fw = fwidth(q);
@@ -115,6 +125,7 @@ ${full ? baseFloor(g) : "  vec3 col = vec3(0.0);"}
   {
 ${g.seep}
   }
+${full ? "  col = mix(ground + uTint * seep * dark, col, clip);" : "  col = mix(uTint * seep * dark, col, clip);\n  pa *= clip;"}
 ${full ? `  {\n${g.object}\n  }\n  {\n${g.alive}\n  }\n${FINISH}` : SEEP_FINISH}
 }`;
 }
@@ -170,7 +181,7 @@ const FINISH = /* glsl */ `
     vec2 id = floor(g), gf = fract(g) - 0.5; float h = hash(id + fi * 17.0);
     vec2 off = (vec2(hash(id + 3.1), hash(id + 7.7)) - 0.5) * 0.7;
     float mote = (1.0 - smoothstep(0.0, (1.1 + h) * uPx / sc, length(gf - off))) * step(0.82, h) * (0.35 + 0.65 * sin(uTime * (0.6 + h) + h * 40.0) * 0.5 + 0.325);
-    col += INK * mote * (0.16 + 0.2 * fi) * dark * (0.25 + 0.75 * exp(-dot(sv, sv) * 3.0)) * (1.0 - 0.6 * textSide) * (1.0 - 0.7 * under);
+    col += INK * mote * (0.16 + 0.2 * fi) * dark * (0.25 + 0.75 * exp(-dot(sv, sv) * 3.0)) * (1.0 - 0.6 * textSide) * (1.0 - 0.7 * under) * clip;
   }
   col = mix(ground, col, uLight);
   vec2 nd = fc / uRes * 2.0 - 1.0;
