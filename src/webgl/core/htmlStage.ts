@@ -266,12 +266,15 @@ const kebab = (prop: string) => prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase(
 /**
  * A copy is not scrolled, so the scroll-driven animations in it (the rows' rise and fade, the reveals) do not show where
  * the visitor is: a copied row stood 24px low and faded, and the first frame of the shatter jumped. The elements they run
- * on keep, inline, the values they show now, and drop their animations. `copy` is a fresh `cloneNode(true)` of `original`.
+ * on keep, inline, the values they show now, and drop their animations. So do the ones a script started (the pressed row's
+ * wind-up, transition.ts), which a clone does not carry at all, and the ones that loop, which have no end state for `pk-snap`
+ * to show (Pkage's title steps its width on the beat: at its end state it wrapped on other words than the page). `copy` is a
+ * fresh `cloneNode(true)` of `original`.
  */
 function freezeScrollDriven(original: HTMLElement, copy: HTMLElement): void {
-  const scrollDriven = original
-    .getAnimations({ subtree: true })
-    .filter((a) => a.timeline && !(a.timeline instanceof DocumentTimeline) && a.effect instanceof KeyframeEffect);
+  const live = (a: Animation) =>
+    !(a.timeline instanceof DocumentTimeline) || !(a instanceof CSSAnimation || a instanceof CSSTransition) || a.effect?.getTiming().iterations === Infinity;
+  const scrollDriven = original.getAnimations({ subtree: true }).filter((a) => a.timeline && live(a) && a.effect instanceof KeyframeEffect);
   if (!scrollDriven.length) return;
   const index = new Map<Element, number>([original, ...original.querySelectorAll("*")].map((el, i) => [el, i]));
   const copies = [copy, ...copy.querySelectorAll("*")];
