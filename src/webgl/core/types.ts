@@ -74,8 +74,8 @@ export interface SceneRenderer {
   mount(canvas: HTMLCanvasElement, options: RendererOptions): Promise<boolean>;
   /** Pointer in canvas NDC. Inactive keeps the last position and only releases it. */
   setPointer?(x: number, y: number, active: boolean): void;
-  /** 0 with the scene's section at the top of the viewport, 1 once scrolled past it. */
-  setScroll?(progress: number): void;
+  /** 0 with the scene's section at the top of the viewport, 1 once scrolled past it; `height` is the section's (px). */
+  setScroll?(progress: number, height?: number): void;
   /** Area to keep quiet behind foreground type, or null. */
   setSafeZone?(rects: NdcRect | readonly NdcRect[] | null): void;
   /**

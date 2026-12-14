@@ -279,6 +279,25 @@ test.describe("era stage", () => {
     }
   });
 
+  test("the cube's canvas draws no frame once the era stage has the cube, however the page scrolls through the fold", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await boot(page);
+    const hero = await page.locator("#top").evaluate((el) => (el as HTMLElement).offsetHeight);
+    await scrollTo(page, hero * 0.3);
+    await page.waitForTimeout(500);
+    const frames = () => page.evaluate(() => (window as unknown as { __pkScene: { frames: number } }).__pkScene.frames);
+    const before = await frames();
+    // Wheel steps and jumps, all past the hand-off: the scroll, the safe zones and the framing move; the cube does not.
+    await page.mouse.move(720, 450);
+    for (let i = 0; i < 12; i++) {
+      await page.mouse.wheel(0, 20);
+      await page.waitForTimeout(40);
+    }
+    await scrollTo(page, hero * 0.6);
+    await page.waitForTimeout(600);
+    expect(await frames()).toBe(before);
+  });
+
   for (const size of SIZES) {
     test.describe(size.name, () => {
       test.use({ viewport: size.viewport });

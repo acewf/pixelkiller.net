@@ -208,7 +208,7 @@ export function CubeStage() {
       const onScroll = () => {
         const height = hero?.offsetHeight || box.height;
         const progress = heroGone ? 1 : height > 0 ? Math.min(1, Math.max(0, window.scrollY / height)) : 0;
-        live?.setScroll?.(progress);
+        live?.setScroll?.(progress, height);
         updateSafeZone(progress >= 1);
         const r = finaleOn && finaleBox ? finaleBox.getBoundingClientRect() : null;
         live?.setFinale?.(r && r.width > 0 && r.height > 0 ? toRect(r, 0) : null);

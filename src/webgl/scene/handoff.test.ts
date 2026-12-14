@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { lin } from "../eras/build";
+import { HANDOFF, handedAt, heroScroll, SETTLED } from "./handoff";
+
+describe("the hand-off's eased scroll (heroScroll)", () => {
+  // One module state, as both canvases share it: the steps below run in order.
+  it("takes the first read as it is", () => {
+    expect(heroScroll(120, 1000, 1800)).toBe(120);
+  });
+
+  it("gives every canvas the same value in one frame, whoever reads first", () => {
+    const first = heroScroll(220, 1016, 1800);
+    expect(first).toBeGreaterThan(120);
+    expect(first).toBeLessThan(220);
+    // The other canvas, in the same frame, reads the same value (and does not ease it a second time).
+    expect(heroScroll(220, 1016, 1800)).toBe(first);
+  });
+
+  it("follows a wheel notch over a few frames, and lands on it", () => {
+    let y = 0;
+    const seen: number[] = [];
+    for (let t = 1032; t < 1600; t += 16) seen.push((y = heroScroll(220, t, 1800)));
+    for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1]);
+    expect(seen[0]).toBeLessThan(220);
+    expect(y).toBe(220);
+  });
+
+  it("runs backwards the same way", () => {
+    const down = heroScroll(120, 1616, 1800);
+    expect(down).toBeGreaterThan(120);
+    expect(down).toBeLessThan(220);
+    let y = down;
+    for (let t = 1632; t < 2200; t += 16) y = heroScroll(120, t, 1800);
+    expect(y).toBe(120);
+  });
+
+  it("takes a jump of more than `jump` px as it is", () => {
+    expect(heroScroll(20_000, 2216, 1800)).toBe(20_000);
+  });
+});
+
+describe("the hand-off's frame", () => {
+  it("is the same test for both canvases: at HANDOFF the cube's canvas has let go and the fold is at h = 0", () => {
+    expect(handedAt(HANDOFF)).toBe(true);
+    expect(handedAt(HANDOFF * (1 - 1e-9))).toBe(false);
+    // The cube's canvas draws no cell from the progress where min(1, p / HANDOFF) reaches 1; the fold's h starts there.
+    expect(Math.min(1, HANDOFF / HANDOFF)).toBe(1);
+    expect(lin(HANDOFF, SETTLED, HANDOFF)).toBe(0);
+  });
+});

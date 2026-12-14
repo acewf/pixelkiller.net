@@ -1957,23 +1957,25 @@ html[data-tier="css"] {
    each era there: its `poseMobile`), and the era's text scrolls up beneath it on the era's ground at 92%, fading out at
    the band's edge, so the scene is never covered by the text and never left behind it. Where the stage draws. A browser
    without scroll-driven animations keeps the ground under the text, and the text passes over the band. Deep links land
-   under the band. Work's eras only: a project page docks its scene in its own box. */
+   under the band. Work's eras only (`.pk-work`, not its id: the html-in-canvas copy of a page has no ids, and a copy laid
+   out without the band would assemble its text where the page does not have it): a project page docks its scene in its
+   own box. */
 @media (max-width: 899.98px) {
   html:not([data-tier="css"]) {
     --pk-band: calc(34svh + 80px);
   }
 
-  html:not([data-tier="css"]) #work :is(.pk-era, .pk-era .pk-row) {
+  html:not([data-tier="css"]) .pk-work :is(.pk-era, .pk-era .pk-row) {
     scroll-margin-top: calc(var(--pk-band) + 12px);
   }
 
-  /* The padding does not wait for the stage: added when it turns on, it pushed every era down 36px after a deep link had
-     landed (Firefox does not anchor the scroll across it). */
-  html:not([data-tier="css"]) #work .pk-era > .shell {
+  /* The band's layout does not wait for the stage: a page put back by Back, or a deep link, lays out once, before the
+     stage is up, and nothing under the visitor moves when it comes on. */
+  html:not([data-tier="css"]) .pk-work .pk-era > .shell {
     padding-block: 12px 24px;
   }
 
-  body:has(.pk-era-stage[data-stage="on"]) #work .pk-era > .shell {
+  body:has(.pk-era-stage[data-stage="on"]) .pk-work .pk-era > .shell {
     background: color-mix(in srgb, var(--pk-era-ground) 92%, transparent);
     mask-image: linear-gradient(to bottom, transparent calc(var(--pk-cut) - 24px), #000 var(--pk-cut), #000 calc(100% - 24px), transparent);
   }
@@ -1981,7 +1983,7 @@ html[data-tier="css"] {
   @supports (animation-timeline: view()) {
     /* --pk-cut is how much of the text has passed under the band: 0 while its top is below the band's edge, all of it
        once its foot is. A view timeline on the text itself, from its top at the band's edge to its foot there. */
-    body:has(.pk-era-stage[data-stage="on"]) #work .pk-era > .shell {
+    body:has(.pk-era-stage[data-stage="on"]) .pk-work .pk-era > .shell {
       animation: pk-band linear both;
       animation-timeline: view();
       animation-range: exit-crossing calc(0% - var(--pk-band)) exit-crossing calc(100% - var(--pk-band));
