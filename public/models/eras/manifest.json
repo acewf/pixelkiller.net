@@ -153,7 +153,7 @@
       "source": "scripts/models/freecad/era_mobbit.py (FreeCAD 1.1, built by npm run models)",
       "author": "Pixelkiller (original work for this site)",
       "licence": "Own work: no third-party assets",
-      "date": "2026-12-13",
+      "date": "2026-12-14",
       "parts": [
         "board frame",
         "kiosk",
@@ -164,8 +164,8 @@
         "hi": {
           "file": "mobbit.glb",
           "triangles": 2260,
-          "bytes": 77592,
-          "gzip": 19858
+          "bytes": 77596,
+          "gzip": 19857
         },
         "lo": {
           "file": "mobbit.lo.glb",
@@ -180,7 +180,7 @@
       "source": "scripts/models/freecad/era_leo_burnett.py (FreeCAD 1.1, built by npm run models)",
       "author": "Pixelkiller (original work for this site)",
       "licence": "Own work: no third-party assets",
-      "date": "2026-12-13",
+      "date": "2026-12-14",
       "parts": [
         "turntable",
         "trainer",
@@ -195,13 +195,13 @@
           "file": "leo-burnett.glb",
           "triangles": 5478,
           "bytes": 127728,
-          "gzip": 46114
+          "gzip": 46106
         },
         "lo": {
           "file": "leo-burnett.lo.glb",
           "triangles": 2452,
           "bytes": 81244,
-          "gzip": 22346
+          "gzip": 22340
         }
       },
       "lodRatio": 0.448
@@ -210,7 +210,7 @@
       "source": "scripts/models/freecad/era_pkage.py (FreeCAD 1.1, built by npm run models)",
       "author": "Pixelkiller (original work for this site)",
       "licence": "Own work: no third-party assets",
-      "date": "2026-12-13",
+      "date": "2026-12-14",
       "parts": [
         "artist 01",
         "artist 02",
@@ -233,14 +233,14 @@
         "hi": {
           "file": "pkage.glb",
           "triangles": 5396,
-          "bytes": 229676,
-          "gzip": 30875
+          "bytes": 229680,
+          "gzip": 30864
         },
         "lo": {
           "file": "pkage.lo.glb",
           "triangles": 3256,
-          "bytes": 183068,
-          "gzip": 21761
+          "bytes": 183072,
+          "gzip": 21751
         }
       },
       "lodRatio": 0.603

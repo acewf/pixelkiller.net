@@ -15,14 +15,14 @@ import random
 
 from lib import Model, Raw, box, cbox, chamfer, cyl_ax, extrude_xy, lathe, move, orient, rbox, rot, seg
 
-MAG = "#ff6fe0"
+MAG = "#ff2ea6"
 LIME = "#c6ff00"
-PINK = "#ff9ad5"
+PINK = "#ff7cc6"
 WHITE = "#fff4fb"
-VIOLET = "#7b3fe4"
-PLUM = "#4a1d6b"
-CAB = "#2a1838"
-DARK = "#150b1e"
+VIOLET = "#a1086e"
+PLUM = "#5e0a4c"
+CAB = "#3a1033"
+DARK = "#1c0619"
 ORANGE = "#ff5b37"
 
 PAD_TOP = 0.06

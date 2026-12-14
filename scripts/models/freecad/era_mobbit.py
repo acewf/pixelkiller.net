@@ -8,15 +8,15 @@ import Part
 
 from lib import Model, box, chamfer, lathe, orient, rbox, seg
 
-KIOSK = "#3a4a4c"
-KIOSK_DARK = "#243032"
-TEAL = "#2fb8a6"
+KIOSK = "#4a4234"
+KIOSK_DARK = "#2e2920"
+TEAL = "#d9962a"
 CORAL = "#ff8a7a"
 AMBER = "#ffb000"
-STEEL = "#8a9597"
-DARK = "#111819"
+STEEL = "#9a9588"
+DARK = "#15120c"
 PAPER = "#f4f1e8"
-DESK = "#7f8b8d"
+DESK = "#8c8473"
 
 
 def seat(x, colour):
@@ -60,7 +60,7 @@ def build():
     d = ((B[0] - A[0]) / L, (B[1] - A[1]) / L)
     nrm = (d[1], -d[0])
     on = lambda t, o: (A[0] + d[0] * L * t + nrm[0] * o, A[1] + d[1] * L * t + nrm[1] * o)  # noqa: E731
-    k.add(extrude_zy([on(0.12, -0.01), on(0.88, -0.01), on(0.88, 0.012), on(0.12, 0.012)], 1.79, 2.21), "#0c3a37")
+    k.add(extrude_zy([on(0.12, -0.01), on(0.88, -0.01), on(0.88, 0.012), on(0.12, 0.012)], 1.79, 2.21), "#4a3410")
     k.add(extrude_zy([on(0.17, 0.0), on(0.83, 0.0), on(0.83, 0.016), on(0.17, 0.016)], 1.83, 2.17), TEAL)
     k.add(extrude_zy([(-1.3, 1.6), B, (B[0], B[1] + 0.06), (-1.3, 1.66)], 1.72, 2.28), AMBER)
     k.add(box(1.86, 2.14, 0.86, 0.92, -0.93, -0.9), DARK)
@@ -87,6 +87,6 @@ def build():
     dk.add(box(1.92, 2.88, 0.32, 0.36, -2.381, -2.375), AMBER)
     dk.add(box(2.37, 2.43, 0.85, 0.93, -2.66, -2.6), DARK)
     dk.add(chamfer(box(2.22, 2.58, 0.92, 1.12, -2.68, -2.63), 0.01), DARK)
-    dk.add(box(2.24, 2.56, 0.94, 1.1, -2.631, -2.627), "#1d4a46")
+    dk.add(box(2.24, 2.56, 0.94, 1.1, -2.631, -2.627), "#4a3a14")
     dk.add(lathe([(0.0, 1.03), (0.04, 1.03), (0.05, 1.07), (0.04, 1.1), (0.0, 1.11)], seg(10, 0.6, 6), x=2.8, z=-2.32), CORAL)
     return m
