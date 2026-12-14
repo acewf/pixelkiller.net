@@ -2818,6 +2818,8 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   position: absolute;
   inset: 0;
   z-index: auto;
+  /* The box, not the large viewport the full-screen stage takes: the director frames the era in what is seen. */
+  height: 100%;
 }
 
 .pk-dock .pk-era-stage {
