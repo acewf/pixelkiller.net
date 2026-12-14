@@ -24,7 +24,7 @@ function Cube({ item }: { item: CraftItem }) {
   const kind = (key: string) => (key === accent ? "accent" : filled.has(key) ? "solid" : "wire");
   return (
     <>
-      <svg viewBox={`-160 ${-100 + EDGE / 2} 320 200`} className="pk-fig__cube">
+      <svg viewBox={`-160 ${-100 + EDGE / 2} 320 200`} className="block h-full w-full overflow-visible">
         <defs>
           {(["solid", "accent", "wire"] as const).map((k) => (
             <g key={k} id={`pk-fig-${k}`} className={`pk-fig__cell pk-fig__cell--${k}`}>
@@ -38,10 +38,10 @@ function Cube({ item }: { item: CraftItem }) {
           <use key={c.join(",")} href={`#pk-fig-${kind(c.join(","))}`} data-cell={c.join(",")} transform={cellTransform(c, 1)} />
         ))}
       </svg>
-      <span className="pk-fig__tag pk-fig__tag--bl" aria-hidden="true">
+      <span className="pk-fig__tag absolute z-2 whitespace-nowrap bottom-[12px] left-[14px]" aria-hidden="true">
         ← {mark(item, "from")}
       </span>
-      <span className="pk-fig__tag pk-fig__tag--br" aria-hidden="true">
+      <span className="pk-fig__tag absolute z-2 whitespace-nowrap right-[14px] bottom-[12px]" aria-hidden="true">
         {mark(item, "to")} →
       </span>
     </>
@@ -52,31 +52,31 @@ function Intro({ item }: { item: CraftItem }) {
   // Three floor plans of nine, newest layer on the left as in the hero's plan; cells fill left to right.
   const layers = [0, 1, 2];
   return (
-    <div className="pk-fig__intro" data-loaded="">
-      <span className="pk-fig__tag pk-fig__tag--tr" data-clock>
+    <div className="absolute inset-0 grid grid-rows-[1fr_auto_auto] items-center gap-[12px] px-[20px] pt-[40px] pb-[16px]" data-loaded="">
+      <span className="pk-fig__tag absolute z-2 whitespace-nowrap top-[12px] right-[14px]" data-clock>
         {CELL_COUNT} / {CELL_COUNT}
       </span>
-      <div className="pk-fig__plan">
+      <div className="flex justify-center gap-[clamp(14px,4cqw,28px)]">
         {layers.map((layer) => (
-          <div key={layer} className="pk-fig__layer">
+          <div key={layer} className="pk-fig__layer grid grid-cols-[repeat(3,clamp(17px,5.4cqw,34px))] gap-[clamp(4px,1cqw,7px)]">
             {Array.from({ length: 9 }, (_, i) => (
               <i key={i} data-fill={layer * 9 + i} data-on="" />
             ))}
           </div>
         ))}
       </div>
-      <ul className="pk-fig__jobs">
+      <ul className="pk-fig__jobs flex flex-wrap justify-center gap-x-[14px] gap-y-[6px]">
         {(["fonts", "compile", "frame"] as const).map((job) => (
           <li key={job} data-job={job} data-on="">
             {mark(item, job)}
           </li>
         ))}
       </ul>
-      <div className="pk-fig__track" style={{ "--min": intro.min / intro.cap, "--t": 1 } as CSSProperties}>
-        <i className="pk-fig__fill" />
-        <i className="pk-fig__minmark" />
-        <span className="pk-fig__mintext">{mark(item, "min")}</span>
-        <span className="pk-fig__captext">{mark(item, "cap")}</span>
+      <div className="pk-fig__track relative h-[30px] border-t border-t-[color-mix(in_srgb,var(--pk-ink)_40%,transparent)]" style={{ "--min": intro.min / intro.cap, "--t": 1 } as CSSProperties}>
+        <i className="pk-fig__fill absolute top-[-2px] left-0 h-[3px] w-full origin-left" />
+        <i className="pk-fig__minmark absolute top-[-5px] h-[9px] w-px bg-ink" />
+        <span className="pk-fig__mintext absolute top-[10px] translate-x-[-50%]">{mark(item, "min")}</span>
+        <span className="pk-fig__captext absolute top-[10px] right-0">{mark(item, "cap")}</span>
       </div>
     </div>
   );
@@ -84,20 +84,20 @@ function Intro({ item }: { item: CraftItem }) {
 
 function Kill({ item }: { item: CraftItem }) {
   return (
-    <div className="pk-fig__kill" data-stage data-first={CRAFT_FACTS.killFirst} data-later={CRAFT_FACTS.killLater}>
-      <span className="pk-fig__tag pk-fig__tag--tl">
+    <div className="absolute inset-0 cursor-pointer" data-stage data-first={CRAFT_FACTS.killFirst} data-later={CRAFT_FACTS.killLater}>
+      <span className="pk-fig__tag absolute z-2 whitespace-nowrap top-[12px] left-[14px]">
         {mark(item, "next")} <b data-next>{CRAFT_FACTS.killFirst}</b>
       </span>
-      <span className="pk-fig__tag pk-fig__tag--tr">
+      <span className="pk-fig__tag absolute z-2 whitespace-nowrap top-[12px] right-[14px]">
         {mark(item, "kills")} <b data-kills>00</b>
       </span>
-      <i className="pk-fig__hollow" />
-      <div className="pk-fig__tile" data-tile>
-        <span className="pk-fig__tilecell">
+      <i className="pk-fig__hollow absolute inset-x-[17%] top-[26%] bottom-[18%] hidden" />
+      <div className="pk-fig__tile absolute inset-x-[17%] top-[26%] bottom-[18%] box-border flex flex-col justify-between overflow-hidden px-[clamp(14px,3.4cqw,20px)] py-[clamp(12px,3cqw,18px)]" data-tile>
+        <span className="pk-fig__tilecell flex items-center gap-[8px]">
           <i />
           {mark(item, "cell")}
         </span>
-        <span className="pk-fig__tiletitle">{mark(item, "title")}</span>
+        <span className="font-display text-[clamp(20px,5.6cqw,32px)] leading-[1.05] font-bold tracking-[-0.01em] text-ink normal-case">{mark(item, "title")}</span>
         <span className="pk-fig__tilemeta">{mark(item, "meta")}</span>
       </div>
     </div>
@@ -117,20 +117,20 @@ function Bars({ item }: { item: CraftItem }) {
     { key: "slow", ms: slow, label: mark(item, "slow") },
   ];
   return (
-    <div className="pk-fig__bars" data-frames={FRAMES}>
-      <span className="pk-fig__tag pk-fig__tag--tr">
+    <div className="absolute inset-0 flex flex-col justify-center gap-[clamp(14px,3.4cqw,22px)] px-[20px] pt-[40px] pb-[10px]" data-frames={FRAMES}>
+      <span className="pk-fig__tag absolute z-2 whitespace-nowrap top-[12px] right-[14px]">
         {mark(item, "frame")} <b data-frame>{FRAMES}</b> / {FRAMES}
       </span>
       {rows.map((r) => (
-        <div key={r.key} className="pk-fig__barrow">
-          <span className="pk-fig__barlabel">
+        <div key={r.key} className="grid gap-[6px]">
+          <span className="pk-fig__barlabel flex justify-between gap-[8px]">
             {r.label}
             <b>{r.ms} ms</b>
           </span>
-          <span className={`pk-fig__bar pk-fig__bar--${r.key}`} data-bar={r.ms / AXIS_MS} style={{ "--v": r.ms / AXIS_MS } as CSSProperties} />
+          <span className={`pk-fig__bar pk-fig__bar--${r.key} relative block h-[clamp(12px,3.4cqw,20px)] bg-[color-mix(in_srgb,var(--pk-ink)_10%,transparent)]`} data-bar={r.ms / AXIS_MS} style={{ "--v": r.ms / AXIS_MS } as CSSProperties} />
         </div>
       ))}
-      <div className="pk-fig__axis" aria-hidden="true">
+      <div className="pk-fig__axis relative mt-[-4px] h-[14px] border-t border-t-[color-mix(in_srgb,var(--pk-ink)_40%,transparent)]" aria-hidden="true">
         {[0, 0.5, 1, 1.5, 2].map((t) => (
           <span key={t} style={{ "--at": t / AXIS_MS } as CSSProperties}>
             {t === AXIS_MS ? `${t.toFixed(1)} ms` : t ? t.toFixed(1) : "0"}
@@ -143,11 +143,11 @@ function Bars({ item }: { item: CraftItem }) {
 
 function Gates({ item }: { item: CraftItem }) {
   return (
-    <div className="pk-fig__gates">
-      <span className="pk-fig__tag pk-fig__tag--tr pk-fig__stamp" data-stamp data-on="">
+    <div className="absolute inset-0 grid content-center justify-items-center gap-[clamp(18px,4cqw,28px)] px-[20px] pt-[36px] pb-[16px]">
+      <span className="pk-fig__tag absolute z-2 whitespace-nowrap top-[12px] right-[14px] pk-fig__stamp invisible border border-current px-[6px] py-[3px] data-on:visible" data-stamp data-on="">
         {mark(item, "done")}
       </span>
-      <ol className="pk-fig__steps">
+      <ol className="pk-fig__steps flex items-start gap-[clamp(30px,8cqw,52px)]">
         {["spec", "build", "review"].map((step, i) => (
           <li key={step} data-step={i} data-on="">
             <i />
@@ -155,7 +155,7 @@ function Gates({ item }: { item: CraftItem }) {
           </li>
         ))}
       </ol>
-      <ul className="pk-fig__checks">
+      <ul className="pk-fig__checks flex flex-wrap justify-center gap-x-[14px] gap-y-[6px]">
         {["lint", "types", "unit", "e2e"].map((check, i) => (
           <li key={check} data-check={i} data-on="">
             {mark(item, check)}
@@ -195,14 +195,14 @@ export function CraftFigure({ item }: { item: CraftItem }) {
   const done = stillIsDone(item);
   return (
     <figure
-      className="pk-fig"
+      className="m-0 w-full max-w-[600px]"
       id={`craft-fig-${item.id}`}
     >
-      <div className="pk-fig__frame" data-fig={item.id} aria-hidden="true">
+      <div className="pk-fig__frame @container relative aspect-[8/5] touch-pan-y overflow-hidden border border-hairline font-mono text-[clamp(11px,2.4cqw,13px)] leading-[1.2] font-medium tracking-[0.08em] text-ink-quiet uppercase select-none" data-fig={item.id} aria-hidden="true">
         <Figure item={item} />
       </div>
       <figcaption
-        className="pk-fig__status"
+        className="mt-[12px] min-h-[3em] font-mono text-[12px] leading-[1.5] font-normal text-pretty text-ink-quiet"
         data-status
         data-idle={fillFacts(item.demo.idle)}
         data-done={fillFacts(item.demo.done)}
