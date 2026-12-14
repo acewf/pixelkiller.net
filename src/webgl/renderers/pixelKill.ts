@@ -100,7 +100,7 @@ void main(){
     if (held) d = min(d, max(0.0, uHoldFrom - 0.75));
     float t = clamp((T - d) / 0.75, 0.0, 1.0); float e = pkEaseSnap(t);
     vec3 start = uDir > 0.0 ? vec3((aRnd.xy * 2.0 - 1.0) * 240.0, -1500.0 - 900.0 * aRnd.z)
-                            : vec3((aRnd.xy * 2.0 - 1.0) * 160.0, 300.0 + 420.0 * aRnd.z);       // back: falls in from the viewer
+                            : vec3((aRnd.xy * 2.0 - 1.0) * 160.0, (300.0 + 420.0 * aRnd.z) * min(1.0, uPersp / 1944.0)); // back: falls in from the viewer, as near on a phone's short lens as on a 1440 screen's
     off = start * (1.0 - e);
     if (held && uJitter > 0.0 && t >= 1.0)
       off.xy += floor(fract(sin(vec2(dot(aCell, vec2(12.9898, 78.233)), dot(aCell, vec2(39.35, 11.13))) + uJitter * vec2(1.7, 2.3)) * 43758.5453) * 5.0) - 2.0;

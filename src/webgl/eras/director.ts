@@ -560,7 +560,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         gl.uniform3f(at.uGlow, ...(s ? s.colours.glow : datumColours.glow));
         gl.uniform1f(at.uGlowOn, s && !s.full ? 1 : 0);
         gl.uniform4f(at.uCloud, ...shared.cloud);
-        gl.uniform1f(at.uHand, shared.hand);
+        gl.uniform2f(at.uHand, ...shared.hand);
         gl.uniform1f(at.uLight, shared.light);
         gl.uniform1f(at.uDust, DUST_AT[quality]);
         gl.uniform1f(at.uFade, pic.fade);
@@ -580,7 +580,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         ramp: number;
         ptr: [number, number, number];
         cloud: [number, number, number, number];
-        hand: number;
+        /** The hand-over in flight (or the fold) and how far from the plan's centre its pieces land (floor.ts `uHand`). */
+        hand: [number, number];
         light: number;
       }
 
@@ -720,7 +721,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           // coloured again as the last era's falls past its own, so no piece leaves or lands on a tinted tile.
           plan = 1 - (cur ? ss(0, FLOOR_FALL, slots[slots.length - 1].w) : ss(0, FLOOR_RISE, slots[0].w));
           waiting = unready(curSlot, narrow);
-          if ((pair < 0 || fs.h >= 0) && wNow.every((w) => w === 0)) heroRatio = fs.ratio;
+          // The cube's ratio holds until Undrd's pieces are in the air, so the drop lands on a frame full of them, not on a
+          // bare plan.
+          if ((pair < 0 || fs.h >= 0 || (pair === 0 && hs[0] < 0.15)) && wNow.slice(1).every((w) => w === 0)) heroRatio = fs.ratio;
 
           // The camera leans toward each era's own view, and a little toward the pointer.
           const pose = blendPoses(slots.map((s) => [poseOf(s, narrow), ss(0, 1, s.w)] as const));
@@ -733,7 +736,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           const glowOf = (o: number) => (slotOf(o)?.colours ?? datumColours).glow;
           const glow = pair >= 0 ? lerp3(glowOf(pair), glowOf(pair + 1), h) : datumColours.glow;
           const air = flying ? Math.sin(Math.PI * h) ** 0.7 : 0;
-          const shared: Shared = { time, text, band, ramp, ptr, cloud: [glow[0], glow[1], glow[2], air], hand: flying ? h : Math.max(0, fs.h), light: dim * fs.light };
+          const shared: Shared = { time, text, band, ramp, ptr, cloud: [glow[0], glow[1], glow[2], air], hand: flying ? [h, 2.5] : [Math.max(0, fs.h), 1.9], light: dim * fs.light };
           const frameBase = { ...base, pointer: ptr };
 
           // Each era's own state, for every era on stage.
@@ -844,7 +847,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             more = true;
           }
           wNow = slots.map(() => 1);
-          const shared: Shared = { time: live ? time : 0, text, band, ramp, ptr: [0, 0, 0], cloud: [0, 0, 0, 0], hand: 0, light: (live ? dim : 1) * fs.light };
+          const shared: Shared = { time: live ? time : 0, text, band, ramp, ptr: [0, 0, 0], cloud: [0, 0, 0, 0], hand: [0, 2.5], light: (live ? dim : 1) * fs.light };
           const picture = (i: number, alpha: number, blend: boolean) => {
             const s = i >= 0 ? slots[i] : null;
             const pose = { ...poseOf(s, narrow) };
@@ -909,8 +912,11 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const draw = (f: StageFrame): void | false => {
         if (!workVisible || paused) return false;
         const t0 = performance.now();
-        created.setMaxDpr(quality === 2 && heroRatio ? heroRatio : DPR_AT[quality]);
-        created.setSamples(SAMPLES_AT[quality]);
+        const ratio = quality === 2 && heroRatio ? heroRatio : DPR_AT[quality];
+        created.setMaxDpr(ratio);
+        // A big buffer (the hero's ratio on a large screen: 2880x1800 is 166 MB at 4x) multisamples at 2x.
+        const px = (f.width / f.dpr) * (f.height / f.dpr) * Math.min(window.devicePixelRatio || 1, ratio) ** 2;
+        created.setSamples(px > 4e6 ? Math.min(2, SAMPLES_AT[quality]) : SAMPLES_AT[quality]);
         timer?.begin();
         const more = created.redraw(() => render(f));
         timer?.end();
@@ -929,7 +935,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         // Quality ladder: judged on what a frame costs, not on how often the browser asked for one.
         const gap = f.time - (lastLadder || f.time);
         lastLadder = f.time;
-        if (!f.still && !pinned && (quality > 0 || ladder.trialing) && gap > 0) {
+        // Not while the hero's cube is drawn: those frames run at the cube's ratio, which the ladder does not set, and a
+        // step down mid-fold would change the resolution under the hand-off.
+        if (!f.still && !pinned && !heroRatio && (quality > 0 || ladder.trialing) && gap > 0) {
           const verdict = ladder.push({ interval: gap, cpu: performance.now() - t0, gpu: gpu.latest }, quality > 0);
           if (verdict === "down" && quality > 0) quality = sessionQuality = (quality - 1) as QualityLevel;
           else if (verdict === "up" && quality < 2) quality = sessionQuality = (quality + 1) as QualityLevel;

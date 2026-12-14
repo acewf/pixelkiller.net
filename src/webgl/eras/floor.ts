@@ -73,8 +73,8 @@ ${SAFETY_GLSL}
 ${RAMP_GLSL}
 ${SDF}
 ${PRESENCE_GLSL}
-uniform float uTime, uW, uVin, uVout, uGlowOn, uHand, uLight, uDust, uFade;
-uniform vec2 uPar;
+uniform float uTime, uW, uVin, uVout, uGlowOn, uLight, uDust, uFade;
+uniform vec2 uPar, uHand;
 uniform vec3 uPtr, uTint, uGlow;
 uniform vec4 uCloud;
 const float PI = 3.14159265, TAU = 6.28318531;
@@ -123,8 +123,9 @@ ${full ? `  {\n${g.object}\n  }\n  {\n${g.alive}\n  }\n${FINISH}` : SEEP_FINISH}
  * The base floor: the grid, the pool and the torch (on a light ground the whole floor is lit, a little more round the
  * plan), the plan's nine squares and its orange cell (every era takes these squares over and gives them back), the
  * light the cubes in the air throw on the floor and their shade, and each cell's contact shade, darkening its
- * footprint as its cubes come down on it (`uHand` is the hand-over in flight), and lifting just before they land, so a
- * hand-over (or the fold) run backwards from its end brings the shade in, not on in one step.
+ * footprint as its cubes come down on it (`uHand`: the hand-over in flight, and how far out from the plan's centre its
+ * pieces land, the 3x3 plan for the fold), and lifting just before they land, so a hand-over (or the fold) run backwards
+ * from its end brings the shade in, not on in one step; its outer edge is feathered, never a hard line on a light ground.
  */
 const baseFloor = (g: EraGlsl) => /* glsl */ `
   vec3 col = ground;
@@ -152,7 +153,7 @@ const baseFloor = (g: EraGlsl) => /* glsl */ `
   col += uCloud.rgb * uCloud.a * exp(-r2 / 16.0) * 0.22 * dark * hush * flr;
   col *= 1.0 - 0.16 * uCloud.a * exp(-r2 / 7.0) * flr;
   float landAt = 1.0 - (1.0 - pkDelay(p)) * PK_STAGGER;
-  col *= 1.0 - 0.24 * smoothstep(landAt - 0.3, landAt, uHand) * (1.0 - smoothstep(landAt - 0.08, landAt, uHand)) * step(box, 2.5) * step(0.001, uHand) * flr;
+  col *= 1.0 - 0.24 * smoothstep(landAt - 0.3, landAt, uHand.x) * (1.0 - smoothstep(landAt - 0.08, landAt, uHand.x)) * (1.0 - smoothstep(uHand.y - 0.4, uHand.y, box)) * step(0.001, uHand.x) * flr;
 `;
 
 /**

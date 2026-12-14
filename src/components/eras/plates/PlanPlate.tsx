@@ -42,7 +42,7 @@ export function PlanPlate() {
                     width={2 * S - 3}
                     height={(2 * S) / column.length - 3}
                     fill={rgbToCss(c)}
-                    fillOpacity={0.3}
+                    fillOpacity={0.5}
                     stroke={rgbToCss(c)}
                     strokeOpacity={0.9}
                   />

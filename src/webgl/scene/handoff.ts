@@ -7,7 +7,7 @@
  * - **Units.** The cube's world measures in cell pitches (1.08); the era stage's in plan squares (1). A cube point
  *   `(x, y, z)` is the era point `(x / UNIT, (y - FLOOR) / UNIT, z / UNIT)`: the cube's floor is the era stage's.
  * - **Scroll.** `hero progress` is `scrollY / hero height`, as CubeStage reports it. Below `HANDOFF` the cube's canvas
- *   draws the cube; from `HANDOFF` the era stage draws it, and lays it down by `SETTLED`.
+ *   draws the cube; from `HANDOFF` the era stage draws it, and lays it down by `SETTLED` (later on phones: `handoffSpan`).
  * - **Camera.** Over the hero the era stage's base camera stands back (`HERO_ZOOM`), so the whole cube clears the type
  *   as the old hero's did; it comes in to the eras' own framing as the cube is laid down, and stands back again as the
  *   plan folds back into the cube before Roles.
@@ -21,6 +21,14 @@ export const FLOOR = -2.25;
 export const HANDOFF = 0.15;
 /** The hero progress by which every column of the cube has been laid into its square. */
 export const SETTLED = 0.8;
+/**
+ * Under 720 px the hero's type stands over the cube: the hand-off and the fold wait for it to clear (the strips would
+ * part under the headline and the buttons otherwise).
+ */
+export const HANDOFF_N = 0.35;
+export const SETTLED_N = 0.95;
+/** `[HANDOFF, SETTLED]` at a viewport `cssWidth`: the one place both canvases read the hand-off's span from. */
+export const handoffSpan = (cssWidth: number): readonly [number, number] => (cssWidth < 720 ? [HANDOFF_N, SETTLED_N] : [HANDOFF, SETTLED]);
 /** The era stage's base camera's zoom while it frames the whole cube (the hero, and the close before Roles). */
 export const HERO_ZOOM = 0.7;
 
@@ -53,7 +61,7 @@ export function heroScroll(raw: number, now: number, jump: number): number {
 }
 
 /** Whether the era stage draws the cube at hero progress `hp` (the cube's canvas has let go of it): the one test both make. */
-export const handedAt = (hp: number): boolean => hp / HANDOFF >= 1;
+export const handedAt = (hp: number, cssWidth: number): boolean => hp / handoffSpan(cssWidth)[0] >= 1;
 
 /**
  * The cube's canvas's pixel-ratio cap at full quality (renderers/cubeScene): 2, or 1.5 under 720 px. The era stage
