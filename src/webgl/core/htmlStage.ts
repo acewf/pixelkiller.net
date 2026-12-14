@@ -335,6 +335,8 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
   /** The page the browser's Back is leaving, copied before the router swapped it: `close` plays its shatter. */
   let captured: { o: CurtainOptions | null; uploaded: boolean } | null = null;
   let captureTimer = 0;
+  /** The leaving page as plain DOM, shown from the route swap until the paint that uploads its copy (see standIn). */
+  let standInHost: HTMLElement | null = null;
 
   const palette = readScenePalette(root);
   const toneOf = (accent: boolean): Rgb => (accent ? palette.accent : palette.ink);
@@ -605,6 +607,45 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
   };
   const active = () => !!(leaving || arriving || pending);
 
+  const dropStandIn = () => {
+    standInHost?.remove();
+    standInHost = null;
+  };
+
+  /**
+   * A browser Back swaps the route before the paint that uploads the copy of the page that left: the frame between used to
+   * be the ground, one black frame. Instead, a second copy of that copy is shown as plain DOM, under the canvas, until the
+   * shatter's first frame is drawn over it. False when there is no copy waiting.
+   */
+  const standIn = (): boolean => {
+    const waiting = pending;
+    if (waiting?.kind !== "leaving") return false;
+    dropStandIn();
+    const copy = waiting.wrapper.cloneNode(true) as HTMLElement;
+    copy.removeAttribute("drawable");
+    const from = [...waiting.wrapper.querySelectorAll("canvas")];
+    copy.querySelectorAll("canvas").forEach((target, i) => {
+      const source = from[i];
+      if (!source?.width || !source.height) return;
+      target.width = source.width;
+      target.height = source.height;
+      try {
+        target.getContext("2d")?.drawImage(source, 0, 0);
+      } catch {
+        /* stays blank */
+      }
+    });
+    const host = document.createElement("div");
+    host.setAttribute("aria-hidden", "true");
+    host.setAttribute("data-pk-keep", "");
+    host.inert = true;
+    Object.assign(host.style, { position: "fixed", inset: "0", zIndex: getComputedStyle(canvas).zIndex, pointerEvents: "none", overflow: "hidden" });
+    host.append(copy);
+    canvas.before(host); // the same layer, under the canvas
+    standInHost = host;
+    return true;
+  };
+
   /** Nothing is playing: no paint handler, no request, no animation frame. The canvas keeps the last frame drawn. */
   const quiet = () => {
     canvas.onpaint = null;
@@ -618,6 +659,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
     uncoverId++;
     captured = null;
     window.clearTimeout(captureTimer);
+    dropStandIn();
     window.clearTimeout(leadTimer);
     leadTimer = 0;
     pending?.settle(false);
@@ -748,6 +790,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
     canvas.dataset.dir = String(o.dir);
     drawn = now;
     render(now);
+    dropStandIn(); // the shatter's first frame is over it
     engage();
     canvas.requestPaint();
   };
@@ -863,9 +906,10 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
       cap.o = o;
       window.clearTimeout(captureTimer);
       if (cap.uploaded) shatterCaptured(o);
-      // The copy is still on its way to the paint that uploads it, where it draws the shatter's first frame: the ground
-      // holds until then (the same paint, as a rule), so the new page is never seen before its scroll is put back.
-      else kill.fill();
+      // The copy is still on its way to the paint that uploads it, where it draws the shatter's first frame: the page that
+      // left holds until then, as DOM (standIn), so the new page is never seen before its scroll is put back, and nothing
+      // goes black. The ground only if there is no copy to show.
+      else if (!standIn()) kill.fill();
     },
     reset() {
       epoch++;
