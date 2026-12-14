@@ -436,6 +436,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       let meshes: MeshPass | null = null;
       const meshPass = () => (meshing ??= models().then((m) => m.createMeshPass(gl, signal)).then((p) => (meshes = p)));
       const soon = (run: () => void) => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 600 }) : window.setTimeout(run));
+      // Where an era's baked pieces cannot be fetched, its model is cut here, off the frame (`loadModel`).
       // A docked stage (a project page) is mounted mid-kill, and cutting its model is one long task (about 400 ms): forced in
       // by the idle timeout, it froze the shatter and held the arriving page's copy past it (the curtain parked closed).
       // Docked, the stage shows without its model's cut (`fixed.full`), so the cut waits for the transition to end and then
@@ -450,7 +451,10 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         });
         after.observe(root, { attributes: true, attributeFilter: ["data-transition"] });
       };
-      /** An era's model's pieces for a cut, cut now if the model is in and they are not (src/webgl/assets voxelize). */
+      /**
+       * An era's model's pieces for a cut: the baked ones (seeded by `loadModel`), or, where they could not be fetched,
+       * cut now if the model is in (src/webgl/assets voxelize).
+       */
       const modelCut = (slot: Slot, narrow: boolean): EraPiece[][] | undefined => {
         const ms = slot.model;
         const spec = slot.module?.model;
@@ -463,7 +467,11 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         }
         return cut;
       };
-      /** Fetches an era's model at a level of detail, uploads its drawn parts, and cuts its pieces off the frame. */
+      /**
+       * Fetches an era's model at a level of detail and uploads its drawn parts, with its pieces for both cuts, baked from
+       * the full-detail model (meshes.ts `loadCuts`; at either level a piece stands where the mesh has matter:
+       * cuts.test.ts). Only when the baked pieces cannot be fetched is the model cut here, off the frame.
+       */
       const loadModel = (slot: Slot, lod: Lod) => {
         const ms = slot.model;
         const spec = slot.module?.model;
@@ -471,12 +479,23 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         ms.loading.add(lod);
         void Promise.all([models(), meshPass()])
           .then(async ([m, pass]) => {
-            const parts = await m.loadGlb(`/models/eras/${spec.name}${lod === "lo" ? ".lo" : ""}.glb`);
+            const [parts, baked] = await Promise.all([
+              m.loadGlb(`/models/eras/${spec.name}${lod === "lo" ? ".lo" : ""}.glb`),
+              m.loadCuts(spec).catch((error: unknown) => {
+                console.warn(`[webgl] era ${slot.id} cuts: cutting the model here`, error);
+                return null;
+              }),
+            ]);
             if (disposed || !pass || gl.isContextLost()) return;
             ms.parts[lod] = parts;
             const drawn = spec.draw.map((n) => parts.find((q) => q.name === n)).filter((q): q is GlbPart => !!q);
             ms.sets[lod] = pass.load([m.toEraMesh(drawn).mesh], drawn.map((q) => spec.gates?.[q.name]), drawn.map((q) => spec.glow?.[q.name]));
             quietUntil = performance.now() + LOAD_QUIET_MS;
+            if (baked) {
+              for (const narrow of [false, true]) if (!ms.cut.has(narrow)) ms.cut.set(narrow, baked[narrow ? 1 : 0]);
+              wake();
+              return;
+            }
             idle(() => {
               if (disposed) return;
               modelCut(slot, lastNarrow ?? false);
@@ -981,10 +1000,11 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         // --w on each section (1 under reduced motion: every type accent in full), and the builds for the readout.
         // Only on the sections on screen: some accents change a title's width, and a section re-laid out off screen
         // above would move what the visitor is reading (a deep link lands, and stays, where it landed).
-        // Docked, the page's own `--w` (1) stands, and the chrome reports no builds.
+        // Docked, the page's own `--w` (1) stands, and the chrome reports no builds. To two places: a finer step restyles
+        // the section on nearly every frame of a build for no change that can be seen.
         slots.forEach((s, i) => {
           if (fixed) return;
-          const v = wNow[i].toFixed(3);
+          const v = wNow[i].toFixed(2);
           const onScreen = s.ext.bot > sy - 0.1 * vh && s.ext.top < sy + 1.1 * vh;
           if (onScreen && v !== s.written) {
             s.written = v;

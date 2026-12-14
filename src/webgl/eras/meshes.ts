@@ -20,7 +20,7 @@ import { SAFETY_GLSL } from "./floor";
 import { RAMP_GLSL } from "./ramps";
 import { loadGlb as readGlb, type GlbPart } from "../assets/glb";
 import { voxelize } from "../assets/voxelize";
-import type { EraMesh, EraModel, EraPiece } from "./types";
+import type { EraMesh, EraModel, EraPiece, VoxShape } from "./types";
 
 export { toEraMesh } from "../assets/glb";
 
@@ -42,22 +42,81 @@ export function loadGlb(url: string): Promise<GlbPart[]> {
   return read;
 }
 
+/** A part's gate point, which its pieces carry as `at`: only for a part gated at a point. */
+const gateOf = (spec: EraModel) => (part: string) => {
+  const g = spec.gates?.[part];
+  return g && g !== "crossing" ? g : undefined;
+};
+
 /**
  * An era's model cut into its pieces for a cut (from 900 px up, or below): each `cut` group exactly its count, the
  * parts gated at a point carrying it. The director and the tests cut with this, so they cut the same. Cut once per
  * model and cut.
  */
 export function cutModel(parts: readonly GlbPart[], spec: EraModel, narrow: boolean): EraPiece[][] {
-  const gate = (part: string) => {
-    const g = spec.gates?.[part];
-    return g && g !== "crossing" ? g : undefined;
-  };
+  const gate = gateOf(spec);
   let byCut = cuts.get(parts);
   if (!byCut) cuts.set(parts, (byCut = new Map()));
   const key = `${spec.name}:${narrow}`;
   let cut = byCut.get(key);
   if (!cut) byCut.set(key, (cut = spec.cut.map((g) => voxelize(parts, { count: g.count[narrow ? 1 : 0], exact: true, parts: g.parts, gate }))));
   return cut;
+}
+
+/**
+ * An era's model's cuts, baked: `public/models/eras/<name>.cuts.json`, cut by `cutModel` from the full-detail model
+ * at build time (`npm run models:cuts`; src/webgl/eras/cuts.test.ts fails when a file drifts from a fresh cut), so no
+ * page cuts a model on its main thread. Per cut (from 900 px up, then below), per `cut` group, a flat list of
+ * `PIECE_FIELDS` numbers a piece: centre, size, colour, and its part's and form's index in `parts` and `shapes`. A
+ * gate point (`at`) is not stored: it is the spec's, as `cutModel` gives it.
+ */
+export interface BakedCuts {
+  model: string;
+  parts: string[];
+  shapes: VoxShape[];
+  cuts: [wide: number[][], narrow: number[][]];
+}
+export const PIECE_FIELDS = 11;
+
+/** Baked cuts as pieces, by cut (from 900 px up, below). Throws on a file that does not fit the spec. */
+export function decodeCuts(baked: BakedCuts, spec: EraModel): [EraPiece[][], EraPiece[][]] {
+  const gate = gateOf(spec);
+  if (baked.model !== spec.name) throw new Error(`cuts: ${baked.model} is not ${spec.name}`);
+  const byCut = baked.cuts.map((groups) => {
+    if (groups.length !== spec.cut.length) throw new Error(`cuts: ${spec.name} has ${groups.length} groups, not ${spec.cut.length}`);
+    return groups.map((flat) => {
+      if (flat.length % PIECE_FIELDS) throw new Error(`cuts: ${spec.name} has a broken group`);
+      const out: EraPiece[] = [];
+      for (let i = 0; i < flat.length; i += PIECE_FIELDS) {
+        const part = baked.parts[flat[i + 9]];
+        const shape = baked.shapes[flat[i + 10]];
+        if (part === undefined || shape === undefined) throw new Error(`cuts: ${spec.name} names a part or form it lacks`);
+        const at = gate(part);
+        out.push({ pos: [flat[i], flat[i + 1], flat[i + 2]], size: [flat[i + 3], flat[i + 4], flat[i + 5]], color: [flat[i + 6], flat[i + 7], flat[i + 8]], part, shape, ...(at ? { at } : {}) });
+      }
+      return out;
+    });
+  });
+  return [byCut[0], byCut[1]];
+}
+
+const baked = new Map<string, Promise<[EraPiece[][], EraPiece[][]]>>();
+
+/**
+ * An era's model's baked cuts, fetched and read once a session (a failed fetch is tried again next time; the director
+ * then cuts the model itself). A model with no `cut` groups has nothing to fetch.
+ */
+export function loadCuts(spec: EraModel): Promise<[EraPiece[][], EraPiece[][]]> {
+  if (!spec.cut.length) return Promise.resolve([[], []]);
+  let read = baked.get(spec.name);
+  if (!read) {
+    read = fetch(`/models/eras/${spec.name}.cuts.json`)
+      .then((r) => (r.ok ? (r.json() as Promise<BakedCuts>) : Promise.reject(new Error(`cuts: ${spec.name} ${r.status}`))))
+      .then((b) => decodeCuts(b, spec));
+    baked.set(spec.name, read);
+    read.catch(() => baked.delete(spec.name));
+  }
+  return read;
 }
 
 /** A docked era's model fills this much of the dock's box, in whichever of its width and height binds first. */

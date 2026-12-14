@@ -14,6 +14,7 @@
     "e2e": "playwright test",
     "models": "node scripts/models/build.mjs",
     "models:sheet": "node scripts/models/contact-sheet.mjs",
+    "models:cuts": "BAKE=1 vitest run src/webgl/eras/cuts.test.ts",
     "prepare": "[ ! -f scripts/install-hooks.sh ] || sh scripts/install-hooks.sh"
   },
   "dependencies": {
