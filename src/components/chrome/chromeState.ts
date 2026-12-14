@@ -99,7 +99,8 @@ export function readoutParts(copy: SiteContent["chrome"]["readout"], s: ReadoutS
     main: `${copy.x} ${pad(s.pointer.x, 4)} ${copy.y} ${pad(s.pointer.y, 4)}`,
     cells: era ? "" : `${CELL_COUNT} ${copy.cells}`,
     killed: era ? "" : `${pad(s.killed.size, 2)} ${copy.killed}`,
-    era: era ? `${copy.era} ${pad(era.n, 2)} / ${pad(career.chapters.length, 2)}` : "",
+    // Before era 1 (the datum floor between the hero and Work) there is no era number to show.
+    era: era && era.n > 0 ? `${copy.era} ${pad(era.n, 2)} / ${pad(career.chapters.length, 2)}` : "",
     eraName: era ? era.name : "",
     build: era ? `${copy.build} ${pad(build * 100, 3)}` : "",
   };

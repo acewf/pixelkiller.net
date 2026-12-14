@@ -44,3 +44,21 @@ for (const width of [390, 375, 320])
     });
     expect(link).toBe(0);
   });
+
+// Between 720 and 900px the nav links show, and the chip still sits in the header band below them, clear of every link.
+for (const width of [768, 899])
+  test(`${width}px: the sound chip sits under the nav links, never over one, with a 44px target`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1024 });
+    await page.goto(path("/work/ledger-wallet"));
+    const r = await page.evaluate(() => {
+      const snd = document.querySelector(".pk-snd")!.getBoundingClientRect();
+      const links = [...document.querySelectorAll("header nav ul a")].map((a) => a.getBoundingClientRect());
+      const overlap = links.some((l) => snd.left < l.right && snd.right > l.left && snd.top < l.bottom && snd.bottom > l.top);
+      let n = 0;
+      for (let y = 0; y < 200; y += 1) if (document.elementFromPoint(snd.left + snd.width / 2, y + 0.5)?.closest(".pk-snd")) n++;
+      return { overlap, n, top: snd.top };
+    });
+    expect(r.overlap).toBe(false);
+    expect(r.top).toBeLessThan(90);
+    expect(r.n).toBeGreaterThanOrEqual(44);
+  });

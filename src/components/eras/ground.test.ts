@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BASE, contrast, ERAS, hexToRgb } from "@/theme/eras";
-import { chromeInks, chromeVars, groundAt, HEADER, hudFull, MIN_CONTRAST, VEIL, type Band } from "./ground";
+import { chromeInks, chromeVars, groundAt, HEADER, hudEnd, hudFull, MIN_CONTRAST, VEIL, type Band } from "./ground";
 
 /** A page like the home page at 1440×900: dark eras, a dawn, a light era, a dusk, more dark eras. */
 const H = 900;
@@ -101,5 +101,14 @@ describe("the readout's full line", () => {
     expect(hudFull(spans, 3000, 1280)).toBe(true);
     expect(hudFull(spans, 3000, 1279)).toBe(false);
     expect(hudFull(spans, 9000, 1440)).toBe(false);
+  });
+});
+
+describe("the chip at the end of the page", () => {
+  it("steps aside from just above Contact, and only on a page that has one", () => {
+    expect(hudEnd(10000, 9000)).toBe(false);
+    expect(hudEnd(10000, 9904)).toBe(true);
+    expect(hudEnd(10000, 11000)).toBe(true);
+    expect(hudEnd(null, 11000)).toBe(false);
   });
 });

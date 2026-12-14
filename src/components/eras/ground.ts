@@ -172,6 +172,14 @@ export function hudFull(spans: readonly HudSpan[], y: number, width: number): bo
   return spans.some((s) => (s.id !== "work" || width >= FULL_HUD_IN_WORK) && s.top <= y && s.bottom > y);
 }
 
+/** The chip steps aside once its line is within this far above Contact's top: the last lines of Practices and the contact footer read as text of their own, and the chip would share their baseline. */
+const END_LEAD = 96;
+
+/** Whether the chip has reached the end of the page (Contact and the footer), with its line at document position `y`; `top` is Contact's top, or null on a page without one. */
+export function hudEnd(top: number | null, y: number): boolean {
+  return top !== null && y >= top - END_LEAD;
+}
+
 const VARS = ["--chrome-top", "--chrome-mid", "--chrome-bot", "--hdr-ground", "--hdr-ink", "--ro-ground", "--ro-ink"] as const;
 
 /** The custom properties `watchGround` writes for `c`; null removes one, so the CSS falls back to its own look. */
@@ -207,6 +215,7 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
   let spans: HudSpan[] = [];
   let targets: HTMLElement[] = [];
   let hud: HTMLElement | null = null;
+  let contactTop: number | null = null;
   let view = { w: 0, h: 0 };
   /** The readout's centre in the viewport, or null until it is measured again (the chip changes size with `data-hud`). */
   let readoutY: number | null = null;
@@ -228,6 +237,8 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
       const r = document.getElementById(id)?.getBoundingClientRect();
       if (r) spans.push({ id, top: r.top + y, bottom: r.bottom + y });
     }
+    const contact = document.getElementById("contact")?.getBoundingClientRect();
+    contactTop = contact ? contact.top + y : null;
     targets = Array.from(document.querySelectorAll<HTMLElement>(TARGETS));
     hud = document.querySelector<HTMLElement>(".pk-hud");
     view = { w: window.innerWidth, h: window.innerHeight };
@@ -248,7 +259,10 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
     const c = chromeInks(bands, scrollY, view.h, readoutY);
     const vars = chromeVars(c);
     for (const el of targets) for (const name of VARS) write(el, name, vars[name]);
-    if (hud) hud.toggleAttribute("data-plate", c.readout !== null);
+    if (hud) {
+      hud.toggleAttribute("data-plate", c.readout !== null);
+      hud.toggleAttribute("data-end", hudEnd(contactTop, scrollY + view.h - HUD_LIFT));
+    }
     const mode = hudFull(spans, scrollY + view.h - HUD_LIFT, view.w) ? "full" : "compact";
     if (root.dataset.hud !== mode) {
       root.dataset.hud = mode;
@@ -283,6 +297,7 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
     window.removeEventListener("resize", remeasure);
     for (const el of targets) for (const name of VARS) write(el, name, null);
     hud?.removeAttribute("data-plate");
+    hud?.removeAttribute("data-end");
     delete root.dataset.hud;
     chromeState.setGround(null);
   };
