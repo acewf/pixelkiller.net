@@ -16,8 +16,8 @@
   button:focus-visible,
   summary:focus-visible {
     outline: 2px solid var(--pk-accent);
-    outline-offset: 4px;
-    border-radius: 2px;
+    outline-offset: 3px;
+    border-radius: 0;
   }
 
   /* Only once the page has landed (components/nav/scrollBoot.ts): a hash on load jumps, it never glides. */

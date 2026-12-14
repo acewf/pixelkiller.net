@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BASE, contrast, ERAS, hexToRgb } from "@/theme/eras";
-import { chromeInks, groundAt, HEADER, MIN_CONTRAST, VEIL, type Band } from "./ground";
+import { chromeInks, chromeVars, groundAt, HEADER, hudFull, MIN_CONTRAST, VEIL, type Band } from "./ground";
 
 /** A page like the home page at 1440×900: dark eras, a dawn, a light era, a dusk, more dark eras. */
 const H = 900;
@@ -66,5 +66,40 @@ describe("the chrome's ink over the light eras and their corridors", () => {
     const c = chromeInks(layout("novabase"), 5000, H, H - 23);
     expect([c.top, c.mid, c.bot, c.header.ink]).toEqual([ERAS.novabase.ink, ERAS.novabase.ink, ERAS.novabase.ink, ERAS.novabase.ink]);
     expect(c.readout?.ink).toBe(ERAS.novabase.ink);
+  });
+});
+
+describe("what the watch writes", () => {
+  it("writes the Signal values on the plain ground and removes the readout's plate", () => {
+    const v = chromeVars(chromeInks(layout("novabase"), 0, H, H - 23));
+    expect(v["--chrome-top"]).toBe(BASE.ink);
+    expect(v["--hdr-ink"]).toBe(BASE.ink);
+    expect(v["--hdr-ground"]).toBe("rgb(7 8 10)");
+    expect([v["--ro-ground"], v["--ro-ink"]]).toEqual([null, null]);
+  });
+
+  it("writes the readout's plate and ink over a light era", () => {
+    const v = chromeVars(chromeInks(layout("novabase"), 5000, H, H - 23));
+    expect(v["--ro-ground"]).toBe("rgb(238 242 247)");
+    expect(v["--ro-ink"]).toBe(ERAS.novabase.ink);
+  });
+});
+
+describe("the readout's full line", () => {
+  const spans = [
+    { id: "top", top: 0, bottom: 900 },
+    { id: "work", top: 3000, bottom: 9000 },
+  ] as const;
+
+  it("is full over the hero at any width, compact between", () => {
+    expect(hudFull(spans, 877, 390)).toBe(true);
+    expect(hudFull(spans, 900, 1440)).toBe(false);
+    expect(hudFull(spans, 2000, 1440)).toBe(false);
+  });
+
+  it("is full over Work only from 1280px wide", () => {
+    expect(hudFull(spans, 3000, 1280)).toBe(true);
+    expect(hudFull(spans, 3000, 1279)).toBe(false);
+    expect(hudFull(spans, 9000, 1440)).toBe(false);
   });
 });
