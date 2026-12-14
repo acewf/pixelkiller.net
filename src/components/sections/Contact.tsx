@@ -50,7 +50,10 @@ export function Contact() {
               ))}
             </ul>
           </div>
-          <FinaleCube />
+          <div className="pk-finale-wrap">
+            <FinaleCube />
+            <p className="pk-finale__note label-mono">{contact.scoreNote}</p>
+          </div>
         </div>
       </div>
     </section>

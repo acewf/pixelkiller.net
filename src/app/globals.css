@@ -1271,7 +1271,9 @@ html:is([data-tier="css"], [data-gl="off"])[data-intro="load"] .css-hero__cube {
   top: var(--iy, 53svh);
   z-index: 1;
   margin: 0;
-  translate: -50% -50%;
+  /* Beside the cube, never over a cell: right-aligned to a line clear of its left edge, centred on its height. */
+  translate: calc(-100% - clamp(120px, 12vw, 190px)) -50%;
+  text-align: right;
   font-family: var(--font-mono);
   font-size: clamp(56px, 6.7vw, 96px);
   font-weight: 500;
@@ -1303,6 +1305,8 @@ html[data-intro="load"] .pk-intro-count {
   .pk-intro-count {
     left: var(--ix, 50%);
     top: var(--iy, 28svh);
+    /* Under the cube on a phone. */
+    translate: -50% calc(-50% + 22svh);
   }
 }
 
@@ -1391,9 +1395,37 @@ html:is([data-tier="css"], [data-gl="off"]) .pk-finale > svg {
   display: block;
 }
 
+.pk-finale-wrap {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  margin-inline: auto;
+}
+
+.pk-finale-wrap .pk-finale {
+  margin-inline: 0;
+}
+
+.pk-finale__note {
+  max-width: 28ch;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--pk-muted);
+}
+
 @media (min-width: 900px) {
   .pk-finale {
     margin-inline: 0;
+  }
+
+  .pk-finale-wrap {
+    margin-inline: 0;
+    justify-items: start;
+  }
+
+  .pk-finale__note {
+    text-align: start;
   }
 }
 
@@ -1453,6 +1485,21 @@ html[data-cell-drag] * {
 .pk-plan {
   flex: 0 1 auto;
   color: var(--pk-muted);
+}
+
+/* The plans leave over the hero's first 20svh of scroll, before the cube opens, so their labels never cross it. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    #top .pk-plan__layers {
+      animation: pk-plan-leave linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 20svh;
+    }
+  }
+}
+
+@keyframes pk-plan-leave {
+  to { opacity: 0; }
 }
 
 .pk-plan__layers {
@@ -1970,10 +2017,10 @@ html[data-tier="css"] {
   color: var(--pk-muted);
 }
 
-/* The separators are drawn, not typed, so a wrapped line never starts with a dot and the text stays clean. */
-.pk-era__meta > span + span::before {
+/* The separators are drawn, not typed, so a wrapped line never starts with a dot (it ends on one) and the text stays clean. */
+.pk-era__meta > span:not(:last-child)::after {
   content: "·";
-  margin-inline-end: 0.9em;
+  margin-inline-start: 0.9em;
 }
 
 .pk-era__meta > span {
@@ -2402,6 +2449,13 @@ main {
 
 main > #work ~ section {
   background-color: var(--pk-ground);
+}
+
+/* Roles' top edge fades in over 30svh (r3 #5): the cube has just reassembled, and it recedes into the section instead
+   of being sliced by a straight edge. */
+html:not([data-tier="css"], [data-gl="off"]) main > #work ~ #roles {
+  background-color: transparent;
+  background-image: linear-gradient(to bottom, transparent, var(--pk-ground) 30svh);
 }
 
 /* Contact lets the hero's canvas through: the cube returns there as the visit's scoreboard (#28, CubeStage). */
@@ -3175,10 +3229,8 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 }
 
 .pk-dock .pk-era-stage {
-  mask:
-    linear-gradient(to right, transparent, #000 9%, #000 91%, transparent),
-    linear-gradient(to bottom, transparent, #000 9%, #000 91%, transparent);
-  mask-composite: intersect;
+  /* An ellipse, not a rectangle (r3 #8): the scene dissolves into the page's ground with no box to see. */
+  mask: radial-gradient(ellipse closest-side at 50% 50%, #000 70%, transparent 100%);
 }
 
 .pk-dock__scene:has(> .pk-era-stage[data-stage="on"][style*="visible"]) > .pk-dock__plate {
@@ -3751,7 +3803,20 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   text-transform: uppercase;
   font-weight: 900;
   font-size: clamp(36px, 7vw, 112px);
-  overflow-wrap: anywhere;
+  /* Never mid-word (r3 #6): the long word sets the size, and a title is wrapped only between words. */
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+
+/* On its own page the title is sized to its column (a container), so the longest word always fits: CAMPAIGNS is
+   about 6.6em set at this weight, and the title can sit beside the docked scene without running under it. */
+.pk-project__head {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.pk-era.pk-project[data-era="leo-burnett"] .pk-project__title {
+  font-size: clamp(28px, 12cqi, 112px);
 }
 
 /* The slant is on the inner line, so the title's reveal (a transform on the h3) leaves it alone. */

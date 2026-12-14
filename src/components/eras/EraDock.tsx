@@ -44,7 +44,7 @@ export function EraDock({ project }: { project: Project }) {
           </span>
           <span>
             {fill(work.panel.cell, { n: pad(index + 1), total: CELL_COUNT })}
-            {era && <> · {era.range}</>}
+            {era && <> · {work.panel.layer} {era.range}</>}
           </span>
         </p>
         <EraToy era={ch.id} />

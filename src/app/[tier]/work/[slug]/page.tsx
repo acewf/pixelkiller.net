@@ -80,7 +80,7 @@ export default async function ProjectPanel({ params }: { params: Promise<Params>
                 <span>
                   {work.eras.meta} <b>{pad(ch.n)}</b> / {pad(career.chapters.length)}
                 </span>
-                <span>· {projectMeta(project)}</span>
+                <span>{projectMeta(project)}</span>
               </p>
               <EraTitle as="h1" panel era={ch.id} text={project.title} accent={accent} id="panel-title" className="pk-project__title" />
               {figure && (
