@@ -28,7 +28,7 @@ export function Contact() {
               email={contact.email}
               copied={contact.copied}
               notice={site.chrome.readout.copied}
-              className="link-underline mt-[clamp(28px,3vw,44px)] inline-block font-display text-email font-semibold wrap-anywhere text-ink [font-stretch:106%]"
+              className="link-underline relative mt-[clamp(28px,3vw,44px)] inline-block after:absolute after:inset-x-0 after:-inset-y-3 after:content-[''] font-display text-email font-semibold wrap-anywhere text-ink [font-stretch:106%]"
             />
             <ul
               aria-label={contact.linksLabel}

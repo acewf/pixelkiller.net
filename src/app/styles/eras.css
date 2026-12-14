@@ -372,6 +372,26 @@ html[data-tier="css"] {
   padding-bottom: 17%;
 }
 
+/* A short phone corridor (20svh) has no room for a 15svh fade: the digits would be cut to fragments, so it is 6svh
+   there, and the digit windows fade over a longer stretch than the desktop's. */
+@media (max-width: 719.98px) {
+  .pk-odo {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 6svh), transparent);
+  }
+
+  .pk-odo__d {
+    mask-image: linear-gradient(to bottom, transparent, #000 24%, #000 76%, transparent);
+  }
+}
+
+/* The caption reads over any stage: the era's ink with a ground-coloured halo. */
+.pk-odo__line {
+  color: var(--odo);
+  text-shadow:
+    0 0 6px var(--pk-ground),
+    0 0 2px var(--pk-ground);
+}
+
 .pk-odo > .shell {
   width: 100%;
 }

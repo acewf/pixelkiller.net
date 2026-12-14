@@ -7,6 +7,7 @@ import { pad } from "../SectionLabel";
 import { ProjectFacts } from "../sections/ProjectFacts";
 import { chapterProjects, mainRole, projectNumbers } from "./chapters";
 import { EraHeader } from "./EraHeader";
+import { EraInView } from "./EraInView";
 import { fill } from "./toys/logic";
 
 /**
@@ -30,6 +31,7 @@ export function EraSection({ ch, plate }: { ch: Chapter; plate?: ReactNode }) {
     >
       {/* Below 900 px the era's object stands here, in the page's flow, and scrolls with it: the stage draws it into this
           box (eras/camera `slotView`), and the css tier puts the era's plate in it. */}
+      <EraInView />
       <div className="pk-slot contents max-wide:grid max-wide:place-items-center max-wide:pointer-events-none" data-slot={ch.id} aria-hidden="true">
         {plate && (
           <div className="pk-plate pointer-events-none text-ink max-wide:w-[min(78vw,360px,calc(var(--pk-era-slot)*0.9))] wide:absolute wide:top-[50svh] wide:right-[max(4vw,32px)] wide:w-[min(34vw,480px)] wide:translate-y-[-50%]">

@@ -85,14 +85,16 @@
   }
 }
 
+/* Positions are percentages of a list whose height is whatever the grid gives it, so a year's pitch is fractional;
+   a rule at a fractional y smears over two pixel rows. Tops and heights snap to whole CSS px. */
 .pk-gantt__year {
-  top: var(--y);
+  top: round(var(--y), 1px);
 }
 
 .pk-gantt__year i {
   position: absolute;
   left: 0;
-  top: calc(var(--mid) - var(--y));
+  top: calc(round(var(--mid), 1px) - round(var(--y), 1px));
   translate: 0 -50%;
   font-family: var(--font-mono);
   font-size: 11px;
@@ -109,8 +111,8 @@
 
 .pk-gantt__bars li {
   position: absolute;
-  top: var(--y0);
-  height: calc(var(--y1) - var(--y0));
+  top: round(var(--y0), 1px);
+  height: calc(round(var(--y1), 1px) - round(var(--y0), 1px));
   left: var(--axis);
   right: 0;
 }
@@ -164,8 +166,16 @@
   box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.3);
 }
 
+/* Labels sit a few px under their bar's top edge, off the year rules and the "Now" line, and each part carries the
+   ground so a rule never strikes through its text. */
 .pk-gantt__label {
+  top: 3px;
   left: calc(var(--lane) + var(--flane) + 2 * var(--lane-gap) + 10px);
+}
+
+.pk-gantt__label > span {
+  padding-block: 1px;
+  background: var(--pk-ground);
 }
 
 /* The open end: a line across the top of the timeline, in the accent, and the word "Now" at its right; its mark sits
