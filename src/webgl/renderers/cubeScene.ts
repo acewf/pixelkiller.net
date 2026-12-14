@@ -25,6 +25,7 @@ import {
   buildCells,
   CELL_SCALE,
   cellCentre,
+  DEAD_SCALE,
   PITCH,
   pickCell,
   Tween,
@@ -33,9 +34,9 @@ import { fillOrder, introAt, LAYER_GAP } from "../scene/intro";
 import { backAt, backWindow, FX, killAt, makeShards, SHARDS, shardCount, shardPose, SPEC_TOTAL, type KillFrame, type Shard } from "../scene/killFx";
 import { backClock, clearBack, environmentDipped, setEnvironmentDipped } from "../../motion/kill";
 import { createRng } from "../scene/random";
+import { FLOOR, HANDOFF } from "../scene/handoff";
+import { NARROW } from "../eras/camera";
 
-/** World height of the floor, below the cube. */
-const FLOOR = -3;
 const BOB = 0.09;
 /** Seconds per bob cycle. */
 const BOB_PERIOD = 9;
@@ -77,7 +78,7 @@ uniform vec4 uSafe[4];
 out vec4 o;
 ${EASING}${GRAIN}${SAFE_ZONE}
 void main(){
-  // The halo and the shaft are gone by the end of the hero.
+  // The halo and the shaft are gone by the hand-off (uScroll is its progress).
   float L = (1.0 - pkEaseInOut(uScroll)) * uLight;
   vec2 ndc = gl_FragCoord.xy / uRes * 2.0 - 1.0;
   float asp = uRes.x / uRes.y;
@@ -118,7 +119,7 @@ ${EASING}${GRAIN}${GRID_LINE}${SAFE_ZONE}
 float sdBox(vec2 p, vec2 b){ vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 float column(vec2 ci, vec2 target){ return step(abs(ci.x - target.x), 0.1) * step(abs(ci.y - target.y), 0.1); }
 void main(){
-  // The floor is gone by the end of the hero: under it the era stage draws Work's own floor (no doubled grid).
+  // The floor, its shadow too, is gone by the hand-off: under it the era stage draws the same floor (one grid).
   float L = (1.0 - pkEaseInOut(uScroll)) * uLight;
   float vd = length(vW - uCam);
   vec2 p = vW.xz;
@@ -157,7 +158,7 @@ void main(){
   col *= 1.0 + (pkGrain(gl_FragCoord.xy, uTime) - 0.5) * 0.3;
   // The intro wipes the floor outward from the footprint.
   float reveal = 1.0 - smoothstep(uWipe - 6.0, uWipe, max(sd, 0.0));
-  o = vec4(col * reveal, shade * 0.55 * exp(-vd * uFog) * (1.0 - zone) * reveal);
+  o = vec4(col * reveal, shade * 0.55 * exp(-vd * uFog) * (1.0 - zone) * reveal * (1.0 - pkEaseInOut(uScroll)));
 }`;
 
 const CUBE_VERTEX = `${HEAD}
@@ -195,11 +196,11 @@ out vec4 o;
 uniform vec3 uCam, uGround, uInk, uAcc, uAccPos;
 uniform vec4 uSafe[4];
 uniform vec2 uRes;
-uniform float uAccOn, uMirror, uFloor, uFogK, uFogStart, uCubeY, uAlpha, uScroll, uLight;
-${EASING}${SAFE_ZONE}
+uniform float uAccOn, uMirror, uFloor, uFogK, uFogStart, uCubeY, uAlpha, uLight;
+${SAFE_ZONE}
 void main(){
-  // The cells stay readable as a plan while the rest of the light is still off.
-  float L = mix(1.0, 0.25, pkEaseInOut(uScroll)) * mix(0.55, 1.0, uLight);
+  // The cells keep their light as the hero scrolls out: the era stage takes them over lit as they are (eras/fold.ts).
+  float L = mix(0.55, 1.0, uLight);
   vec3 n = normalize(vN), V = normalize(uCam - vW);
   vec2 dd = min(vUv, 1.0 - vUv);
   float e = min(dd.x, dd.y);
@@ -280,7 +281,7 @@ const FLOOR_UNIFORMS = [
 ] as const;
 const CUBE_UNIFORMS = [
   "uVP", "uMirror", "uFloor", "uCam", "uGround", "uInk", "uAcc", "uAccPos", "uSafe", "uRes", "uAccOn", "uFogK",
-  "uFogStart", "uCubeY", "uAlpha", "uScroll", "uLight",
+  "uFogStart", "uCubeY", "uAlpha", "uLight",
 ] as const;
 const DUST_UNIFORMS = ["uVP", "uTime", "uDpr", "uH", "uScroll", "uHeader", "uFade", "uKick", "uCam", "uSafe", "uInk"] as const;
 
@@ -320,9 +321,6 @@ function dustField(): Float32Array {
   }
   return out;
 }
-
-/** A dead cell shrinks to this share of a live one and turns to wire. */
-const DEAD_SCALE = 0.86;
 
 export function createCubeSceneRenderer(): SceneRenderer {
   let stage: Stage | null = null;
@@ -424,20 +422,25 @@ export function createCubeSceneRenderer(): SceneRenderer {
   };
 
   /**
-   * Side by side (cube at 72% / 45%) unless the cube would touch the type, or the
-   * viewport is narrow: then the cube sits centred above it. The stacked framing
-   * checks its own clearance too: if the cube still touches the type it backs off
-   * (up to FIT_MAX) before giving up. Asked every frame, answered from a cache.
+   * Side by side (the cube over the era stage's plan, right of the type) unless the
+   * cube would touch the type even backed off, or the viewport is narrow (as the era
+   * stage's is): then the cube sits centred above it. Each framing backs off (up to
+   * FIT_MAX) before giving up; the stacked one may also lift. Asked every frame,
+   * answered from a cache.
    */
   const chooseFraming = (aspect: number, cssWidth: number) => {
     const key = `${aspect.toFixed(4)}|${cssWidth}|${framingVersion}`;
     if (key === framingKey) return framingChoice;
     const cssHeight = cssWidth / aspect;
     const pose = (stacked: boolean, fit = 1, lift = 0) => poseCamera({ aspect, cssWidth, scroll: 0, stacked, fit, lift });
-    let stacked = cssWidth < MOBILE_WIDTH;
-    if (!stacked && framing.length) stacked = !clearOfType(pose(false));
+    let stacked = cssWidth < NARROW;
     let fit = 1;
     let lift = 0;
+    if (!stacked && framing.length) {
+      while (fit < FIT_MAX + 1e-6 && !clearOfType(pose(false, fit))) fit += FIT_STEP;
+      stacked = fit > FIT_MAX + 1e-6;
+      if (stacked) fit = 1;
+    }
     if (stacked && framing.length) {
       // The stacked cube must clear the type below and the header above (the nav's hit boxes). Search the
       // smallest back-off first (never a bigger cube), and for each the smallest lift, in LIFT_STEP_PX steps.
@@ -461,7 +464,10 @@ export function createCubeSceneRenderer(): SceneRenderer {
     return framingChoice;
   };
 
-  const parked = () => paused || scroll >= 1;
+  /** The era stage is up: from the hand-off it draws the cube, and this canvas lets go of it. */
+  let eraStage: HTMLElement | null = null;
+  const handed = () => (eraStage ??= document.querySelector<HTMLElement>("canvas.pk-era-stage"))?.dataset.stage === "on";
+  const parked = () => paused || scroll >= 1 || (scroll >= HANDOFF && handed());
   const wake = () => stage?.invalidate();
 
   return {
@@ -621,7 +627,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         created.setMaxDpr(Math.min(mobile ? DPR_CAP_MOBILE : DPR_CAP, DPR_AT_QUALITY[quality]));
 
         // The intro: reduced motion and a page opened below the hero show the final frame at once.
-        if (playIntro && (still || scroll >= 1)) {
+        if (playIntro && (still || scroll >= HANDOFF)) {
           playIntro = false;
           loader.skip();
         }
@@ -682,11 +688,13 @@ export function createCubeSceneRenderer(): SceneRenderer {
 
         rig.step(dt, still);
         rig.setIntro(iv.tilt);
-        const effectiveScroll = still ? 0 : Math.min(1, scroll);
+        // The hand-off's progress: the light lets go, and the cube comes to rest in the era stage's camera.
+        const effectiveScroll = still ? 0 : Math.min(1, scroll / HANDOFF);
+        const rest = 1 - effectiveScroll;
         const framed = chooseFraming(width / height, cssWidth);
         const cam = rig.update(width / height, cssWidth, effectiveScroll, framed.stacked, framed.fit * (1 - FX.pushAmount * envPush), framed.lift);
         camera = cam;
-        const bob = still ? 0 : Math.sin((frame.time / BOB_PERIOD) * Math.PI * 2) * BOB;
+        const bob = still ? 0 : Math.sin((frame.time / BOB_PERIOD) * Math.PI * 2) * BOB * rest;
         const time = quality === 0 ? 0 : frame.shaderTime;
 
         // Pick against last frame's centres, then move the cells.
@@ -716,7 +724,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
             pop = 0;
           } else {
             tween.setTarget(isHot ? 1 : 0, frame.time);
-            pop = tween.step(frame.time);
+            pop = tween.step(frame.time) * rest;
           }
           const centre = cellCentre(c, bob, pop);
           centre[1] += (c.y - 1) * LAYER_GAP * (1 - iv.settle[c.y]);
@@ -842,22 +850,23 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.uniform2f(cb.u.uRes, width, height);
         gl.uniform1f(cb.u.uAccOn, accentOn);
         gl.uniform1f(cb.u.uFogK, 0.06);
-        gl.uniform1f(cb.u.uFogStart, cam.distance + 1 - effectiveScroll * 16);
+        gl.uniform1f(cb.u.uFogStart, cam.distance + 1);
         gl.uniform1f(cb.u.uCubeY, bob);
-        gl.uniform1f(cb.u.uScroll, effectiveScroll);
         gl.uniform1f(cb.u.uLight, iv.light * envLight);
         gl.bindVertexArray(cubeVao);
         gl.enable(gl.DEPTH_TEST);
         gl.depthMask(true);
-        if (quality === 2 && iv.fade > 0) {
+        // From the hand-off the era stage draws the cells (eras/fold.ts): none here, and every light here is out.
+        const gone = !still && effectiveScroll >= 1 && handed();
+        if (quality === 2 && iv.fade > 0 && rest > 0) {
           gl.uniform1f(cb.u.uMirror, 1);
-          gl.uniform1f(cb.u.uAlpha, 0.2 * iv.fade);
+          gl.uniform1f(cb.u.uAlpha, 0.2 * iv.fade * rest);
           gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, live.length);
           gl.clear(gl.DEPTH_BUFFER_BIT);
         }
         gl.uniform1f(cb.u.uMirror, 0);
         gl.uniform1f(cb.u.uAlpha, 1);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, live.length + shardsDrawn);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, gone ? 0 : live.length + shardsDrawn);
 
         const dust = iv.fade > 0 ? dustVertices(mobile) : 0;
         if (dust > 0) {

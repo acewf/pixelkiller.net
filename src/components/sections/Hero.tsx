@@ -14,11 +14,11 @@ export function Hero() {
       aria-labelledby="hero-title"
       className="relative flex min-h-[max(860px,100svh)] flex-col overflow-hidden bg-ground max-[720px]:min-h-[max(960px,100svh)]"
     >
-      {/* The WebGL tiers draw the cube on one fixed canvas over the page. */}
+      {/* The WebGL tiers draw the cube on one fixed canvas under the type, over the era stage's floor. */}
       <CubeStage />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[300px] bg-linear-to-b from-ground/0 to-ground/86"
+        className="pk-hero-fade pointer-events-none absolute inset-x-0 bottom-0 h-[300px] bg-linear-to-b from-ground/0 to-ground/86"
       />
       {/* Shown only in the css tier (globals.css); the WebGL tiers draw the cube instead. */}
       <div aria-hidden="true" className="css-hero">

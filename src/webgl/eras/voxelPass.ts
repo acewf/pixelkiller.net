@@ -17,7 +17,9 @@ const ATTRIBUTES = [3, 3, 3, 3, 3, 3, 3, 3, 4, 2, 4] as const;
  * script, keep their form, and tumble. A hand-over's cube is drawn only between its two times (at rest at either end
  * the floor pass draws its piece); the cloud turns as it crosses and keeps clear of the text column; slabs and tiles
  * become cubes in the air, and they make whole turns, so they are square again on landing. Its form runs from its
- * piece's to a cube by 0.4 of its flight and from a cube to its landing piece's from 0.6, normals with it; a piece that
+ * piece's to a cube by 0.4 of its flight and from a cube to its landing piece's from 0.6, normals with it; it flashes as
+ * it lets go and again as it lands, each flash rising fast and dying on an ease-out (cubic), gone before the piece
+ * is at rest at either end (so the floor's piece takes over from an unlit cube, with no cut); a piece that
  * several cubes leave splits as they part (each shrinking to its share), and several cubes that land on one piece
  * merge as they meet. (No comments in the GLSL: they would ship in the chunk.)
  */
@@ -40,6 +42,7 @@ layout(location=13) in vec4 iK;
 ${CAMERA_GLSL}
 ${VOXEL}
 ${MORPH}
+float pkOut(float x){ x = 1.0 - clamp(x, 0.0, 1.0); return 1.0 - x * x * x; }
 uniform float uH, uTime, uLift, uBias, uBurst;
 out vec3 vN, vW, vCol; out vec2 vLocal; out float vFlash, vEdge;
 const float PI = 3.14159265, TAU = 6.28318531;
@@ -63,7 +66,7 @@ void main(){
     scl = mix(scl, vec3(max(max(scl.x, scl.y), scl.z)), 0.85 * arc) * (1.0 - 0.16 * arc);
     ang = (1.0 + floor(iSeed.x * 2.99)) * TAU * et + arc * 0.5 * sin(uTime * (0.5 + iSeed.w) + iSeed.y * 20.0);
     vCol = mix(mix(iCA, iFA, smoothstep(0.0, 0.14, t)), mix(iFB, iCB, smoothstep(0.86, 1.0, t)), smoothstep(0.38, 0.62, t));
-    vFlash = max(1.0 - smoothstep(0.0, 0.1, t), smoothstep(0.9, 1.0, t)) * step(1e-4, t) * step(t, 0.9999);
+    vFlash = smoothstep(0.0, 0.03, t) * (1.0 - pkOut((t - 0.03) / 0.11)) + smoothstep(0.84, 0.94, t) * (1.0 - pkOut((t - 0.94) / 0.06));
     mA = 1.0 - smoothstep(0.0, 0.4, t); mB = smoothstep(0.6, 1.0, t);
   }
   q = aPos + (PA - aPos) * mA + (PB - aPos) * mB;
