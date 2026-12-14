@@ -1954,7 +1954,7 @@ html[data-tier="css"] {
 
 [data-era="undrd"] { --acc: #39d0c0; --acc2: #ff5b37; --pk-muted: #9fb1b7; }
 [data-era="ledger"] { --acc: #b79cff; --acc2: #5cf2b8; --pk-muted: #aba3c9; }
-[data-era="square-enix"] { --acc: #ffc857; --acc2: #4fd1c5; --pk-muted: #a3abcd; }
+[data-era="square-enix"] { --acc: #ed1c24; --acc2: #f4f4f4; --pk-muted: #a9a9ae; }
 [data-era="gamesys"] { --acc: #e43229; --acc2: #f6ece4; --pk-muted: #d4a7a2; }
 [data-era="nutri-ventures"] {
   color-scheme: light;
@@ -2635,7 +2635,7 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   inset: auto 0 0;
   height: 3px;
   pointer-events: none;
-  background: rgb(255 200 87 / 0.16);
+  background: rgb(237 28 36 / 0.16);
   opacity: 0;
 }
 
@@ -2643,8 +2643,8 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   display: block;
   height: 100%;
   width: 0;
-  background: #ffc857;
-  box-shadow: 0 0 10px rgb(255 200 87 / 0.7);
+  background: #ed1c24;
+  box-shadow: 0 0 10px rgb(237 28 36 / 0.7);
   transition: width var(--pk-dur-4) var(--pk-ease-out);
 }
 
@@ -2653,7 +2653,7 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   inset: auto 0 7px;
   font-size: 10px;
   line-height: 1;
-  color: #fff4d6;
+  color: #f4f4f4;
   opacity: 0;
 }
 
@@ -2674,7 +2674,7 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 }
 
 @keyframes pk-level-bar {
-  0%, 30% { background: #fff4d6; box-shadow: 0 0 18px #ffc857; }
+  0%, 30% { background: #f4f4f4; box-shadow: 0 0 18px #ed1c24; }
 }
 
 /* Leo Burnett's stickers: Archivo at its heaviest, on our own bursts. */
@@ -3748,7 +3748,7 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   to { --pk-ring: 1; }
 }
 
-/* 03 Square Enix: narrow capitals with open tracking and a gold word; rows as a quest log, each ticked as it reveals. */
+/* 03 Square Enix: narrow capitals with open tracking and a word in the logo's red; rows as a quest log, each ticked as it reveals. */
 .pk-era[data-era="square-enix"] .pk-era__title {
   text-transform: uppercase;
   font-stretch: calc(118% - var(--w) * 43%);
@@ -3782,7 +3782,7 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 }
 
 .pk-era[data-era="square-enix"] .pk-toy {
-  --on-acc: #0a1230;
+  --on-acc: #000000;
 }
 
 /* 04 Gamesys: the heaviest, widest type in lacquer red with a lit edge, stacked offsets and a glow, a chasing-bulb rule, a fat pill. */

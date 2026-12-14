@@ -67,7 +67,7 @@ describe("contrast (WCAG 2.x)", () => {
     const table: Record<string, [number, number]> = {
       undrd: [16.2, 8.6],
       ledger: [16.6, 8.1],
-      "square-enix": [15.7, 8.1],
+      "square-enix": [16.7, 8.4],
       gamesys: [16.6, 9.1],
       "nutri-ventures": [14.6, 7.2],
       mobbit: [16.1, 9.3],

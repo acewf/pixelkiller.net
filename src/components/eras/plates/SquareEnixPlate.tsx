@@ -1,8 +1,9 @@
 import { at, IsoBox, U } from "./iso";
 import { ISO } from "./UndrdPlate";
 
-const GOLD = "#ffc857";
-const TEAL = "#4fd1c5";
+/** The logo's red and the white it stands on. */
+const RED = "#ed1c24";
+const WHITE = "#f4f4f4";
 /** The nine plates, all pressed, the orange one holding the relic. */
 const PLATES = [-1, 0, 1].flatMap((z) => [-1, 0, 1].map((x) => ({ x, z, orange: x === -1 && z === 1 })));
 /** A pillar at each corner, three blocks tall, drawn back to front. */
@@ -29,9 +30,9 @@ export function SquareEnixPlate() {
           <g key={`${x},${z}`} transform={`translate(${x * U} ${z * U})`}>
             <rect x={-0.43 * U} y={-0.43 * U} width={0.86 * U} height={0.86 * U} fill={orange ? "#ff5b37" : "#a8936c"} />
             {orange ? (
-              <circle r={0.2 * U} fill="none" stroke={GOLD} strokeWidth="1.5" />
+              <circle r={0.2 * U} fill="none" stroke={RED} strokeWidth="1.5" />
             ) : (
-              <path d={x === z ? "M-8 0L0-8L8 0L0 8Z" : x > z ? "M0-9V9M-7-6L0 1L7-6" : "M-7-7H7V7H-7ZM-3-3H3V3H-3Z"} fill="none" stroke={TEAL} strokeWidth="1.6" />
+              <path d={x === z ? "M-8 0L0-8L8 0L0 8Z" : x > z ? "M0-9V9M-7-6L0 1L7-6" : "M-7-7H7V7H-7ZM-3-3H3V3H-3Z"} fill="none" stroke={WHITE} strokeWidth="1.6" />
             )}
           </g>
         ))}
@@ -41,7 +42,7 @@ export function SquareEnixPlate() {
           {[0, 1, 2].map((k) => (
             <IsoBox key={k} b={[x - 0.19 + 0.025 * k, 0.06 + 0.34 * k, z - 0.19 + 0.025 * k, x + 0.19 - 0.025 * k, 0.4 + 0.34 * k, z + 0.19 - 0.025 * k]} fill="#80705a" />
           ))}
-          <ellipse cx={at(x, 1.2, z).split(",")[0]} cy={at(x, 1.2, z).split(",")[1]} rx="3.5" ry="6" fill={GOLD} />
+          <ellipse cx={at(x, 1.2, z).split(",")[0]} cy={at(x, 1.2, z).split(",")[1]} rx="3.5" ry="6" fill={RED} />
         </g>
       ))}
       <path d={`M${at(-1, 0.12, 1)}L${at(-1, 2.2, 1)}`} stroke="#fff1c8" strokeOpacity=".22" strokeWidth="12" strokeLinecap="round" />

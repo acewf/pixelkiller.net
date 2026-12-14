@@ -1,7 +1,7 @@
 /**
  * 03 Square Enix: the expedition (spec #28, 4.6). Loaded by the director when its section is near.
  *
- * - Seep: torch-gold light; grid lines near the plan become carved channels with glyph ticks; embers rise.
+ * - Seep: torchlight in the logo's red; grid lines near the plan become carved channels with glyph ticks; embers rise.
  * - Object: a stepped stone dais lands round the plan (boxes, sphere-traced), with the model's pillar and torch at
  *   each corner (public/models/eras/square-enix.glb, one broken); the nine squares become pressure plates.
  * - Alive: as the section scrolls by, the plates press in order, each lighting the channels; the orange plate presses
@@ -58,7 +58,7 @@ const SAND: Rgb = [0.722, 0.635, 0.478];
 const HEAD = /* glsl */ `
 uniform float uPlate[9];
 uniform float uRelic, uEmber, uLit;
-const vec3 GOLD = vec3(1.0, 0.784, 0.341), SAND = vec3(${SAND}), TEAL = vec3(0.31, 0.82, 0.773), EMB = vec3(1.0, 0.478, 0.239);
+const vec3 RED = vec3(0.929, 0.11, 0.141), SAND = vec3(${SAND}), WHITE = vec3(0.957), EMB = vec3(1.0, 0.478, 0.239);
 float seB(vec3 q, vec3 h){ vec3 d = abs(q) - h; return length(max(d, 0.0)) + min(max(d.x, max(d.y, d.z)), 0.0); }
 float seR(vec3 q, float r0, float r1, float h){ vec2 w = vec2(max(sdBox(q.xz, vec2(r1)), -sdBox(q.xz, vec2(r0))), abs(q.y - h) - h); return length(max(w, 0.0)) + min(max(w.x, w.y), 0.0); }
 float seD(vec3 q, out float id){
@@ -72,19 +72,19 @@ float seD(vec3 q, out float id){
 `;
 
 /**
- * Torch-gold light and the torch at the pointer; the grid near the plan carved into channels with glyph ticks, lit in
- * gold outward as the plates press; embers rising round the plan (off at Q1). (No comments in the GLSL: they ship.)
+ * Red torchlight and the torch at the pointer; the grid near the plan carved into channels with glyph ticks, lit in
+ * red outward as the plates press; embers rising round the plan (off at Q1). (No comments in the GLSL: they ship.)
  */
 const SEEP = /* glsl */ `
-    col += GOLD * 0.085 * seep * exp(-r2 / 55.0) * dark * deco * flr;
+    col += RED * 0.085 * seep * exp(-r2 / 55.0) * dark * deco * flr;
     vec2 tq = p - uPtr.xy;
-    col += GOLD * 0.14 * exp(-dot(tq, tq) / 2.2) * uPtr.z * seep * dark * deco * flr;
+    col += RED * 0.14 * exp(-dot(tq, tq) / 2.2) * uPtr.z * seep * dark * deco * flr;
     vec2 gd = abs(fract(p) - 0.5); float dl = min(gd.x, gd.y), al = gd.x < gd.y ? p.y : p.x;
     float near = seep * exp(-r2 / 38.0) * step(2.3, box) * deco * flr * exp(-vd * 0.02);
     float glyph = step(0.55, hash(vec2(floor(al * 4.0), gd.x < gd.y ? floor(p.x) : 40.0 + floor(p.y)))) * aa(abs(fract(al * 4.0) - 0.5) - 0.13, px * 4.0) * aa(dl - 0.1, px);
     float flow = smoothstep(0.0, 0.6, uLit * 8.0 - r + 2.0);
     pkPaint(GROUND * 0.4, aa(dl - 0.034, px) * near * 0.9);
-    pkPaint(mix(TEAL * 0.55, GOLD, flow), (aa(dl - 0.012, px) * flow * 0.8 + glyph * (0.35 + 0.35 * flow)) * near);
+    pkPaint(mix(WHITE * 0.55, RED, flow), (aa(dl - 0.012, px) * flow * 0.8 + glyph * (0.35 + 0.35 * flow)) * near);
     for (float i = 0.0; i < uEmber; i++) {
       vec2 g = (fc + vec2(sin(uTime * 0.6 + i * 2.0) * 14.0, -uTime * (26.0 + 16.0 * i)) * uPx) / ((34.0 + 20.0 * i) * uPx), id = floor(g);
       float h = hash(id + i * 9.0 + 4.0);
@@ -93,7 +93,7 @@ const SEEP = /* glsl */ `
 `;
 
 /**
- * The dais, sphere-traced as boxes: the plates (sandstone with a carved glyph that lights teal once pressed, the orange
+ * The dais, sphere-traced as boxes: the plates (sandstone with a carved glyph that lights white once pressed, the orange
  * one orange), and the two tiers. The plate under the pointer glows.
  */
 const OBJECT = /* glsl */ `
@@ -118,13 +118,13 @@ const OBJECT = /* glsl */ `
       if (n.y > 0.7) {
         float gs = hash(hc + 7.0), ax = abs(hf.x), ay = hf.y;
         float gl = gs < 0.5 ? min(ax, abs(ay + ax * 1.2 - 0.05)) + step(0.24, max(ax, abs(ay))) : min(abs(ax + abs(ay) - 0.2), abs(hm - 0.07));
-        c = mix(c, mix(mat * 0.45, TEAL * 1.15, pr), aa(gl - 0.024, px) * pl * (1.0 - acc));
+        c = mix(c, mix(mat * 0.45, WHITE * 1.15, pr), aa(gl - 0.024, px) * pl * (1.0 - acc));
         c *= 1.0 - 0.22 * pr * pl;
         c = mix(c, ACC * 0.55, aa(abs(length(hf) - 0.2) - 0.02, px) * acc);
         vec2 pk = floor(uPtr.xy + 1.5);
-        c += GOLD * 0.3 * uPtr.z * pl * step(abs(pk.x - hc.x) + abs(pk.y - hc.y), 0.1);
+        c += RED * 0.3 * uPtr.z * pl * step(abs(pk.x - hc.x) + abs(pk.y - hc.y), 0.1);
       } else c *= abs(n.x) > abs(n.z) ? 0.63 : 0.42;
-      c += GOLD * 0.06 * max(n.y, 0.0);
+      c += RED * 0.06 * max(n.y, 0.0);
       col = mix(col, c, deco);
     }
 `;
@@ -140,14 +140,14 @@ const ALIVE = /* glsl */ `
       vec3 v = fp - rd * tf; v.y *= 0.55;
       float fl = 0.8 + 0.2 * sin(uTime * 11.0 + float(i) * 2.0) * sin(uTime * 7.3 + float(i));
       float fd = dot(v, v) / (fl * fl), on = step(tf * dot(rd, uF), zHit + 0.4) * pkPresent(fp.xz + uCam.xz, uVin, uVout) * alive;
-      col += (mix(EMB, vec3(1.0, 0.92, 0.7), exp(-fd / 0.0012)) * exp(-fd / 0.006) * 1.3 + GOLD * exp(-fd / 0.12) * 0.12) * on * deco;
+      col += (mix(EMB, vec3(1.0, 0.92, 0.7), exp(-fd / 0.0012)) * exp(-fd / 0.006) * 1.3 + RED * exp(-fd / 0.12) * 0.12) * on * deco;
     }
     float rp = pkPresent(vec2(-1.0, 1.0), uVin, uVout), rl = uRelic * rp;
     if (rp > 0.5) {
       float yR = 0.26 - 0.07 * uPlate[6] + 0.8 * uRelic + 0.03 * sin(uTime * 1.6) * uRelic;
       vec2 o2 = uCam.xz - vec2(-1.0, 1.0);
       float tb = -dot(o2, rd.xz) / dot(rd.xz, rd.xz), db = dot(o2 + rd.xz * tb, o2 + rd.xz * tb), yb = uCam.y + rd.y * tb;
-      col += (GOLD * exp(-db / 0.05) * 0.5 + vec3(1.0, 0.95, 0.8) * exp(-db / 0.004) * 0.6) * smoothstep(0.0, 0.2, yb) * (1.0 - smoothstep(yR, yR + 2.6, yb)) * step(0.0, tb) * rl * deco;
+      col += (RED * exp(-db / 0.05) * 0.5 + vec3(1.0, 0.95, 0.8) * exp(-db / 0.004) * 0.6) * smoothstep(0.0, 0.2, yb) * (1.0 - smoothstep(yR, yR + 2.6, yb)) * step(0.0, tb) * rl * deco;
     }
 `;
 
