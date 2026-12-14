@@ -120,10 +120,22 @@ export interface Ladder {
   readonly trialing: boolean;
 }
 
+/**
+ * True when "trial" was earned by late frames alone (the cadence is not what is slow). Those windows are chosen for
+ * being bad, so the next one is usually calmer whatever the ladder does (a fling ends mid-trial); a late-share
+ * trial therefore needs two bad windows in a row, and is kept at most once per ladder.
+ */
+const lateDriven = (intervalsMs: readonly number[]) =>
+  !(steadyCadence(intervalsMs) && median(intervalsMs) > TRIAL_INTERVAL_MS);
+
 export function createLadder(): Ladder {
   let window: LadderSample[] = [];
-  let trial: { before: number; late: number } | null = null;
+  let trial: { before: number; late: number; byLate: boolean } | null = null;
   let exhausted = false;
+  /** A kept late-share trial: late frames start no second one (the median and cpu triggers stay live). */
+  let lateSpent = false;
+  /** The previous full window earned a late-share trial. */
+  let lateStreak = false;
   return {
     get trialing() {
       return trial !== null;
@@ -131,6 +143,7 @@ export function createLadder(): Ladder {
     push(sample, canStepDown = true) {
       if (sample.interval > PAUSE_GAP || sample.interval <= 0) {
         window = [];
+        lateStreak = false;
         return "hold";
       }
       window.push(sample);
@@ -141,26 +154,46 @@ export function createLadder(): Ladder {
       const average = median(intervals);
       const late = lateShare(intervals);
       if (trial) {
-        const { before, late: lateBefore } = trial;
+        const { before, late: lateBefore, byLate } = trial;
         trial = null;
-        if (average > before * TRIAL_GAIN && late > lateBefore * TRIAL_LATE_GAIN) {
+        lateStreak = false;
+        if (byLate) {
+          // Scroll activity is not in the sample, so a calmer window alone proves nothing. Keep only when the
+          // stutter is really gone (below the trigger) and a third fewer than the window that earned the step.
+          if (late > lateBefore * TRIAL_LATE_GAIN || late >= LATE_SHARE_LIMIT) {
+            exhausted = true;
+            return "up";
+          }
+          lateSpent = true;
+        } else if (average > before * TRIAL_GAIN && late > lateBefore * TRIAL_LATE_GAIN) {
           exhausted = true;
           return "up";
         }
       }
       const verdict = decide(samples);
-      if (!canStepDown) return "hold";
+      if (!canStepDown) {
+        lateStreak = false;
+        return "hold";
+      }
       if (verdict === "trial") {
-        if (exhausted) return "hold";
-        trial = { before: average, late };
+        const byLate = lateDriven(intervals);
+        if (exhausted || (byLate && lateSpent)) return "hold";
+        if (byLate && !lateStreak) {
+          lateStreak = true;
+          return "hold";
+        }
+        lateStreak = false;
+        trial = { before: average, late, byLate };
         return "down";
       }
+      lateStreak = false;
       return verdict;
     },
     reset() {
       // A pending trial survives: the next full window judges it (a parked or hidden loop must not
       // leave a half-judged step-down in place, nor ratchet a capped device down one level per park).
       window = [];
+      lateStreak = false;
     },
   };
 }

@@ -100,24 +100,75 @@ describe("late-frame share", () => {
     expect(decide(run(30, spread(6, 16.7, 8.3)))).toBe("hold");
   });
 
-  it("reverts a trial whose late share does not improve", () => {
+  it("does not start a late-share trial from one bad window followed by a calm one", () => {
     const ladder = createLadder();
+    expect(feed(ladder, spread(5, 33))).toBe("hold");
+    expect(feed(ladder, spread(0, 33))).toBe("hold");
+    // The streak is broken: another single bad window still only arms it.
+    expect(feed(ladder, spread(5, 33))).toBe("hold");
+    expect(ladder.trialing).toBe(false);
+  });
+
+  it("starts a late-share trial on the second bad window in a row", () => {
+    const ladder = createLadder();
+    expect(feed(ladder, spread(5, 33))).toBe("hold");
+    expect(feed(ladder, spread(5, 33))).toBe("down");
+    expect(ladder.trialing).toBe(true);
+  });
+
+  it("a pause between the two bad windows breaks the streak", () => {
+    const ladder = createLadder();
+    expect(feed(ladder, spread(5, 33))).toBe("hold");
+    ladder.push({ interval: 1.5, cpu: 2, gpu: null });
+    expect(feed(ladder, spread(5, 33))).toBe("hold");
+  });
+
+  it("reverts a late-share trial whose late share does not improve", () => {
+    const ladder = createLadder();
+    feed(ladder, spread(5, 33));
     expect(feed(ladder, spread(5, 33))).toBe("down");
     expect(feed(ladder, spread(5, 33))).toBe("up");
     expect(feed(ladder, spread(5, 33))).toBe("hold");
   });
 
-  it("reverts a trial whose late share falls by less than a third", () => {
+  it("reverts a late-share trial whose late share falls by less than a third", () => {
     const ladder = createLadder();
+    feed(ladder, spread(6, 33));
     expect(feed(ladder, spread(6, 33))).toBe("down");
     expect(feed(ladder, spread(5, 33))).toBe("up");
   });
 
-  it("keeps a trial whose late share drops, though the median is unchanged", () => {
+  it("keeps a late-share trial whose late share drops, though the median is unchanged", () => {
     const ladder = createLadder();
+    feed(ladder, spread(5, 33));
     expect(feed(ladder, spread(5, 33))).toBe("down");
     expect(feed(ladder, spread(1, 33))).toBe("hold");
     expect(ladder.trialing).toBe(false);
+  });
+
+  it("reverts a late-share trial that falls by a third but is still above the trigger", () => {
+    const ladder = createLadder();
+    feed(ladder, spread(6, 33));
+    expect(feed(ladder, spread(6, 33))).toBe("down");
+    expect(feed(ladder, spread(4, 33))).toBe("up");
+  });
+
+  it("takes at most one kept late-share step per ladder", () => {
+    const ladder = createLadder();
+    feed(ladder, spread(5, 33));
+    expect(feed(ladder, spread(5, 33))).toBe("down");
+    expect(feed(ladder, spread(0, 33))).toBe("hold");
+    expect(feed(ladder, spread(5, 33))).toBe("hold");
+    expect(feed(ladder, spread(5, 33))).toBe("hold");
+    expect(ladder.trialing).toBe(false);
+  });
+
+  it("a kept late-share step does not block a slow-cadence trial", () => {
+    const ladder = createLadder();
+    feed(ladder, spread(5, 33));
+    feed(ladder, spread(5, 33));
+    feed(ladder, spread(0, 33));
+    expect(feed(ladder, () => ({ interval: 0.0333, cpu: 2, gpu: null }))).toBe("down");
   });
 });
 
