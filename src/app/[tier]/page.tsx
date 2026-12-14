@@ -6,7 +6,7 @@ import { Hero } from "@/components/sections/Hero";
 import { Practices } from "@/components/sections/Practices";
 import { Roles } from "@/components/sections/Roles";
 import { Work } from "@/components/sections/Work";
-import { baseOpenGraph } from "@/content/seo";
+import { baseOpenGraph, homeJsonLd } from "@/content/seo";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -17,8 +17,13 @@ export const metadata: Metadata = {
 export default function Home() {
   return (
     <>
+      <script
+        type="application/ld+json"
+        // "<" is escaped so no string in the data can close the script element.
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(homeJsonLd).replace(/</g, "\\u003c") }}
+      />
       <Nav />
-      <main id="main">
+      <main id="main" tabIndex={-1}>
         <Hero />
         <Work />
         <Roles />

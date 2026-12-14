@@ -58,7 +58,7 @@ export default async function ProjectPanel({ params }: { params: Promise<Params>
   return (
     <>
       <Nav />
-      <main id="main">
+      <main id="main" tabIndex={-1}>
         <section
           aria-labelledby="panel-title"
           data-era={ch.id}
