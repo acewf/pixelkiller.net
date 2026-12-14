@@ -102,7 +102,7 @@ const tiles = planStrips(colours);
 
 /**
  * A plan tile's colour at plan point `pt` (floor.ts's tile: the top's tone and lit rim, or a wall's `side` tone), with
- * the era of the cell whose strip it is at `plan` (0..1): a 30% tint and a lit edge in the era's colour round the strip.
+ * the era of the cell whose strip it is at `plan` (0..1): a 50% tint on its top and a lit edge in the era's colour round the strip.
  * The orange square stays the accent, a hollow cell's strip the plain tile. Needs `ACC` declared before it.
  */
 const PLAN_GLSL = /* glsl */ `
@@ -115,7 +115,7 @@ vec3 pkTile(vec2 pt, float top, float side, float plan){
   float acc = step(c.x, 0.5) * step(1.5, c.y), has = step(0.01, e.r + e.g + e.b) * plan * (1.0 - acc);
   z -= k * w;
   float tm = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), em = min(min(f.x, 1.0 - f.x) - 0.08, min(z, w - z));
-  vec3 t = mix(mix(PK_TILE, ACC, acc), e, 0.3 * has);
+  vec3 t = mix(mix(PK_TILE, ACC, acc), e, 0.5 * has);
   vec3 col = top > 0.5 ? mix(t * 0.98, t * 1.45 + 0.05, 0.32 * (1.0 - smoothstep(0.08, 0.11, tm))) : t * side;
   return mix(col, e * 0.9, has * top * 0.85 * (1.0 - smoothstep(0.012, 0.03, em)));
 }
