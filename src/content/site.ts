@@ -153,6 +153,9 @@ export interface SiteContent {
     foldedLink: string;
     /** The vertical timeline beside the list (a nav of links to the eras). */
     timelineLabel: string;
+    /** The timeline's duration units, short: "7 y 2 m". */
+    yearUnit: string;
+    monthUnit: string;
   };
   practices: SectionMeta & {
     title: string;
@@ -337,6 +340,8 @@ export const site: SiteContent = {
     eraLink: "Era {n}",
     foldedLink: "In era {n}",
     timelineLabel: "Roles on a timeline",
+    yearUnit: "y",
+    monthUnit: "m",
   },
   practices: {
     id: "practices",
