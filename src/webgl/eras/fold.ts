@@ -34,7 +34,7 @@ import { cellColours, planStrips, REST_TINT } from "../scene/cellColours";
 import { FLOOR, frameNow, handedAt, handoffSpan, heroDpr, heroScroll, HERO_ZOOM, UNIT } from "../scene/handoff";
 import { FACE_TONE } from "../glsl/voxel";
 import { cellDelay, type Extent, fall, FLOOR_FALL, landAt, letGoAt, lin, ss } from "./build";
-import { CAMERA_GLSL, type Camera, type View } from "./camera";
+import { CAMERA_GLSL, NARROW, type Camera, type View } from "./camera";
 import type { EraGlsl } from "./types";
 import { SAFETY_GLSL, TILE } from "./floor";
 import { RAMP_GLSL } from "./ramps";
@@ -276,8 +276,11 @@ export async function createFold(gl: WebGL2RenderingContext, signal?: AbortSigna
 
   const hero = document.getElementById("top");
   const roles = document.getElementById("roles");
+  const closeSlot = document.querySelector<HTMLElement>("#work [data-slot='close']");
   let heroH = 0;
   let rolesTop = Infinity;
+  /** Below 900 px, the middle of the close's slot (document px): the cube stands whole again as it reaches mid-screen. */
+  let closeMid = Number.NaN;
   /** The hero's type (document px): on phones it scrolls over the cube as it is laid down. */
   let heroText = [0, 0];
   let scrolled = 0;
@@ -292,6 +295,8 @@ export async function createFold(gl: WebGL2RenderingContext, signal?: AbortSigna
     measure(sy, ext) {
       heroH = hero?.offsetHeight ?? 0;
       rolesTop = roles ? roles.getBoundingClientRect().top + sy : Infinity;
+      const close = closeSlot?.getBoundingClientRect();
+      closeMid = close && close.height > 0 ? close.top + sy + close.height / 2 : Number.NaN;
       last = ext;
       const text = [...(hero?.querySelectorAll("[data-hero-safe]") ?? [])].map((el) => el.getBoundingClientRect());
       heroText = text.length ? [text[0].top + sy, text[text.length - 1].bottom + sy] : [0, 0];
@@ -304,8 +309,10 @@ export async function createFold(gl: WebGL2RenderingContext, signal?: AbortSigna
         const gone = heroH <= 0 || raw / heroH > 0.9 ? 1 : 0;
         return { light: gone, vin0: gone, vin10: 1, par: 1, zoom: 1, h: (shown = -1), easing: false, ratio };
       }
-      // The fold at a scroll: the same sum as CubeStage's progress, and the cube's own test (`handedAt`).
+      // The fold at a scroll: the same sum as CubeStage's progress, and the cube's own test (`handedAt`). Below 900 px the
+      // cube stands in its slot, whose scale frames it whole: the camera does not stand back (scene/camera `poseCamera`).
       const [handoff, settled] = handoffSpan(view.width);
+      const slotted = view.width < NARROW && !Number.isNaN(closeMid);
       const foldAt = (sy: number) => {
         const hp = heroH > 0 ? sy / heroH : 1;
         const handed = handedAt(hp, view.width);
@@ -313,9 +320,10 @@ export async function createFold(gl: WebGL2RenderingContext, signal?: AbortSigna
         // The close starts just after the last era's pieces have landed on the bare floor (its hand-over's end), and ends before
         // Roles' top reaches the cube's foot (a little under the plan's anchor on screen), over at least 0.6 of a screen.
         const from = fall(last, FLOOR_FALL, vh) + 0.03 * vh;
-        const close = lin(from, Math.max(from + 0.6 * vh, rolesTop + vh / 2 - (0.5 - view.shift[1] / 2) * vh - 0.15 * vh), sy + vh / 2);
+        const end = slotted ? closeMid : rolesTop + vh / 2 - (0.5 - view.shift[1] / 2) * vh - 0.15 * vh;
+        const close = lin(from, Math.max(from + 0.6 * vh, end), sy + vh / 2);
         const h = handed && laid < 1 ? laid : close > 0 ? 1 - close : -1;
-        const zoom = HERO_ZOOM + (1 - HERO_ZOOM) * ss(0, 1, laid) * (1 - ss(0, 1, close));
+        const zoom = slotted ? 1 : HERO_ZOOM + (1 - HERO_ZOOM) * ss(0, 1, laid) * (1 - ss(0, 1, close));
         return { light: ss(0, handoff, hp), vin0: handed ? laid : 0, vin10: 1 - close, par: laid, zoom, h };
       };
       // Drawn on the eased scroll, the cube's canvas's; it is still easing only while that draws a different fold.

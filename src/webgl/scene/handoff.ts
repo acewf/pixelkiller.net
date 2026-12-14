@@ -13,6 +13,9 @@
  *   plan folds back into the cube before Roles.
  */
 
+import { NARROW } from "../eras/camera";
+import type { QualityLevel } from "../core/types";
+
 /** Cube units per era unit: the cells' pitch, which is the plan's square. */
 export const UNIT = 1.08;
 /** The cube's floor (cube units, its centre at 0): the cube hovers a little over the plan, its bottom 0.62 squares up. */
@@ -27,8 +30,39 @@ export const SETTLED = 0.8;
  */
 export const HANDOFF_N = 0.35;
 export const SETTLED_N = 0.95;
-/** `[HANDOFF, SETTLED]` at a viewport `cssWidth`: the one place both canvases read the hand-off's span from. */
-export const handoffSpan = (cssWidth: number): readonly [number, number] => (cssWidth < 720 ? [HANDOFF_N, SETTLED_N] : [HANDOFF, SETTLED]);
+/** The fixed header's height (CSS px): below 900 px the cube is laid down as its slot passes under it. */
+export const HEADER_PX = 80;
+
+/**
+ * Below 900 px the cube stands in the hero's slot and scrolls away with it, so the fold runs while the slot is on screen:
+ * the cube's canvas lets go as the slot's top reaches the header (a tenth of it under), and every column has been laid
+ * by the time all but its last 15% has passed under it. `slotTop` is the slot's top in the hero, all in CSS px.
+ */
+export function slotSpan(slotTop: number, slotH: number, heroH: number): readonly [number, number] {
+  const at = (k: number) => Math.min(1, Math.max(0, (slotTop - HEADER_PX + k * slotH) / heroH));
+  return [at(0.1), at(0.85)];
+}
+
+/** The hero's slot's span, measured once a frame (both canvases ask several times in one); null where it has no box. */
+const measured = { at: Number.NaN, span: null as readonly [number, number] | null };
+function heroSlotSpan(): readonly [number, number] | null {
+  if (typeof document === "undefined") return null;
+  const now = frameNow();
+  if (now === measured.at) return measured.span;
+  measured.at = now;
+  const hero = document.getElementById("top");
+  const slot = hero?.querySelector<HTMLElement>("[data-slot='hero']");
+  const box = slot?.getBoundingClientRect();
+  measured.span = hero && box && box.height > 0 ? slotSpan(box.top - hero.getBoundingClientRect().top, box.height, hero.offsetHeight) : null;
+  return measured.span;
+}
+
+/**
+ * `[HANDOFF, SETTLED]` at a viewport `cssWidth`: the one place both canvases read the hand-off's span from. Below 900 px,
+ * the hero's slot's (`slotSpan`); without one, the fixed fractions.
+ */
+export const handoffSpan = (cssWidth: number): readonly [number, number] =>
+  (cssWidth < NARROW && heroSlotSpan()) || (cssWidth < 720 ? [HANDOFF_N, SETTLED_N] : [HANDOFF, SETTLED]);
 /** The era stage's base camera's zoom while it frames the whole cube (the hero, and the close before Roles). */
 export const HERO_ZOOM = 0.7;
 
@@ -64,7 +98,14 @@ export function heroScroll(raw: number, now: number, jump: number): number {
 export const handedAt = (hp: number, cssWidth: number): boolean => hp / handoffSpan(cssWidth)[0] >= 1;
 
 /**
- * The cube's canvas's pixel-ratio cap at full quality (renderers/cubeScene): 2, or 1.5 under 720 px. The era stage
+ * Below 900 px both canvases draw at the phone's own resolution, up to 2.5 device px per CSS px, stepping down with the
+ * quality ladder; and the era stage multisamples its own buffer at Q2 and Q1 (the slot's scissor bounds the fill).
+ */
+export const MOBILE_DPR: Record<QualityLevel, number> = { 2: 2.5, 1: 2, 0: 1.5 };
+export const MOBILE_SAMPLES: Record<QualityLevel, number> = { 2: 4, 1: 2, 0: 0 };
+
+/**
+ * The cube's canvas's pixel-ratio cap at full quality (renderers/cubeScene): 2, or 2.5 under 900 px. The era stage
  * draws at it while it draws the hero's cube, so the hand-off changes no resolution.
  */
-export const heroDpr = (cssWidth: number): number => Math.min(window.devicePixelRatio || 1, cssWidth < 720 ? 1.5 : 2);
+export const heroDpr = (cssWidth: number): number => Math.min(window.devicePixelRatio || 1, cssWidth < NARROW ? MOBILE_DPR[2] : 2);

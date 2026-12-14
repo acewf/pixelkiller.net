@@ -7,6 +7,7 @@ import type { ChapterId } from "@/content/career";
 import type { StageFrame } from "../core/stage";
 import type { QualityLevel } from "../core/types";
 import { matterAt, type Matter } from "./matter";
+import type { SlotRect } from "./camera";
 import type { Vox } from "./types";
 
 declare global {
@@ -33,6 +34,10 @@ declare global {
       gpu(n?: number): Promise<number>;
       /** An era module's own state (its `debug()`), or null before it has loaded. */
       state(id: ChapterId): unknown;
+      /** Below 900 px, the slot the last frame drew in (CSS px on screen); null where the stage draws on the whole canvas. */
+      anchor: SlotRect | null;
+      /** The box on screen (CSS px) of the object the last frame stood in its place (its pieces at rest), or null. */
+      bounds(): { left: number; top: number; right: number; bottom: number } | null;
     };
   }
 }
@@ -51,6 +56,8 @@ export interface HookSource {
   sections: readonly HTMLElement[];
   loaded(): ChapterId[];
   state(id: ChapterId): unknown;
+  anchor(): SlotRect | null;
+  bounds(): { left: number; top: number; right: number; bottom: number } | null;
   gl: WebGL2RenderingContext;
   /** A frame at the current position, for drawing on demand. */
   frame(): StageFrame;
@@ -100,6 +107,10 @@ export function installHook(src: HookSource): void {
       return src.loaded();
     },
     state: (id) => src.state(id),
+    get anchor() {
+      return src.anchor();
+    },
+    bounds: () => src.bounds(),
     async gpu(n = 30) {
       const ext = gl.getExtension("EXT_disjoint_timer_query_webgl2") as { TIME_ELAPSED_EXT: number } | null;
       if (!ext) return -1;
