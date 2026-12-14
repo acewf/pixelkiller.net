@@ -83,17 +83,20 @@ async function scrollTo(page: Page, y: number) {
     window.scrollTo({ top, behavior: "instant" });
     return moved ? frames : -1;
   }, Math.round(y));
+  // Three readings in a row, 400 ms: under load (several WebKit workers) the stage's frames come slowly enough for two
+  // readings 150 ms apart to agree mid-ease.
   let last = "";
+  let agreed = 0;
   await expect
     .poll(
       async () => {
         const s = await hook(page);
         const now = JSON.stringify([s?.builds, s?.h, s?.loaded]);
-        const same = now === last && (s?.frames ?? 0) > before;
+        agreed = now === last && (s?.frames ?? 0) > before ? agreed + 1 : 0;
         last = now;
-        return same;
+        return agreed >= 2;
       },
-      { intervals: [150], timeout: 8000 },
+      { intervals: [200], timeout: 8000 },
     )
     .toBe(true);
 }

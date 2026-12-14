@@ -194,7 +194,7 @@ test("main.innerText is identical in every tier, on every route", async ({ page 
       odometers[tier] = await page.locator("main .pk-odo").evaluateAll((els) => els.map((el) => el.textContent ?? ""));
       const hide = await page.addStyleTag({ content: "main :is(.pk-odo, .pk-era-props) { display: none !important; }" });
       text[tier] = await page.locator("main").innerText();
-      await hide.evaluate((el) => el.remove());
+      await hide.evaluate((el) => (el as Element).remove());
     }
     expect(text.hic.length, route).toBeGreaterThan(200);
     expect(text.overlay, route).toBe(text.hic);
