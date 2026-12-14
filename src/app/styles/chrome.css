@@ -24,8 +24,8 @@
 }
 
 /* ------------------------------------------------------------------- chrome --
-   Registration crosses, scroll ruler and readout. Below 720px only the corner
-   marks (and the readout slot) remain. */
+   Registration crosses, scroll ruler and readout. Below 720px only the top corner
+   marks (and the readout's chip, in the header) remain. */
 .pk-reg--tl { --i: 0; }
 .pk-reg--tr { --i: 1; }
 .pk-reg--bl { --i: 2; }
@@ -88,15 +88,19 @@ main:focus {
 }
 
 /* The readout and the sound toggle share one chip (components/chrome/Chrome.tsx): the ground at 85% (the plate
-   ground.ts writes over a light era or a ramp). */
+   ground.ts writes over a light era or a ramp). Over the hero and Work's eras (data-hud="full") nothing is read
+   under it, so a little of the scene may show through. */
 .pk-hud::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   background: color-mix(in srgb, var(--ro-ground, var(--pk-ground)) 85%, transparent);
-  /* At 85% the copy under it still shows through as a ghost; the blur smears it into the plate. */
-  backdrop-filter: blur(6px);
+}
+
+/* Compact, body copy scrolls under the chip: the plate is opaque, so the copy never shows through as a ghost. */
+html[data-hud="compact"] .pk-hud::before {
+  background: var(--ro-ground, var(--pk-ground));
 }
 
 /* Over a ramp or a light era (ground.ts has written the plate, and `data-plate`) the plate is solid: its ink was picked for 4.5:1 on the plate alone. */
@@ -173,6 +177,28 @@ main:focus {
   content: "";
   position: absolute;
   inset: -9px -4px;
+}
+
+/* Phones: the chip sits in the header's band under the MENU row (Chrome.tsx), on the header's veil. No plate of its own
+   (it showed as a hard dark box on the project pages' grounds), and over a light ground it takes the header's ink, which
+   ground.ts picked for that veil. The toggle's hit area (its 15px padding box, which ::after is placed in, plus 29px) reaches down to 44px, never up into the MENU summary; while
+   the menu is open it stays on the toggle, clear of the menu's first link. */
+@media (max-width: 719.98px) {
+  .pk-hud::before {
+    display: none;
+  }
+
+  .pk-hud[data-plate] :is(.pk-readout, .pk-snd) {
+    --ro-ink: var(--hdr-ink);
+  }
+
+  .pk-snd::after {
+    inset: 0 -4px -29px;
+  }
+
+  html:has(.pk-header details[open]) .pk-snd::after {
+    inset: 0 -4px;
+  }
 }
 
 .pk-snd[aria-pressed="true"] {

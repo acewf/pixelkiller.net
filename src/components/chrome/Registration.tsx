@@ -1,9 +1,9 @@
-/** Each corner's place: 18px in, 6px below 720px. */
+/** Each corner's place: 18px in, 6px below 720px. Below 720px the bottom pair is gone: it lies on the body copy. */
 const CORNERS = {
   tl: "top-[18px] left-[18px] max-tab:top-[6px] max-tab:left-[6px]",
   tr: "top-[18px] right-[18px] max-tab:top-[6px] max-tab:right-[6px]",
-  bl: "bottom-[18px] left-[18px] max-tab:bottom-[6px] max-tab:left-[6px]",
-  br: "bottom-[18px] right-[18px] max-tab:bottom-[6px] max-tab:right-[6px]",
+  bl: "bottom-[18px] left-[18px] max-tab:hidden",
+  br: "bottom-[18px] right-[18px] max-tab:hidden",
 } as const;
 
 /** Four registration crosses, one per viewport corner. They draw in with a 45 ms stagger. */

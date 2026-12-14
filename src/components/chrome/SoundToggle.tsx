@@ -56,10 +56,10 @@ export function SoundToggle() {
   };
 
   return (
-    // A 24px target, in the readout's ink (4.5:1 on its plate on every ground).
+    // A 24px target (44px with its ::after), in the readout's ink (4.5:1 on its plate on every ground); 17px tall in the header's band on phones.
     <button
       type="button"
-      className="pk-snd pointer-events-auto relative min-h-[24px] min-w-[24px] cursor-pointer border border-transparent px-[4px] py-[7px] font-mono text-[11px] leading-none tracking-[0.1em] uppercase focus-visible:outline-offset-[-1px] aria-pressed:underline aria-pressed:underline-offset-[3px]"
+      className="pk-snd pointer-events-auto relative min-h-[24px] min-w-[24px] cursor-pointer border border-transparent px-[4px] py-[7px] max-tab:min-h-[17px] max-tab:py-[2px] font-mono text-[11px] leading-none tracking-[0.1em] uppercase focus-visible:outline-offset-[-1px] aria-pressed:underline aria-pressed:underline-offset-[3px]"
       aria-pressed={on}
       data-sound={on ? "on" : "off"}
       onClick={toggle}
