@@ -35,6 +35,20 @@ machine with no GPU (software GL: most CI runners, some VMs) is detected as the
 `css` tier: the cube scene never mounts there and the css hero shows instead.
 Run the e2e on a machine with a GPU; the tier assertions assume real WebGL2.
 
+## Git hooks
+
+Lint is a gate, not a suggestion: the hooks in `.githooks/` (version-controlled) run ESLint, and nothing else
+re-checks it.
+
+- **pre-commit** lints the JS and TS files the commit adds or changes (`--cache`, a second or two).
+- **pre-push** lints the whole app, uncached, so a change to `eslint.config.mjs` is judged against every file. It
+  reads the working tree, so it refuses a push of a commit other than the one checked out, or with uncommitted
+  changes to tracked files.
+
+`npm install` arms them (the `prepare` script runs `scripts/install-hooks.sh`, which sets
+`core.hooksPath = .githooks`); in a clone that never ran it, run `sh scripts/install-hooks.sh` once. Each worktree
+runs its own checkout's copy. `git commit --no-verify` skips them: keep that for a broken hook, not a failing lint.
+
 ## Structure
 
 ```

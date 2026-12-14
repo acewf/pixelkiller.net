@@ -11,8 +11,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## Styling: CSS first (mandatory)
 
 Styling lives in `src/app/globals.css` and the theme utilities (`bg-ground`, `text-muted`, `border-hairline`…), never in
-inline `style`. ESLint enforces it at error (`eslint.config.mjs`, `STYLE_RULES`); before reaching for a disable comment,
-assume the rule is right.
+inline `style`. ESLint enforces it at error (`eslint.config.mjs`, `STYLE_RULES`), and the git hooks in `.githooks/` run ESLint on
+every commit and push (README, "Git hooks"); before reaching for a disable comment, assume the rule is right.
 
 - **Inline `style` sets custom properties only**, and only values computed from data at render: a position, an index, a
   share, a progress (`style={{ "--y": y(year) } as CSSProperties}`). The CSS decides what the property does. A plain

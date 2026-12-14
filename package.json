@@ -13,7 +13,8 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "models": "node scripts/models/build.mjs",
-    "models:sheet": "node scripts/models/contact-sheet.mjs"
+    "models:sheet": "node scripts/models/contact-sheet.mjs",
+    "prepare": "[ ! -f scripts/install-hooks.sh ] || sh scripts/install-hooks.sh"
   },
   "dependencies": {
     "next": "16.5.1",
