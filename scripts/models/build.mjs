@@ -10,6 +10,9 @@
  *    No textures, no Draco or meshopt: the site's parser (src/webgl/assets/glb.ts) needs no decoder.
  * 4. Budgets are checked (6k triangles and 80 kB gzipped an era at full quality) and manifest.json is written.
  *
+ * Then `npm run models:cuts` bakes each model's pieces (<era>.cuts.json, read by the director instead of cutting the
+ * model on the page): `npm test` fails until the baked pieces match the rebuilt models.
+ *
  * Usage: node scripts/models/build.mjs [era ...]   (all eras by default; set FREECADCMD to override the binary)
  */
 import { execFileSync } from "node:child_process";
@@ -191,6 +194,7 @@ async function main() {
     manifest.format = "glb 2.0, KHR_mesh_quantization (int16 positions, int8 normals), indexed, one flat-coloured primitive per colour, named node per part, extras.pivot and extras.axis; no textures, no Draco, no meshopt";
     manifest.models = Object.fromEntries(Object.entries(manifest.models).sort(([a], [b]) => ERAS.indexOf(a) - ERAS.indexOf(b)));
     writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+    console.log("Now bake the models' pieces: npm run models:cuts");
     if (failed) {
       console.error("An era is over its budget.");
       process.exitCode = 1;
