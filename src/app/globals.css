@@ -576,19 +576,11 @@ html[style*="--ro-ground"] .pk-hud::before {
 }
 
 /* Compact (r5 #7): outside the hero and Work's eras (ground.ts writes `data-hud`) the line would sit on the columns people read
-   (the Gantt, Craft, a project page's stack; Work too below 1280px), so it drops to the kill count and the sound toggle, and the chip shrinks to fit.
+   (the Gantt, Craft, a project page's stack; Work too below 1280px), so it drops to the sound toggle alone (r7: the kill count goes too; it returns in Contact's finale line), and the chip shrinks to fit.
    A hovered cell, the loading count and a notice still take the full overlay. */
 @media (min-width: 720px) {
-  html[data-hud="compact"] .pk-readout:not([data-mode], [data-loading]) :is(.pk-readout__main, .pk-readout__cells, .pk-readout__era, .pk-readout__era-name, .pk-readout__build) {
+  html[data-hud="compact"] .pk-readout:not([data-mode], [data-loading]) :is(.pk-readout__main, .pk-readout__cells, .pk-readout__killed, .pk-readout__era, .pk-readout__era-name, .pk-readout__build) {
     display: none;
-  }
-
-  html[data-hud="compact"] .pk-readout:not([data-mode], [data-loading]) .pk-readout__killed {
-    display: block;
-  }
-
-  html[data-hud="compact"] .pk-readout:not([data-mode], [data-loading]) .pk-readout__killed::before {
-    content: none;
   }
 }
 
@@ -1330,6 +1322,16 @@ html[data-intro="load"] .pk-intro-count {
   visibility: visible;
 }
 
+/* r7: it reaches 27 and holds (dur-2), then fades over dur-3 as the cube tilts, so the number the intro is about is
+   seen. Only the play phase eases out; a skip goes straight to done and hides it at once. */
+html[data-intro="play"] .pk-intro-count {
+  visibility: visible;
+  opacity: 0;
+  transition:
+    opacity var(--pk-dur-3) var(--pk-ease-out) var(--pk-dur-2),
+    visibility 0s linear calc(var(--pk-dur-2) + var(--pk-dur-3));
+}
+
 @media (max-width: 899.98px) {
   .pk-intro-count {
     left: var(--ix, 50%);
@@ -1437,10 +1439,17 @@ html:is([data-tier="css"], [data-gl="off"]) .pk-finale > svg {
 }
 
 .pk-finale__note {
+  display: grid;
+  gap: 4px;
   max-width: 28ch;
   text-align: center;
   text-wrap: balance;
   color: var(--pk-muted);
+}
+
+.pk-finale__count {
+  min-height: 1lh;
+  color: var(--pk-ink, currentColor);
 }
 
 @media (min-width: 900px) {
@@ -1979,6 +1988,11 @@ html[data-tier="css"] {
     scroll-margin-top: calc(var(--pk-band) + 12px);
   }
 
+  /* r7: the era's tail is trimmed so the corridor (and its year) starts as the last line clears the band. */
+  html:not([data-tier="css"]) .pk-work .pk-era {
+    padding-bottom: 48px;
+  }
+
   /* The band's layout does not wait for the stage: a page put back by Back, or a deep link, lays out once, before the
      stage is up, and nothing under the visitor moves when it comes on. */
   html:not([data-tier="css"]) .pk-work .pk-era > .shell {
@@ -2447,20 +2461,43 @@ html[data-tier="css"] {
     font-size: min(22vw, 20svh);
   }
 
+  /* r7: the year stays put below the band (sticky, so it never rides up into it as the corridor scrolls). The box
+     takes no height of its own; it is pushed up only when the corridor's foot reaches it, and fades out there. */
   .pk-odo {
+    --odo-h: calc(100svh - var(--pk-band, 88px) - 12px);
+    position: sticky;
+    inset: auto;
+    top: calc(var(--pk-band, 88px) + 12px);
+    height: var(--odo-h);
+    margin-bottom: calc(var(--odo-h) * -1);
     justify-content: flex-start;
-    padding-top: calc(var(--pk-band, 88px) + 12px);
+    padding-top: 0;
+    mask-image: none;
   }
 
   .pk-odo[data-spot="dawn"] {
-    padding-top: calc(var(--pk-band, 88px) + 12px);
+    padding-top: 0;
   }
 
   .pk-odo[data-spot="dusk"] {
     justify-content: flex-end;
-    padding-top: calc(var(--pk-band, 88px) + 12px);
+    padding-top: 0;
     padding-bottom: 8%;
   }
+}
+
+@supports (animation-timeline: view()) {
+  @media (max-width: 719.98px) {
+    .pk-odo {
+      animation: pk-odo-out linear both;
+      animation-timeline: --pk-corr;
+      animation-range: exit-crossing calc(100% - var(--pk-band, 88px) - 12px) exit-crossing calc(100% - var(--pk-band, 88px) + 28px);
+    }
+  }
+}
+
+@keyframes pk-odo-out {
+  to { opacity: 0; }
 }
 
 @supports (animation-timeline: view()) {
@@ -2542,6 +2579,11 @@ html:is([data-tier="css"], [data-gl="off"]) :is(.pk-era-stage, .pk-era-props),
 .pk-era-stage[data-stage="off"],
 .pk-era-stage[data-stage="off"] + .pk-era-props {
   display: none;
+}
+
+/* Roles' rule fades out toward the right, where the cube's last ghost leaves, so it never slices it (r7). */
+html:not([data-tier="css"]) #roles > .shell > .pk-sep::before {
+  mask-image: linear-gradient(to right, #000 35%, transparent 75%);
 }
 
 /* Work's heading line runs across the floor, past the text column: its aside sits on a plate there. */

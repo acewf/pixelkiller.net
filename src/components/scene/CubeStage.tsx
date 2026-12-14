@@ -49,7 +49,8 @@ export function CubeStage() {
       }
       if (loading === shown) return;
       shown = loading;
-      if (loading !== null) count.textContent = String(loading).padStart(2, "0");
+      // The count ends on the total (the fade out is css, as the intro plays), whatever the last frame sampled.
+      count.textContent = String(loading ?? CELL_COUNT).padStart(2, "0");
     };
     paint(chromeState.get());
     const stop = chromeState.subscribe(paint);
