@@ -1,14 +1,24 @@
 import { BUDGETS, fillBudget } from "@/content/budgets";
+import type { ChapterId } from "@/content/career";
 import { site } from "@/content/site";
+import { ERAS } from "@/theme/eras";
+import type { CSSProperties } from "react";
 import { pad, SectionLabel } from "../SectionLabel";
 
-/** A practice's 3 x 3 mark: the cells it lights, row by row. Decorative. */
+/**
+ * The cards' colours: era markers in a fixed cycle, decorative only (no practice belongs to an era). Each is at least
+ * 5.5:1 on the Signal ground, so the card's number can wear it too. Gamesys's red (4.6:1) and Novabase's blue sit out.
+ */
+const CYCLE: ChapterId[] = ["undrd", "ledger", "square-enix", "nutri-ventures", "mobbit", "leo-burnett", "pkage"];
+
+/** A practice's 3 x 3 mark: the cells it lights, row by row; each lit cell carries its turn (`--n`) to light in. */
 function Glyph({ lit }: { lit: number[] }) {
   return (
     <span aria-hidden="true" className="pk-glyph">
-      {Array.from({ length: 9 }, (_, i) => (
-        <i key={i} data-on={lit.includes(i) ? "" : undefined} />
-      ))}
+      {Array.from({ length: 9 }, (_, i) => {
+        const n = lit.indexOf(i);
+        return <i key={i} data-on={n < 0 ? undefined : ""} style={n < 0 ? undefined : ({ "--n": n } as CSSProperties)} />;
+      })}
     </span>
   );
 }
@@ -36,18 +46,25 @@ export function Practices() {
         <ol className="pk-practices">
           {practices.items.map((item, i) => {
             const last = i === practices.items.length - 1;
+            const style = { "--i": i % 3, "--hue": ERAS[CYCLE[i % CYCLE.length]].dot } as CSSProperties;
             return (
-              <li key={item.id} id={`practice-${item.id}`} data-wide={last ? "" : undefined} className="reveal pk-practice">
+              <li
+                key={item.id}
+                id={`practice-${item.id}`}
+                data-wide={last ? "" : undefined}
+                className="reveal pk-practice"
+                style={style}
+              >
                 <div className="pk-practice__text">
-                  <span className="mb-3.5 flex items-center gap-3 font-mono text-[12px] tracking-[0.08em] text-accent">
+                  <span className="pk-practice__mark">
                     <Glyph lit={item.glyph} />
                     {pad(i + 1)}
                   </span>
-                  <h3 className="font-display text-[22px] leading-[1.15] font-bold text-balance [font-stretch:110%]">
+                  <h3 className="font-display text-[25px] leading-[1.12] font-[740] tracking-[-0.01em] text-balance [font-stretch:112%]">
                     {item.title}
                   </h3>
-                  <p className="mt-3.5 text-[15px] leading-[24px] text-pretty text-ink-soft">{item.body}</p>
-                  <p className="pk-practice__not mt-5 text-[15px] leading-[24px] text-pretty text-ink-quiet">
+                  <p className="mt-4 mb-6 text-[15px] leading-[24px] text-pretty text-ink-soft">{item.body}</p>
+                  <p className="pk-practice__not text-[15px] leading-[24px] text-pretty text-ink-quiet">
                     <span className="label-mono mr-2 text-accent">{practices.notWhenLabel}</span>
                     {item.notWhen}
                   </p>
@@ -71,6 +88,17 @@ export function Practices() {
                               {b.value}
                               {b.unit && <small> {b.unit}</small>}
                             </dd>
+                            {b.actual && (
+                              <dd className="pk-budget__actual">
+                                <span
+                                  aria-hidden="true"
+                                  className="pk-budget__bar"
+                                  style={{ "--share": b.actual.share } as CSSProperties}
+                                />
+                                {budgets.actualLabel} {b.actual.value}
+                                {b.unit && ` ${b.unit}`}
+                              </dd>
+                            )}
                           </div>
                         );
                       })}

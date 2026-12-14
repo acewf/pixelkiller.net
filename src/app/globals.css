@@ -3446,16 +3446,39 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   }
 }
 
-/* ---- practices: seven cards; the last spans the row with this site's real budgets */
+/* ---- practices: seven cards; the last spans the row with this site's real budgets. Each card wears one era colour
+   (`--hue`, a decorative cycle set in Practices.tsx) on its mark and number; the rest stays the Signal set. */
 .pk-practices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
-  gap: 40px;
+  gap: 56px 40px;
 }
 
 .pk-practice {
+  display: flex;
+  flex-direction: column;
   border-top: 1px solid color-mix(in srgb, var(--pk-line) 14%, transparent);
-  padding-top: 22px;
+  padding-top: 24px;
+  /* The glyph's cells light in on this card's own view timeline. */
+  view-timeline-name: --pk-card;
+}
+
+/* Every card in a row is as tall as the row, and its "Not when" sits on the same line as its neighbours'. */
+.pk-practice__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.pk-practice__mark {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--hue, var(--pk-accent));
 }
 
 .pk-practice[data-wide] {
@@ -3472,31 +3495,66 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   }
 }
 
-/* "Not when": the accent label behind a 1px accent rule. */
+/* "Not when": the accent label behind a 1px accent rule, pushed to the card's foot. */
 .pk-practice__not {
+  margin-top: auto;
   padding-left: 14px;
   border-left: 1px solid var(--pk-accent);
 }
 
-/* The 3 x 3 mark: lit cells in the accent, the rest outlined. */
+/* The wide card's text stands beside the table, so its rule follows the body instead of dropping to the foot. */
+.pk-practice[data-wide] .pk-practice__not {
+  margin-top: 0;
+}
+
+/* The 3 x 3 mark: lit cells in the card's colour, the rest outlined. */
 .pk-glyph {
   display: inline-grid;
-  grid-template-columns: repeat(3, 6px);
-  gap: 2px;
+  grid-template-columns: repeat(3, 9px);
+  gap: 3px;
 }
 
 .pk-glyph i {
-  width: 6px;
-  height: 6px;
-  border: 1px solid color-mix(in srgb, var(--pk-line) 28%, transparent);
+  width: 9px;
+  height: 9px;
+  border: 1px solid color-mix(in srgb, var(--pk-line) 24%, transparent);
 }
 
 .pk-glyph i[data-on] {
-  border-color: var(--pk-accent);
-  background: var(--pk-accent);
+  border-color: var(--hue, var(--pk-accent));
+  background: var(--hue, var(--pk-accent));
 }
 
-/* The budgets: Craft's orange mono numerals, two to a row, four on wide screens (eight budgets, no orphans). */
+/* The entrance: cards rise a column after one another, and each lit cell comes on in reading order. Where scroll-driven
+   animation is missing, or less motion is asked for, the cards and their marks simply sit lit. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pk-practice.reveal {
+      animation-range: entry calc(var(--i, 0) * 56px) entry calc(240px + var(--i, 0) * 56px);
+    }
+
+    .pk-glyph i[data-on] {
+      animation: pk-cell linear both;
+      animation-timeline: --pk-card;
+      animation-range: entry calc(140px + var(--i, 0) * 56px + var(--n, 0) * 18px)
+        entry calc(170px + var(--i, 0) * 56px + var(--n, 0) * 18px);
+    }
+  }
+}
+
+@keyframes pk-cell {
+  from {
+    background: transparent;
+    border-color: color-mix(in srgb, var(--pk-line) 24%, transparent);
+  }
+  to {
+    background: var(--hue, var(--pk-accent));
+    border-color: var(--hue, var(--pk-accent));
+  }
+}
+
+/* The budgets as a scoreboard: Craft's orange mono numerals, two to a row, four on wide screens (eight budgets, no
+   orphans). A budget whose measured figure is recorded shows it as a bar against the budget's full width. */
 .pk-budgets dl {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3511,26 +3569,50 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 
 .pk-budget {
   display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 20px 20px 22px 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px 20px 24px 0;
   border-bottom: 1px solid color-mix(in srgb, var(--pk-line) 14%, transparent);
 }
 
 .pk-budget__figure {
+  order: -2;
   font-family: var(--font-mono);
-  font-size: 48px;
+  font-size: clamp(44px, 4.2vw, 60px);
   line-height: 1;
   font-weight: 500;
-  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
   color: var(--pk-accent);
   white-space: nowrap;
 }
 
 .pk-budget__figure small {
+  margin-left: 0.1em;
   font-size: 20px;
   letter-spacing: 0;
+}
+
+.pk-budget__actual {
+  order: -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  color: var(--pk-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The track is the budget; the fill is the measured share of it. */
+.pk-budget__bar {
+  display: block;
+  height: 4px;
+  max-width: 200px;
+  background: linear-gradient(90deg, var(--pk-accent) calc(var(--share) * 100%), transparent 0)
+    color-mix(in srgb, var(--pk-line) 18%, transparent);
 }
 
 .pk-budget__label {
