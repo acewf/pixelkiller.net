@@ -5,6 +5,7 @@ import { DETECTED_EVENT } from "@/components/tier/enhance";
 import { KILL_EVENT, type KillDetail } from "@/motion/kill";
 import { dur } from "@/motion/tokens";
 import { chromeState } from "@/components/chrome/chromeState";
+import { CELL_COUNT } from "@/content/career";
 import { transition } from "@/components/nav/transition";
 import type { CellEvent, IntroOptions, NdcRect, SceneRenderer } from "@/webgl/core/types";
 import { startCssHero } from "./cssHero";
@@ -24,9 +25,38 @@ const DRAG_THRESHOLD = 4;
  * a cell (never when the pointer is over a link or a button).
  *
  * The css tier gets no canvas and loads no WebGL code.
+ *
+ * It also sets the intro's count, `09 / 27`, large over the cube while the cells land (#28): the scene says where the
+ * cube is; the css tier's hero leaves it where its plan is (globals.css). And at Contact it shows the cube again, as the
+ * visit's scoreboard, in Contact's `[data-finale-cube]` box.
  */
 export function CubeStage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const countRef = useRef<HTMLParagraphElement>(null);
+  const filledRef = useRef<HTMLSpanElement>(null);
+
+  // The intro's count follows the loader's fill, in every tier; the css hero's cube follows the kills.
+  useEffect(() => {
+    const count = filledRef.current;
+    if (!count) return;
+    let shown: number | null = null;
+    let dead: ReadonlySet<number> | null = null;
+    const paint = ({ loading, killed }: { loading: number | null; killed: ReadonlySet<number> }) => {
+      // The css hero's cube shows the session's dead cells hollow, as the scene does.
+      if (killed !== dead) {
+        dead = killed;
+        for (const el of document.querySelectorAll<SVGElement>(".css-hero [data-cell]")) el.toggleAttribute("data-killed", killed.has(Number(el.dataset.cell)));
+      }
+      if (loading === shown) return;
+      shown = loading;
+      if (loading !== null) count.textContent = String(loading).padStart(2, "0");
+    };
+    paint(chromeState.get());
+    const stop = chromeState.subscribe(paint);
+    return () => {
+      stop();
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -50,6 +80,9 @@ export function CubeStage() {
       const hero = document.getElementById("top");
       /** Under 10% of the hero on screen: the scene is done for now (the loop parks at progress 1). */
       let heroGone = false;
+      /** Contact's box for the cube, and whether any of it is on screen: the scene draws the finale there. */
+      const finaleBox = document.querySelector<HTMLElement>("[data-finale-cube]");
+      let finaleOn = false;
       let live: SceneRenderer | null = null;
       let box = canvas.getBoundingClientRect();
       let pointer: { x: number; y: number; type: string } | null = null;
@@ -89,8 +122,13 @@ export function CubeStage() {
         },
         fonts: document.fonts?.ready ?? Promise.resolve(),
         waited: () => performance.now() - startedAt,
-        onChange: ({ phase, filled }) => {
+        onChange: ({ phase, filled, at }) => {
           root.dataset.intro = phase;
+          if (at && countRef.current) {
+            countRef.current.style.setProperty("--ix", `${(at[0] * 100).toFixed(2)}%`);
+            // The canvas is the viewport; the count sits in the hero, which starts at its top.
+            countRef.current.style.setProperty("--iy", `${(at[1] * box.height).toFixed(1)}px`);
+          }
           chromeState.setLoading(phase === "load" ? filled : null);
           if (phase === "done") {
             introOver = true;
@@ -172,6 +210,11 @@ export function CubeStage() {
         const progress = heroGone ? 1 : height > 0 ? Math.min(1, Math.max(0, window.scrollY / height)) : 0;
         live?.setScroll?.(progress);
         updateSafeZone(progress >= 1);
+        const r = finaleOn && finaleBox ? finaleBox.getBoundingClientRect() : null;
+        live?.setFinale?.(r && r.width > 0 && r.height > 0 ? toRect(r, 0) : null);
+      };
+      const showCanvas = () => {
+        canvas.style.visibility = heroGone && !finaleOn ? "hidden" : "";
       };
 
       const interactive = (target: EventTarget | null) =>
@@ -276,12 +319,21 @@ export function CubeStage() {
         ([entry]) => {
           heroGone = entry.intersectionRatio < 0.1;
           // In every mode, reduced motion included (its still floor ignores scroll): Work has its own floor.
-          canvas.style.visibility = heroGone ? "hidden" : "";
+          showCanvas();
           onScroll();
         },
         { threshold: [0, 0.1] },
       );
       if (hero) heroObserver.observe(hero);
+      const finaleObserver = new IntersectionObserver(([entry]) => {
+        finaleOn = entry.isIntersecting;
+        showCanvas();
+        onScroll();
+      });
+      if (finaleBox) {
+        finaleObserver.observe(finaleBox);
+        resizeObserver.observe(finaleBox);
+      }
       resizeObserver.observe(canvas);
       for (const el of safeElements) resizeObserver.observe(el);
 
@@ -347,6 +399,7 @@ export function CubeStage() {
         document.removeEventListener("visibilitychange", onVisibility);
         resizeObserver.disconnect();
         heroObserver.disconnect();
+        finaleObserver.disconnect();
         canvas.style.removeProperty("visibility");
         stopSkip();
         stopKilled();
@@ -409,5 +462,13 @@ export function CubeStage() {
     };
   }, []);
 
-  return <canvas ref={canvasRef} aria-hidden="true" data-stage="pending" className="pk-stage" />;
+  return (
+    <>
+      <canvas ref={canvasRef} aria-hidden="true" data-stage="pending" className="pk-stage" />
+      <p ref={countRef} aria-hidden="true" className="pk-intro-count">
+        <span ref={filledRef}>00</span>
+        <span className="pk-intro-count__of">/ {CELL_COUNT}</span>
+      </p>
+    </>
+  );
 }

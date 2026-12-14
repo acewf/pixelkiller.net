@@ -95,9 +95,11 @@ export function introAt(s: number | null): IntroFrame {
 /**
  * The order the cells fill in: column by column (so the plan's squares appear one at a
  * time from the top), the top layer of each column first. Cell index = y * 9 + z * 3 + x.
+ * `last` (the orange cell) is held back to land last, on the beat the headline rises to (#28).
  */
-export function fillOrder(): number[] {
+export function fillOrder(last?: number): number[] {
   const order: number[] = [];
-  for (let column = 0; column < 9; column++) for (let y = 2; y >= 0; y--) order.push(y * 9 + column);
+  for (let column = 0; column < 9; column++) for (let y = 2; y >= 0; y--) if (y * 9 + column !== last) order.push(y * 9 + column);
+  if (last !== undefined) order.push(last);
   return order;
 }
