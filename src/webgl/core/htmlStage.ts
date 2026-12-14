@@ -48,7 +48,7 @@
  * becomes a cut. Imported only by stages/hic.ts. The literal below marks the chunk (e2e checks that
  * no other tier downloads it).
  */
-import { ASSEMBLE_LEAD_IN, createPixelKill, type PixelKill } from "../renderers/pixelKill";
+import { ASSEMBLE_LEAD_IN, ASSEMBLE_SHOWN, createPixelKill, type PixelKill } from "../renderers/pixelKill";
 import { MOBILE_WIDTH } from "../scene/camera";
 import { texturedKit } from "../renderers/pixelKillTextured";
 import { readScenePalette } from "./palette";
@@ -103,6 +103,22 @@ export function titleHold(elapsed: number, duration: number): { from: number; ji
   const left = duration - elapsed;
   const shaking = left > TITLE_SETTLE && left <= TITLE_SETTLE + TITLE_HOLD;
   return { from: (duration - TITLE_HOLD - TITLE_SETTLE) / duration, jitter: shaking ? 1 + (Math.floor(elapsed / JITTER_STEP) % 997) : 0 };
+}
+
+/**
+ * The shatter waits for the assemble. Past `HOLD_AT` of its progress (its voxels still have their size: a Back's recede is
+ * front-loaded, and most of the page is gone by about 0.45), while the new page has not yet grown in (`ASSEMBLE_SHOWN`),
+ * its clock runs at `HOLD_RATE`: the voxels hang in the air instead of leaving an empty ground between the pages. At most
+ * `MAX_HOLD` ms, so a route that is slow still ends on the ground. The totals do not move: the assemble keeps its deadline.
+ */
+export const HOLD_AT = 0.3;
+export const HOLD_RATE = 0.25;
+export const MAX_HOLD = 400;
+
+/** The shatter's held time (ms) once `waited` more ms have passed at `progress` with the new page not yet in: see HOLD_AT. */
+export function holdLag(lag: number, waited: number, progress: number): number {
+  if (progress <= HOLD_AT || waited <= 0) return lag;
+  return Math.min(MAX_HOLD, lag + waited * (1 - HOLD_RATE));
 }
 
 /** The mip level whose texel averages one voxel cell (`cell` CSS pixels, `dpr` texture pixels per CSS pixel). */
@@ -202,6 +218,9 @@ interface Layer {
   bare: boolean;
   /** The assemble only: the arriving page's title on screen (CSS pixels: x, y, width, height), which lands early and holds. */
   title?: readonly [number, number, number, number] | null;
+  /** The shatter only: ms its clock has been held for a late assemble (holdLag), and the frame that last counted it. */
+  lag?: number;
+  seen?: number;
 }
 
 /** A snapshot waiting for the paint that reports its clone. */
@@ -553,7 +572,19 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
 
   // ---------------------------------------------------------------- playing the halves
 
-  const progressOf = (layer: Layer, now: number) => Math.min(1, Math.max(0, (now - layer.start) / layer.duration));
+  const progressOf = (layer: Layer, now: number) => Math.min(1, Math.max(0, (now - layer.start - (layer.lag ?? 0)) / layer.duration));
+
+  /**
+   * Counts the time since the last frame into the shatter's held time, up to the moment the new page has grown in (HOLD_AT):
+   * a long frame that crosses that moment is held only for its part before it, and lets go of the rest.
+   */
+  const hold = (now: number) => {
+    const out = leaving;
+    if (!out || out.o.dither) return;
+    const shown = arriving ? arriving.start + ASSEMBLE_SHOWN * arriving.duration : Infinity;
+    out.lag = holdLag(out.lag ?? 0, Math.min(now, shown) - (out.seen ?? now), progressOf(out, now));
+    out.seen = now;
+  };
 
   /**
    * One frame of what is playing. The shatter draws first, over an opaque ground; the assemble is drawn over it in the
@@ -713,6 +744,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
 
   const tick = () => {
     drawn = performance.now();
+    hold(drawn);
     render(drawn);
     advance(drawn);
   };

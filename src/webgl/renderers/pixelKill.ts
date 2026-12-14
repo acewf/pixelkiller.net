@@ -38,6 +38,11 @@ const SPAN: Record<Exclude<KillMode, "dither">, number> = { kill: 1.5, assemble:
 const ASSEMBLE_DELAY = 0.14;
 /** The share of the assemble's progress that is dead time: an assemble with nothing under it starts after it. */
 export const ASSEMBLE_LEAD_IN = ASSEMBLE_DELAY / SPAN.assemble;
+/**
+ * The share of the assemble's progress by which most cells are in the frame and have grown in: the new page reads as
+ * arriving. (Back's cells fall in from the viewer, past the edges of the frame at first: measured, about 0.25.)
+ */
+export const ASSEMBLE_SHOWN = (ASSEMBLE_DELAY + 0.36) / SPAN.assemble;
 const MODE_INDEX: Record<Exclude<KillMode, "dither">, number> = { kill: 0, assemble: 1, intro: 2 };
 
 const CELL_MIN = 9;
