@@ -70,7 +70,9 @@ function backToProject(dark: string, light: string) {
     await expect.poll(async () => (await chrome(page)).readout).not.toBe("");
     await page.waitForTimeout(1500); // a visitor reads; the stages settle
 
-    await page.goBack();
+    // A corrected tier (chrome-no-hic is served hic, then overlays) makes the click a document load, so Back is restored
+    // from the back-forward cache, which fires no load event.
+    await page.goBack({ waitUntil: "commit" });
     await expect(page).toHaveURL(new RegExp(`/work/${dark}`));
     await expectDark(page);
   });
@@ -98,7 +100,9 @@ for (const { darkEra, light } of LIGHT)
     await expect.poll(async () => (await chrome(page)).readout).not.toBe("");
     await page.waitForTimeout(1500); // a visitor reads; the stages settle
 
-    await page.goBack();
+    // A corrected tier (chrome-no-hic is served hic, then overlays) makes the click a document load, so Back is restored
+    // from the back-forward cache, which fires no load event.
+    await page.goBack({ waitUntil: "commit" });
     await expect(page).toHaveURL(/\/(\?.*)?$/);
     await expectDark(page);
   });
