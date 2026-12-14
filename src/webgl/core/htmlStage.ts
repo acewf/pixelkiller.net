@@ -268,8 +268,10 @@ const kebab = (prop: string) => prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase(
  * the visitor is: a copied row stood 24px low and faded, and the first frame of the shatter jumped. The elements they run
  * on keep, inline, the values they show now, and drop their animations. So do the ones a script started (the pressed row's
  * wind-up, transition.ts), which a clone does not carry at all, and the ones that loop, which have no end state for `pk-snap`
- * to show (Pkage's title steps its width on the beat: at its end state it wrapped on other words than the page). `copy` is a
- * fresh `cloneNode(true)` of `original`.
+ * to show (Pkage's title steps its width on the beat: at its end state it wrapped on other words than the page). A script's
+ * animation that holds its end (the wind-up) is copied at its end, not where it is: the copy is taken as it starts and drawn
+ * as the shatter's first frame once it has played, so the row would spring back to full size there. `copy` is a fresh
+ * `cloneNode(true)` of `original`.
  */
 function freezeScrollDriven(original: HTMLElement, copy: HTMLElement): void {
   const live = (a: Animation) =>
@@ -284,8 +286,16 @@ function freezeScrollDriven(original: HTMLElement, copy: HTMLElement): void {
     const target = at === undefined ? null : (copies[at] as HTMLElement);
     if (!target || !effect.target) continue;
     const now = getComputedStyle(effect.target);
-    for (const frame of effect.getKeyframes()) {
-      for (const prop of Object.keys(frame)) if (!KEYFRAME_META.has(prop)) target.style.setProperty(kebab(prop), now.getPropertyValue(kebab(prop)));
+    const frames = effect.getKeyframes();
+    const { fill, iterations } = effect.getTiming();
+    const scripted = !(animation instanceof CSSAnimation || animation instanceof CSSTransition) && animation.timeline instanceof DocumentTimeline;
+    const end = scripted && iterations !== Infinity && (fill === "forwards" || fill === "both") ? frames[frames.length - 1] : null;
+    for (const frame of frames) {
+      for (const prop of Object.keys(frame)) {
+        if (KEYFRAME_META.has(prop)) continue;
+        const held = end?.[prop];
+        target.style.setProperty(kebab(prop), held != null ? String(held) : now.getPropertyValue(kebab(prop)));
+      }
     }
     target.style.setProperty("animation", "none", "important");
   }
