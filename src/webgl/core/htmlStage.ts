@@ -800,7 +800,9 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
     async uncover(o) {
       const asked = epoch;
       await ready;
-      await cubeReady();
+      // The dither stands in for a cut (reduced motion): it does not hold the page for its scenes, as a cut does not, or a
+      // project page's era world (#28), which takes a few hundred ms to draw, would stretch the 400 ms dither past a second.
+      if (!o.dither) await cubeReady();
       if (epoch !== asked || !kill || lost || disposed) return; // reset (or a lost context) while it waited: nothing to play
       if (arriving || settleUncover || pending?.kind === "arriving") {
         // An assemble that is still in flight is replaced (a cover in flight is not: the shatter is what it plays over).
