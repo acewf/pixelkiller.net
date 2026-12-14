@@ -88,8 +88,10 @@ function snapshot(rootSelector) {
   const kebab = (p) => p.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
   const animated = (el, pseudo) => {
     const out = new Set();
-    for (const a of el.getAnimations?.() ?? []) {
-      if ((a.effect?.pseudoElement ?? null) !== pseudo || a.playState !== "running") continue;
+    // Without `subtree`, getAnimations() leaves out the element's own ::before / ::after; with it, descendants come
+    // too, so keep only the animations whose target is this element and whose pseudo-element is the one read.
+    for (const a of el.getAnimations?.({ subtree: true }) ?? []) {
+      if (a.effect?.target !== el || (a.effect?.pseudoElement ?? null) !== pseudo || a.playState !== "running") continue;
       for (const kf of a.effect.getKeyframes()) for (const k of Object.keys(kf)) out.add(kebab(k));
     }
     return out;
