@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Chapter } from "@/content/career";
 import { formatRange } from "@/content/format";
 import { site } from "@/content/site";
+import { ERAS } from "@/theme/eras";
 import { TransitionLink } from "../nav/TransitionLink";
 import { pad } from "../SectionLabel";
 import { ProjectFacts } from "../sections/ProjectFacts";
@@ -27,6 +28,7 @@ export function EraSection({ ch, plate }: { ch: Chapter; plate?: ReactNode }) {
       data-light={ch.light ? "" : undefined}
       aria-labelledby={`era-${ch.id}-title`}
       className="pk-era scroll-mt-24"
+      style={{ "--pk-era-ground": ERAS[ch.id].tint } as CSSProperties}
     >
       {plate && (
         <div className="pk-plate" aria-hidden="true">

@@ -152,8 +152,8 @@ export const createEra: EraFactory = () => {
 
   const era: EraModule = {
     id: "leo-burnett",
-    pose: { yaw: -30, pitch: 22, zoom: 1.22, tz: 0 },
-    poseMobile: { yaw: -30, pitch: 28, zoom: 1.1, tz: 0 },
+    pose: { yaw: -30, pitch: 22, zoom: 0.97, tz: 0, tx: 0.73, ty: -0.1 },
+    poseMobile: { yaw: -30, pitch: 28, zoom: 0.99, tz: 0, tx: 0.12, ty: -0.03 },
     glsl: { head: HEAD, seep: SEEP, object: OBJECT, alive: "", take: "step(box, 1.5) * pkPresent(p, uVin, uVout)", accGlow: "1.0 - rest * 0.8" },
     uniforms: ["uAng"],
     get variant() {

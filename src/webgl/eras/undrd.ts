@@ -347,7 +347,8 @@ export const createEra: EraFactory = () => {
 
   const era: EraModule = {
     id: "undrd",
-    pose: { yaw: -27, pitch: 49, zoom: 1, tz: 0 },
+    pose: { yaw: -27, pitch: 49, zoom: 0.78, tz: 0, tx: 0.73, ty: 1.38 },
+    poseMobile: { yaw: -27, pitch: 49, zoom: 0.67, tz: 0, tx: 0.16, ty: 1.37 },
     glsl: { head: HEAD, seep: SEEP, object: OBJECT, alive: ALIVE },
     uniforms: ["uRun", "uHeld", "uPass", "uTool"],
     update(f: EraFrame) {

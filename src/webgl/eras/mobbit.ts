@@ -166,7 +166,8 @@ export const createEra: EraFactory = () => {
 
   const era: EraModule = {
     id: "mobbit",
-    pose: { yaw: -20, pitch: 44, zoom: 0.98, tz: -0.2 },
+    pose: { yaw: -20, pitch: 44, zoom: 1.02, tz: -0.2, tx: 1.11, ty: 0.47 },
+    poseMobile: { yaw: -20, pitch: 44, zoom: 0.89, tz: -0.2, tx: 0.53, ty: 0.63 },
     glsl: { head: HEAD, seep: SEEP, object: OBJECT, alive: "", take: "step(box, 1.5) * pkPresent(p, uVin, uVout)", accGlow: "1.0 - rest * 0.7" },
     uniforms: ["uBoard", "uLamp", "uCall", "uPrint"],
     update(f: EraFrame) {

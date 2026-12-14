@@ -200,7 +200,8 @@ export const createEra: EraFactory = () => {
 
   const era: EraModule = {
     id: "square-enix",
-    pose: { yaw: -22, pitch: 40, zoom: 0.94, tz: 0 },
+    pose: { yaw: -22, pitch: 40, zoom: 0.93, tz: 0, tx: 0.85, ty: -0.27 },
+    poseMobile: { yaw: -22, pitch: 40, zoom: 0.88, tz: 0, tx: 0.24, ty: -0.06 },
     glsl: { head: HEAD, seep: SEEP, object: OBJECT, alive: ALIVE, take: "step(box, 1.5) * pkPresent(p, uVin, uVout)", accGlow: "1.0 - rest * 0.6" },
     uniforms: ["uPlate", "uRelic", "uEmber", "uLit"],
     update(f: EraFrame) {

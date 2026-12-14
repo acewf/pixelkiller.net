@@ -194,7 +194,8 @@ export const createEra: EraFactory = () => {
 
   const era: EraModule = {
     id: "ledger",
-    pose: { yaw: -40, pitch: 41, zoom: 0.9, tz: 0.8 },
+    pose: { yaw: -40, pitch: 41, zoom: 0.83, tz: 0.8, tx: 1.04, ty: -1.19 },
+    poseMobile: { yaw: -40, pitch: 41, zoom: 0.88, tz: 0.8, tx: 0.29, ty: -0.74 },
     glsl: { head: HEAD, seep: SEEP, object: OBJECT, alive: "", accGlow: "1.0 - rest * 0.75" },
     uniforms: ["uChain", "uConfirm", "uOk", "uKeys", "uTick"],
     update(f: EraFrame) {

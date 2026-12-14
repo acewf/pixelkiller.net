@@ -109,11 +109,15 @@ export function chromeInks(bands: readonly Band[], scrollY: number, h: number, r
   };
 }
 
+/** A copy of a page inside a canvas (the hic stage's snapshot of the page that leaves or arrives) is not the page. */
+const COPY = "canvas, [drawable]";
+
 /** Reads the bands from the page: corridors that carry a ramp, and the light eras' sections. */
 export function measureBands(doc: Document = document): Band[] {
   const y = window.scrollY;
   const bands: Band[] = [];
   for (const el of doc.querySelectorAll<HTMLElement>("[data-ramp][data-ramp-era]")) {
+    if (el.closest(COPY)) continue;
     const era = ERAS[el.dataset.rampEra as ChapterId];
     const dir = el.dataset.ramp === "dusk" ? "dusk" : "dawn";
     if (!era?.ramps) continue;
@@ -121,12 +125,25 @@ export function measureBands(doc: Document = document): Band[] {
     bands.push({ top: r.top + y, bottom: r.bottom + y, kind: "ramp", dir, stops: era.ramps[dir], ink: era.ink });
   }
   for (const el of doc.querySelectorAll<HTMLElement>("section[data-era][data-light]")) {
+    if (el.closest(COPY)) continue;
     const era = ERAS[el.dataset.era as ChapterId];
     if (!era) continue;
     const r = el.getBoundingClientRect();
     bands.push({ top: r.top + y, bottom: r.bottom + y, kind: "solid", color: era.tint, ink: era.ink });
   }
   return bands.sort((a, b) => a.top - b.top);
+}
+
+/** The watches running now: each measures the page again when asked (`remeasureGround`). */
+const watches = new Set<() => void>();
+
+/**
+ * Measures the page again for every watch, and puts the chrome right for where it is. The transition controller calls it
+ * whenever the page under the chrome may have changed with no resize: a route painted, a scroll put back, a transition
+ * ended, a page restored from the back-forward cache.
+ */
+export function remeasureGround(): void {
+  for (const remeasure of watches) remeasure();
 }
 
 const VARS = ["--chrome-top", "--chrome-mid", "--chrome-bot", "--hdr-ground", "--hdr-ink", "--ro-ground", "--ro-ink"] as const;
@@ -138,16 +155,12 @@ const VARS = ["--chrome-top", "--chrome-mid", "--chrome-bot", "--hdr-ground", "-
 export function watchGround(root: HTMLElement = document.documentElement): () => void {
   let bands = measureBands();
   let frame = 0;
-  const written = new Map<string, string>();
+  // Compared with what <html> holds, not with what this watch wrote last: the watch of the page that left may have cleared
+  // the values after this one wrote them (two watches overlap for a moment on a route change).
   const write = (name: string, value: string | null) => {
-    if ((written.get(name) ?? null) === value) return;
-    if (value === null) {
-      root.style.removeProperty(name);
-      written.delete(name);
-    } else {
-      root.style.setProperty(name, value);
-      written.set(name, value);
-    }
+    if ((root.style.getPropertyValue(name) || null) === value) return;
+    if (value === null) root.style.removeProperty(name);
+    else root.style.setProperty(name, value);
   };
   const readout = () => {
     const el = document.querySelector(".pk-readout");
@@ -170,18 +183,23 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
     if (!frame) frame = requestAnimationFrame(update);
   };
   const remeasure = () => {
+    if (!watches.has(remeasure)) return; // stopped: a late font load or event changes nothing
     bands = measureBands();
     schedule();
   };
   const resized = typeof ResizeObserver === "function" ? new ResizeObserver(remeasure) : null;
   resized?.observe(document.body);
+  watches.add(remeasure);
   window.addEventListener("scroll", schedule, { passive: true });
   window.addEventListener("resize", remeasure);
+  window.addEventListener("pageshow", remeasure);
   document.fonts?.ready.then(remeasure);
   update();
   return () => {
     cancelAnimationFrame(frame);
     resized?.disconnect();
+    watches.delete(remeasure);
+    window.removeEventListener("pageshow", remeasure);
     window.removeEventListener("scroll", schedule);
     window.removeEventListener("resize", remeasure);
     for (const name of VARS) write(name, null);
