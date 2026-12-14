@@ -104,7 +104,7 @@ export const CUBES: readonly V3[] = [
   [0, PAD_TOP + 2.5 * CUBE, 0],
 ];
 /** Their body colours, as the model paints them. */
-const BODIES = ["#ff6fe0", "#7b3fe4", "#c6ff00", "#ff9ad5", "#ff6fe0", "#fff4fb", "#ff5b37", "#7b3fe4", "#ff9ad5", "#c6ff00", "#ff6fe0", "#7b3fe4", "#ff9ad5", "#fff4fb"] as const;
+const BODIES = ["#ff2ea6", "#a1086e", "#c6ff00", "#ff7cc6", "#ff2ea6", "#fff4fb", "#ff5b37", "#a1086e", "#ff7cc6", "#c6ff00", "#ff2ea6", "#a1086e", "#ff7cc6", "#fff4fb"] as const;
 
 /**
  * Where a cube is gated as a whole: a base cube at its own cell; an upper cube at the cell under it that lets go last
@@ -153,7 +153,7 @@ export function pkageVoxels(narrow: boolean, cut?: readonly EraPiece[][]): { inn
   return { inn: [...pads, ...cubes, ...toVox(cut[0], kit, fly)] };
 }
 
-const PAD: Rgb = [0.13, 0.075, 0.17];
+const PAD: Rgb = [0.17, 0.04, 0.12];
 
 /** How far each cube is turned by scroll through the section (0 front, 1 its artist): one after another, then back. */
 export const scrollTurn = (progress: number, i: number) => ss(0.12 + 0.035 * i, 0.2 + 0.035 * i, progress) * (1 - ss(0.74 + 0.008 * i, 0.84 + 0.008 * i, progress));
