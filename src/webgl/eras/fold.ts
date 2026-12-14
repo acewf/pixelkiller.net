@@ -4,7 +4,8 @@
  *
  * - **The hand-off.** Below `HANDOFF` the cube's canvas draws the hero's cube, in the era stage's camera by then
  *   (scene/camera.ts) and with its light let go. From `HANDOFF` this pass draws the same cells, lit by the same formula,
- *   so the cube's canvas can stop with nothing to see change; then, by `SETTLED`, each column of the cube lays itself
+ *   so the cube's canvas can stop with nothing to see change; then, by `SETTLED` (both later on phones, scene/handoff
+ *   `handoffSpan`), each column of the cube lays itself
  *   into its plan square, in the wave the hand-overs use (from the orange cell out): it drops onto the floor, its cells
  *   part into strips across the square (the bottom cell at the back), and the strips press flat into the square's tile.
  *   Hollow and dead cells fill in on the way down; the orange column takes the accent. Each cell keeps its era's tint
@@ -30,9 +31,9 @@ import type { StageFrame } from "../core/stage";
 import { UNIT_CUBE_STRIDE, unitCube } from "../glsl/voxel";
 import { buildCells, CELL_SCALE, DEAD_SCALE, PITCH } from "../scene/cells";
 import { cellColours, planStrips, REST_TINT } from "../scene/cellColours";
-import { FLOOR, frameNow, HANDOFF, handedAt, heroDpr, heroScroll, HERO_ZOOM, SETTLED, UNIT } from "../scene/handoff";
+import { FLOOR, frameNow, handedAt, handoffSpan, heroDpr, heroScroll, HERO_ZOOM, UNIT } from "../scene/handoff";
 import { FACE_TONE } from "../glsl/voxel";
-import { cellDelay, type Extent, fall, landAt, letGoAt, lin, ss } from "./build";
+import { cellDelay, type Extent, fall, FLOOR_FALL, landAt, letGoAt, lin, ss } from "./build";
 import { CAMERA_GLSL, type Camera, type View } from "./camera";
 import type { EraGlsl } from "./types";
 import { SAFETY_GLSL, TILE } from "./floor";
@@ -115,9 +116,10 @@ vec3 pkTile(vec2 pt, float top, float side, float plan){
   float acc = step(c.x, 0.5) * step(1.5, c.y), has = step(0.01, e.r + e.g + e.b) * plan * (1.0 - acc);
   z -= k * w;
   float tm = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), em = min(min(f.x, 1.0 - f.x) - 0.08, min(z, w - z));
+  float tw = max(0.015, fwidth(tm)), ew = max(0.009, fwidth(em));
   vec3 t = mix(mix(PK_TILE, ACC, acc), e, 0.5 * has);
-  vec3 col = top > 0.5 ? mix(t * 0.98, t * 1.45 + 0.05, 0.32 * (1.0 - smoothstep(0.08, 0.11, tm))) : t * side;
-  return mix(col, e * 0.9, has * top * 0.85 * (1.0 - smoothstep(0.012, 0.03, em)));
+  vec3 col = top > 0.5 ? mix(t * 0.98, t * 1.45 + 0.05, 0.32 * (1.0 - smoothstep(0.095 - tw, 0.095 + tw, tm))) : t * side;
+  return mix(col, e * 0.9, has * top * 0.85 * (1.0 - smoothstep(0.021 - ew, 0.021 + ew, em)));
 }
 `.replace("float(PK_LEN)", `(c == vec2(${CENTRE[0]}.0, ${CENTRE[2]}.0) ? 2.0 : 3.0)`);
 
@@ -131,14 +133,14 @@ export const PLAN: EraGlsl = {
   seep: "",
   object: /* glsl */ `
     float hT = 0.04 * step(0.0005, rest);
-    vec2 pt = pkPlaneAt(rf, hT), tf = fract(pt + 1.5);
-    float tm = min(min(tf.x, 1.0 - tf.x), min(tf.y, 1.0 - tf.y));
-    if (hT > 0.0 && tm > 0.08 && max(abs(pt.x), abs(pt.y)) < 1.5 && pkPresent(pt, uVin, uVout) > 0.5) {
-      col = mix(col, pkTile(pt, 1.0, 1.0, uPlan), deco);
+    vec2 pt = pkPlaneAt(rf, hT), tf = fract(pt + 1.5), tw = abs(tf - 0.5);
+    float tm = min(min(tf.x, 1.0 - tf.x), min(tf.y, 1.0 - tf.y)), aT = fwidth(tm), aS = fwidth(m);
+    vec3 topC = pkTile(pt, 1.0, 1.0, uPlan), sideC = pkTile(p, 0.0, tw.x > tw.y ? 0.69 : 0.45, uPlan);
+    if (hT > 0.0 && m > 0.08 - aS && inPlan > 0.5 && pkPresent(p, uVin, uVout) > 0.5)
+      col = mix(col, sideC, deco * smoothstep(0.08 - aS, 0.08 + aS, m));
+    if (hT > 0.0 && tm > 0.08 - aT && max(abs(pt.x), abs(pt.y)) < 1.5 && pkPresent(pt, uVin, uVout) > 0.5) {
+      col = mix(col, topC, deco * smoothstep(0.08 - aT, 0.08 + aT, tm));
       zHit = dot(vec3(pt.x, hT, pt.y) - uCam, uF);
-    } else if (hT > 0.0 && m > 0.08 && inPlan > 0.5 && pkPresent(p, uVin, uVout) > 0.5) {
-      vec2 tw = abs(fract(pt + 1.5) - 0.5);
-      col = mix(col, pkTile(p, 0.0, tw.x > tw.y ? 0.69 : 0.45, uPlan), deco);
     }
 `,
   alive: "",
@@ -303,16 +305,18 @@ export async function createFold(gl: WebGL2RenderingContext, signal?: AbortSigna
         return { light: gone, vin0: gone, vin10: 1, par: 1, zoom: 1, h: (shown = -1), easing: false, ratio };
       }
       // The fold at a scroll: the same sum as CubeStage's progress, and the cube's own test (`handedAt`).
+      const [handoff, settled] = handoffSpan(view.width);
       const foldAt = (sy: number) => {
         const hp = heroH > 0 ? sy / heroH : 1;
-        const handed = handedAt(hp);
-        const laid = lin(HANDOFF, SETTLED, hp);
-        // The close ends before Roles' top reaches the cube's foot (a little under the plan's anchor on screen).
-        const from = fall(last, 0, vh);
-        const close = lin(from, Math.max(from + 0.2 * vh, rolesTop + vh / 2 - (0.5 - view.shift[1] / 2) * vh - 0.15 * vh), sy + vh / 2);
+        const handed = handedAt(hp, view.width);
+        const laid = lin(handoff, settled, hp);
+        // The close starts just after the last era's pieces have landed on the bare floor (its hand-over's end), and ends before
+        // Roles' top reaches the cube's foot (a little under the plan's anchor on screen), over at least 0.6 of a screen.
+        const from = fall(last, FLOOR_FALL, vh) + 0.03 * vh;
+        const close = lin(from, Math.max(from + 0.6 * vh, rolesTop + vh / 2 - (0.5 - view.shift[1] / 2) * vh - 0.15 * vh), sy + vh / 2);
         const h = handed && laid < 1 ? laid : close > 0 ? 1 - close : -1;
         const zoom = HERO_ZOOM + (1 - HERO_ZOOM) * ss(0, 1, laid) * (1 - ss(0, 1, close));
-        return { light: ss(0, HANDOFF, hp), vin0: handed ? laid : 0, vin10: 1 - close, par: laid, zoom, h };
+        return { light: ss(0, handoff, hp), vin0: handed ? laid : 0, vin10: 1 - close, par: laid, zoom, h };
       };
       // Drawn on the eased scroll, the cube's canvas's; it is still easing only while that draws a different fold.
       const now = foldAt(heroScroll(raw, frameNow(), first ? 0 : vh));

@@ -36,7 +36,7 @@ import { fillOrder, introAt, LAYER_GAP } from "../scene/intro";
 import { backAt, backWindow, FX, killAt, makeShards, SHARDS, shardCount, shardPose, SPEC_TOTAL, type KillFrame, type Shard } from "../scene/killFx";
 import { backClock, clearBack, environmentDipped, setEnvironmentDipped } from "../../motion/kill";
 import { createRng } from "../scene/random";
-import { FLOOR, frameNow, HANDOFF, handedAt, heroScroll } from "../scene/handoff";
+import { FLOOR, frameNow, handedAt, handoffSpan, heroScroll } from "../scene/handoff";
 import { NARROW } from "../eras/camera";
 
 const BOB = 0.09;
@@ -491,7 +491,9 @@ export function createCubeSceneRenderer(): SceneRenderer {
   const handed = () => (eraStage ??= document.querySelector<HTMLElement>("canvas.pk-era-stage"))?.dataset.stage === "on";
   // Parked once the scroll and the progress drawn are both past the hand-off (so a scroll back up wakes it at once, and
   // it draws until the eased progress has handed the cube over), or past the hero.
-  const parked = () => paused || (!finale && ((scroll >= 1 && heroP >= HANDOFF) || (handedAt(Math.min(scroll, heroP)) && handed())));
+  /** The canvas's width (css px) as the last frame drew it: the hand-off is later on phones (scene/handoff `handoffSpan`). */
+  let cssW = typeof window === "undefined" ? 1440 : window.innerWidth;
+  const parked = () => paused || (!finale && ((scroll >= 1 && heroP >= handoffSpan(cssW)[0]) || (handedAt(Math.min(scroll, heroP), cssW) && handed())));
   const wake = () => stage?.invalidate();
 
   return {
@@ -646,6 +648,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
         const { width, height, dpr } = frame;
         const cssWidth = width / dpr;
         const mobile = cssWidth < MOBILE_WIDTH;
+        cssW = cssWidth;
+        const handoff = handoffSpan(cssWidth)[0];
 
         const gap = frame.time - lastTime;
         const dt = Math.min(0.05, Math.max(0, gap));
@@ -654,7 +658,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         created.setMaxDpr(Math.min(mobile ? DPR_CAP_MOBILE : DPR_CAP, DPR_AT_QUALITY[quality]));
 
         // The intro: reduced motion and a page opened below the hero show the final frame at once.
-        if (playIntro && (still || scroll >= HANDOFF)) {
+        if (playIntro && (still || scroll >= handoff)) {
           playIntro = false;
           loader.skip();
         }
@@ -717,7 +721,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         rig.step(dt, still);
         rig.setIntro(iv.tilt);
         // The hand-off's progress: the light lets go, and the cube comes to rest in the era stage's camera.
-        const effectiveScroll = still || finale ? 0 : Math.min(1, heroP / HANDOFF);
+        const effectiveScroll = still || finale ? 0 : Math.min(1, heroP / handoff);
         const rest = 1 - effectiveScroll;
         let cam: CameraState;
         if (finale) {

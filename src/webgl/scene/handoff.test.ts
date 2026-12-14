@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lin } from "../eras/build";
-import { HANDOFF, handedAt, heroScroll, SETTLED } from "./handoff";
+import { HANDOFF, HANDOFF_N, handedAt, handoffSpan, heroScroll, SETTLED, SETTLED_N } from "./handoff";
 
 describe("the hand-off's eased scroll (heroScroll)", () => {
   // One module state, as both canvases share it: the steps below run in order.
@@ -40,11 +40,27 @@ describe("the hand-off's eased scroll (heroScroll)", () => {
 });
 
 describe("the hand-off's frame", () => {
-  it("is the same test for both canvases: at HANDOFF the cube's canvas has let go and the fold is at h = 0", () => {
-    expect(handedAt(HANDOFF)).toBe(true);
-    expect(handedAt(HANDOFF * (1 - 1e-9))).toBe(false);
-    // The cube's canvas draws no cell from the progress where min(1, p / HANDOFF) reaches 1; the fold's h starts there.
-    expect(Math.min(1, HANDOFF / HANDOFF)).toBe(1);
-    expect(lin(HANDOFF, SETTLED, HANDOFF)).toBe(0);
+  for (const [label, width, handoff, settled] of [
+    ["wide", 1440, HANDOFF, SETTLED],
+    ["phone", 390, HANDOFF_N, SETTLED_N],
+  ] as const) {
+    it(`is the same test for both canvases: at its HANDOFF the cube's canvas has let go and the fold is at h = 0 (${label})`, () => {
+      const [a, b] = handoffSpan(width);
+      expect([a, b]).toEqual([handoff, settled]);
+      expect(handedAt(a, width)).toBe(true);
+      expect(handedAt(a * (1 - 1e-9), width)).toBe(false);
+      // The cube's canvas draws no cell from the progress where min(1, p / handoff) reaches 1; the fold's h starts there.
+      expect(Math.min(1, a / a)).toBe(1);
+      expect(lin(a, b, a)).toBe(0);
+      expect(lin(a, b, b)).toBe(1);
+    });
+  }
+
+  it("waits on phones for the hero's type to clear, and is laid down before the hero has gone", () => {
+    expect(HANDOFF_N).toBeGreaterThan(HANDOFF);
+    expect(SETTLED_N).toBeGreaterThan(SETTLED);
+    expect(SETTLED_N).toBeLessThan(1);
+    expect(handoffSpan(719)).toEqual([HANDOFF_N, SETTLED_N]);
+    expect(handoffSpan(720)).toEqual([HANDOFF, SETTLED]);
   });
 });
