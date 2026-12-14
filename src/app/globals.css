@@ -587,6 +587,12 @@ html[style*="--ro-ground"] .pk-hud::before {
   }
 }
 
+/* Compact: the chip is the sound toggle alone, so it drops its plate rather than cut the card text it overlaps (r8). The text
+   keeps its muted ink on the page ground. */
+html[data-hud="compact"]:not([style*="--ro-ground"]) .pk-hud:not(:has(.pk-readout[data-mode], .pk-readout[data-loading]))::before {
+  display: none;
+}
+
 /* The sound toggle: the one clickable thing in the chrome layer, at the end of the readout's line. A 24px
    target, in the readout's ink (4.5:1 on its plate on every ground). */
 .pk-snd {

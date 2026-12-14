@@ -10,7 +10,7 @@ export function Contact() {
   const { contact } = site;
   return (
     <section id={contact.id} aria-labelledby="contact-title">
-      <div className="shell pt-[clamp(88px,10vw,152px)] pb-[clamp(80px,9vw,128px)]">
+      <div className="shell pt-[clamp(88px,10vw,152px)] pb-[clamp(80px,9vw,128px)] min-[900px]:pt-[clamp(72px,6vw,88px)] min-[900px]:pb-[clamp(64px,5vw,72px)]">
         <SectionLabel meta={contact} />
         <p className="mb-[18px] text-[clamp(20px,2vw,28px)] leading-[1.3] text-ink-quiet [font-stretch:104%]">
           {contact.prompt}

@@ -11,16 +11,21 @@ const count = () => chromeState.get().killed.size;
 const server = () => -1;
 
 /**
- * The finale's caption. The static line is prerendered and true for every visitor; the live count above it is
- * filled on the client (its line is reserved in the HTML, as the receipt's is), so first-render text is the same
- * on every tier.
+ * The finale's caption. With nothing killed (and in the prerender, which is the same on every tier) it is the
+ * invitation line alone; after a kill it is the live count over the static line.
  */
 export function FinaleNote() {
   const n = useSyncExternalStore(subscribe, count, server);
-  const live = n < 0 ? "" : n === 0 ? scoreNone : `${String(n).padStart(2, "0")} ${scoreKilled}`;
+  if (n <= 0) {
+    return (
+      <p className="pk-finale__note label-mono">
+        <span>{scoreNone}</span>
+      </p>
+    );
+  }
   return (
     <p className="pk-finale__note label-mono">
-      <span className="pk-finale__count" aria-live="polite">{live}</span>
+      <span className="pk-finale__count" aria-live="polite">{`${String(n).padStart(2, "0")} ${scoreKilled}`}</span>
       <span>{scoreNote}</span>
     </p>
   );
