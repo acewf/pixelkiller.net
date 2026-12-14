@@ -21,7 +21,16 @@ export function ProjectFacts({ project: p }: { project: Project }) {
           </ul>
         </dd>
         <dt className="label-mono text-muted">{work.labels.stack}</dt>
-        <dd className="font-mono text-[13px] tracking-[0.04em]">{p.stack.join(" · ")}</dd>
+        <dd>
+          {/* Items split by a hairline at their start, not a glyph at their end: wrapping can never leave a dangling dot. */}
+          <ul className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[13px] tracking-[0.04em]">
+            {p.stack.map((s) => (
+              <li key={s} className="border-l border-line/24 pl-3">
+                {s}
+              </li>
+            ))}
+          </ul>
+        </dd>
         {p.outcome && (
           <>
             <dt className="label-mono text-muted">{work.labels.outcome}</dt>
