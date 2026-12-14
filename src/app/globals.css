@@ -566,6 +566,23 @@ html[style*="--ro-ground"] .pk-hud::before {
   }
 }
 
+/* Compact (r5 #7): outside the hero and Work's eras (ground.ts writes `data-hud`) the line would sit on the columns people read
+   (the Gantt, Craft, a project page's stack; Work too below 1280px), so it drops to the kill count and the sound toggle, and the chip shrinks to fit.
+   A hovered cell, the loading count and a notice still take the full overlay. */
+@media (min-width: 720px) {
+  html[data-hud="compact"] .pk-readout:not([data-mode], [data-loading]) :is(.pk-readout__main, .pk-readout__cells, .pk-readout__era, .pk-readout__era-name, .pk-readout__build) {
+    display: none;
+  }
+
+  html[data-hud="compact"] .pk-readout:not([data-mode], [data-loading]) .pk-readout__killed {
+    display: block;
+  }
+
+  html[data-hud="compact"] .pk-readout:not([data-mode], [data-loading]) .pk-readout__killed::before {
+    content: none;
+  }
+}
+
 /* The sound toggle: the one clickable thing in the chrome layer, at the end of the readout's line. A 24px
    target, in the readout's ink (4.5:1 on its plate on every ground). */
 .pk-snd {
@@ -767,6 +784,9 @@ html[style*="--ro-ground"] .pk-hud::before {
 }
 
 .pk-header[data-scrolled] {
+  /* ground.ts writes the plate every frame of the scroll, so a transition here would only trail it (r5: the header sat
+     a muddy olive over Leo Burnett's yellow for most of the approach). The veil still fades out at the top. */
+  transition: none;
   background: color-mix(in srgb, var(--pk-ground) 92%, transparent);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
@@ -2398,24 +2418,26 @@ html[data-tier="css"] {
 }
 
 @media (max-width: 719.98px) {
-  /* A phone: the year sits at the top of the corridor, clear of the header, where the matter cloud is thinnest. */
+  /* A phone: the pinned scene holds the band under the header (--pk-band, 34svh + 80px), so the year stands below it
+     (12px clear), never in it. After a dawn it follows the band's edge; after a dusk it sits low in the corridor, where
+     the ground has gone dark. The css tier has no band: it keeps clear of the header. */
   .pk-odo__year {
-    font-size: min(22vw, 22svh);
+    font-size: min(22vw, 20svh);
   }
 
   .pk-odo {
     justify-content: flex-start;
-    padding-top: 88px;
+    padding-top: calc(var(--pk-band, 88px) + 12px);
   }
 
   .pk-odo[data-spot="dawn"] {
-    padding-top: 88px;
+    padding-top: calc(var(--pk-band, 88px) + 12px);
   }
 
   .pk-odo[data-spot="dusk"] {
     justify-content: flex-end;
-    padding-top: 0;
-    padding-bottom: 24%;
+    padding-top: calc(var(--pk-band, 88px) + 12px);
+    padding-bottom: 8%;
   }
 }
 
