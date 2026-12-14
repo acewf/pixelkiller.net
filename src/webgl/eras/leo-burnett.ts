@@ -16,8 +16,9 @@
 import { site } from "@/content/site";
 import { put, createTag } from "@/components/eras/props/tag";
 import { sticker } from "@/components/eras/props/stickers";
+import { dur } from "@/motion/tokens";
 import { ERAS } from "@/theme/eras";
-import { lin, ss } from "./build";
+import { ALIVE, lin, ss } from "./build";
 import { project } from "./camera";
 import type { EraFactory, EraFrame, EraModel, EraModule, EraPiece, Vox } from "./types";
 import { createKit, fillPair, planPieces, poolSeeds, rgbs, STRIDE, toVox } from "./voxels";
@@ -45,10 +46,25 @@ export function tableAngle(w: number, progress: number): number {
   return (whole + (turn - whole) * ss(0.86, 0.98, w)) % TAU;
 }
 
-/** Steps the morph `x` (0 the trainer, 1 the car) toward `target` by `real` seconds; it runs only while `free`. */
-export function stepMorph(x: number, target: number, real: number, free: boolean): number {
-  if (!free) return x > 0 && x < 1 ? target : x;
-  return x + Math.sign(target - x) * Math.min(Math.abs(target - x), real / MORPH_SECONDS);
+/** The build from which a morph may start and runs at its own pace, and the one by which it has finished (a hand-over starts at `ALIVE`). */
+const MORPH_FREE = 0.86;
+const MORPH_DONE = 0.74;
+/** Below `MORPH_FREE` a morph under way hurries: what is left of it takes this long (wall-clock seconds) at most. */
+const MORPH_HURRY = dur[3] / 1000;
+
+/**
+ * Steps the morph `x` (0 the trainer, 1 the car) toward `target` by `real` seconds at build `w`. It starts only while
+ * the era is built (`MORPH_FREE`). Under way as the build falls toward a hand-over, it hurries, and what is left of it
+ * shrinks with the build, so it has finished by `MORPH_DONE` as the visitor scrolls on: it eases out, never snaps.
+ * Only a jump past the hand-over's start (`ALIVE`) can leave it to finish at once.
+ */
+export function stepMorph(x: number, target: number, real: number, w: number): number {
+  if (x === target || ((x <= 0 || x >= 1) && w < MORPH_FREE)) return x;
+  if (w <= ALIVE) return target;
+  const d = Math.sign(target - x);
+  const next = x + d * Math.min(Math.abs(target - x), real / (w < MORPH_FREE ? MORPH_HURRY : MORPH_SECONDS));
+  const room = lin(MORPH_DONE, MORPH_FREE, w);
+  return Math.abs(target - next) > room ? target - d * room : next;
 }
 
 const HEAD = /* glsl */ `
@@ -132,8 +148,6 @@ export const createEra: EraFactory = () => {
   const seeds = poolSeeds(216);
   const pose = new Float32Array(DRAW.length * 16);
   const gate = new Float32Array(DRAW.length * 2).map((_, i) => (i % 2 ? 0 : 1));
-  /** The model's cut the director last handed over (and for which cut), for the morph's pairs. */
-  let model: [boolean, readonly EraPiece[][]] | null = null;
 
   const era: EraModule = {
     id: "leo-burnett",
@@ -147,7 +161,7 @@ export const createEra: EraFactory = () => {
     update(f: EraFrame) {
       narrow = f.narrow;
       const before = x;
-      x = f.still ? target : stepMorph(x, target, f.real, f.w > 0.74);
+      x = f.still ? target : stepMorph(x, target, f.real, f.w);
       angle = f.still ? STILL_ANGLE : tableAngle(f.w, f.progress);
       stick = f.still ? 1 : lin(0.85, 0.93, f.w);
       return (f.w > 0.002 && !f.still && f.quality > 0) || x !== before;
@@ -155,10 +169,7 @@ export const createEra: EraFactory = () => {
     upload(gl, at) {
       gl.uniform1f(at.uAng, angle);
     },
-    voxels: (n, cut) => {
-      model = cut ? [n, cut] : model;
-      return { inn: leoBurnettVoxels(n, cut)[x < 0.5 ? 0 : 1] };
-    },
+    voxels: (n, cut) => ({ inn: leoBurnettVoxels(n, cut)[x < 0.5 ? 0 : 1] }),
     model: MODEL,
     meshPose() {
       // Everything turns with the table.
@@ -178,9 +189,10 @@ export const createEra: EraFactory = () => {
       takes++;
     },
     // Mid-morph the product's cubes fly from the trainer to the car (or back), turned with the table: a pair, at `h = x`.
-    burst() {
-      if (x <= 0 || x >= 1 || !model || model[0] !== narrow) return { data: pair, count: 0 };
-      const [a, b] = leoBurnettVoxels(narrow, model[1]);
+    // The director hands over the model's cut every frame, so the cubes fly whether or not a hand-over has loaded it.
+    burst(cut) {
+      if (x <= 0 || x >= 1 || !cut) return { data: pair, count: 0 };
+      const [a, b] = leoBurnettVoxels(narrow, cut);
       const c = Math.cos(angle);
       const s = Math.sin(angle);
       const turn = (v: Vox): Vox => ({ ...v, p: [c * v.p[0] - s * v.p[2], v.p[1], s * v.p[0] + c * v.p[2]] });

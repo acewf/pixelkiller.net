@@ -753,7 +753,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             if (quality > 0) more = true;
           }
           for (const s of slots) {
-            const thrown = s.w > 0.002 ? s.module?.burst?.() : undefined;
+            const thrown = s.w > 0.002 ? s.module?.burst?.(modelReady(s, narrow) ? modelCut(s, narrow) : undefined) : undefined;
             if (!thrown?.count) continue;
             const pairH = thrown.h;
             voxelsOn(pairH === undefined);
