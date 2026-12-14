@@ -294,10 +294,11 @@ html[data-intro="load"] #top .fade-in {
   }
 }
 
+/* No translate: a held element must sit where it ends, or a click that skips the intro (pointerdown) sees it move
+   before the pointerup and misses the link. */
 @keyframes pk-fade-late {
   from {
     opacity: 0;
-    translate: 14px 0;
   }
 }
 
