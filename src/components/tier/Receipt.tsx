@@ -29,5 +29,5 @@ export function Receipt() {
     window.addEventListener(DETECTED_EVENT, read);
     return () => window.removeEventListener(DETECTED_EVENT, read);
   }, []);
-  return <p className="label-mono min-h-[2lh] w-full text-muted sm:min-h-[1lh]">{text}</p>;
+  return <p className="label-mono hidden min-h-[1lh] w-full text-muted md:block">{text}</p>;
 }

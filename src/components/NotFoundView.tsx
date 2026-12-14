@@ -13,7 +13,7 @@ export function NotFoundView() {
           aria-labelledby="not-found-title"
           className="shell relative flex min-h-[max(640px,88svh)] flex-col justify-end pt-[168px] pb-[clamp(72px,9vw,128px)]"
         >
-          <VoxelMark className="pointer-events-none absolute top-[clamp(140px,16vw,200px)] right-[clamp(16px,6vw,96px)] hidden h-[clamp(180px,24vw,340px)] w-auto min-[900px]:block" />
+          <VoxelMark className="pointer-events-none absolute top-[clamp(140px,16vw,200px)] right-[clamp(16px,3vw,64px)] hidden h-[clamp(180px,20vw,300px)] w-auto min-[900px]:block" />
           <p className="label-mono mb-[22px] text-muted">
             <span className="text-accent">{notFound.code}</span> · {notFound.label}
           </p>

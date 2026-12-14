@@ -92,3 +92,16 @@ describe("store", () => {
     expect(cellNumber(7)).toBe("07");
   });
 });
+
+describe("readout notice", () => {
+  it("holds a notice until it is cleared, and tells listeners once", () => {
+    const seen: (string | null)[] = [];
+    const off = chromeState.subscribe((s) => seen.push(s.notice));
+    chromeState.setNotice(copy.readout.copied);
+    chromeState.setNotice(copy.readout.copied);
+    expect(chromeState.get().notice).toBe("Copied");
+    chromeState.setNotice(null);
+    off();
+    expect(seen).toEqual(["Copied", null]);
+  });
+});

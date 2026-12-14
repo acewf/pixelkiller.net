@@ -57,7 +57,10 @@ export function SoundToggle() {
 
   return (
     <button type="button" className="pk-snd" aria-pressed={on} data-sound={on ? "on" : "off"} onClick={toggle}>
-      {copy.label} {on ? copy.on : copy.off}
+      <span className="sr-only">{copy.name}</span>
+      <span aria-hidden="true">
+        {copy.label} {on ? copy.on : copy.off}
+      </span>
     </button>
   );
 }

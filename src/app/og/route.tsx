@@ -36,10 +36,10 @@ async function loadArchivo(text: string): Promise<ArrayBuffer | null> {
 
 export async function GET() {
   const swatch = themes[defaultTheme].swatch;
-  const [first, second] = site.hero.titleLines;
+  const [first, second, third] = site.hero.titleLines;
   const wordmark = site.name.toUpperCase();
   const host = new URL(site.url).host;
-  const font = await loadArchivo(`${wordmark}${first}${second}${site.legal}${host}`);
+  const font = await loadArchivo(`${wordmark}${first}${second}${third}${site.name}${site.hero.byline}${host}`);
   const mark = `data:image/svg+xml;base64,${Buffer.from(voxelMarkSvg(swatch)).toString("base64")}`;
 
   return new ImageResponse(
@@ -62,12 +62,13 @@ export async function GET() {
           <img src={mark} width={52} height={60} alt="" />
           <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: 3 }}>{wordmark}</div>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", fontSize: 116, fontWeight: 800, lineHeight: 0.96, letterSpacing: -4 }}>
+        <div style={{ display: "flex", flexDirection: "column", fontSize: 100, fontWeight: 800, lineHeight: 0.96, letterSpacing: -3 }}>
           <div>{first}</div>
           <div>{second}</div>
+          <div>{third}</div>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 26, color: swatch.muted }}>
-          <div>{site.legal}</div>
+          <div>{site.hero.byline}</div>
           <div style={{ color: swatch.accent }}>{host}</div>
         </div>
       </div>

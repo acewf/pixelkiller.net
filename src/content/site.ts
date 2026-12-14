@@ -1,4 +1,5 @@
 import { career, type Career, type ChapterId } from "./career";
+import type { BudgetId } from "./budgets";
 import type { CraftFactKey } from "./facts";
 import { assertContent } from "./validate";
 
@@ -28,9 +29,23 @@ export interface CraftItem {
   figure: string;
   /** May hold {tokens}. */
   body: string;
-  /** One action that is true in every tier. */
-  try?: string;
+  /** The row's live figure: its button and the status line under it. Every string may hold {tokens}. */
+  demo: CraftDemo;
   link?: Link;
+}
+
+/** A Craft figure's copy. The figure works the same in every tier; without motion it shows its end state. */
+export interface CraftDemo {
+  /** The button, prefixed by `craft.tryLabel`: what a press does. */
+  label: string;
+  /** The button once pressed, for a figure that toggles back. */
+  alt?: string;
+  /** The status line before the figure has run. */
+  idle: string;
+  /** The status line once it has run (and the still under reduced motion). */
+  done: string;
+  /** Words drawn inside the figure, by the name the figure looks them up with. */
+  marks?: Record<string, string>;
 }
 
 export type { CraftFactKey };
@@ -54,6 +69,8 @@ export interface SiteContent {
   url: string;
   name: string;
   title: string;
+  /** The meta description: 155 characters or fewer. */
+  description: string;
   email: string;
   /** Company line used where the footer's © is out of place (e.g. the social card). */
   legal: string;
@@ -72,12 +89,14 @@ export interface SiteContent {
   };
   hero: {
     eyebrow: string;
+    /** One line under the headline on the social card: who and what. */
+    byline: string;
     titleLines: string[];
     lead: string;
     primary: Link;
     secondary: Link;
     /** The DOM plan view under the cube: keyboard and screen-reader navigation to each cell. */
-    plan: { label: string };
+    plan: { label: string; /** A filled square's link name; {title}, {year}, {n} and {total}. */ cellLabel: string };
   };
   career: Career;
   work: SectionMeta & {
@@ -85,8 +104,12 @@ export interface SiteContent {
     /** "{n}" is replaced by the number of projects. */
     intro: string;
     labels: { why: string; how: string; stack: string; outcome: string };
-    /** The project panel at /work/<slug>. */
-    panel: { back: string };
+    /**
+     * The project panel at /work/<slug>: the Back link, the band that leads to the next project, the label over its
+     * plan cell, and the headline figure of a project whose outcome has one (its digits are the outcome's own:
+     * panel.test.ts checks).
+     */
+    panel: { back: string; next: string; cell: string; figures: Partial<Record<string, string>> };
     /** The nine eras that Work is told in. */
     eras: {
       /** The era list under the Work heading (a nav). */
@@ -128,17 +151,34 @@ export interface SiteContent {
     eraLink: string;
     /** The same for a short role folded into an era. */
     foldedLink: string;
+    /** The vertical timeline beside the list (a nav of links to the eras). */
+    timelineLabel: string;
   };
   practices: SectionMeta & {
     title: string;
     intro: string;
     notWhenLabel: string;
-    items: { id: string; title: string; body: string; notWhen: string }[];
+    /** `glyph`: the lit cells (0..8, row by row) of the card's 3 x 3 mark. Decorative. */
+    items: { id: string; title: string; body: string; notWhen: string; glyph: number[] }[];
+    /**
+     * The last card's table of this site's real budgets. The figures come from src/content/budgets.ts; a row's label
+     * may quote `{director}` and `{tris}`.
+     */
+    budgets: { label: string; sourceLabel: string; rows: { id: BudgetId; label: string }[] };
   };
   craft: SectionMeta & { title: string; intro: string; tryLabel: string; items: CraftItem[] };
   /** The 12 short month names used to format dates such as "Jul 2025 – May 2026". */
   months: string[];
-  contact: SectionMeta & { prompt: string; title: string; line: string; email: Link; linksLabel: string; links: Link[] };
+  contact: SectionMeta & {
+    prompt: string;
+    title: string;
+    line: string;
+    email: Link;
+    /** Announced (and shown in the readout as `chrome.readout.copied`) when a click copies the address. */
+    copied: string;
+    linksLabel: string;
+    links: Link[];
+  };
   footer: { line: string; backToTop: string };
   /** The chrome layer: the fixed bottom-right readout and the custom cursor's labels. Shown uppercase. */
   chrome: {
@@ -160,10 +200,12 @@ export interface SiteContent {
       datum: string;
       /** `BUILD 072`: how far the era under the centre is built, in Work. */
       build: string;
+      /** `COPIED`, when a click on the email copies the address. */
+      copied: string;
     };
     cursor: { kill: string; open: string; drag: string };
     /** The sound toggle beside the readout: `SND OFF` / `SND ON`. */
-    sound: { label: string; on: string; off: string };
+    sound: { label: string; on: string; off: string; /** The button's accessible name; its state is aria-pressed. */ name: string };
   };
   notFound: { title: string; code: string; label: string; heading: string; body: string; cta: Link };
 }
@@ -173,7 +215,9 @@ const email = "contact@pixelkiller.net";
 export const site: SiteContent = {
   url: "https://pixelkiller.net",
   name: "Pixelkiller",
-  title: "Pixelkiller · Pedro Sousa Martins, developer since 2004",
+  title: "Pedro Sousa Martins · Developer and founder · Pixelkiller",
+  description:
+    "Pedro Sousa Martins, developer since 2004: Flash, AAA game sites at Square Enix, Ledger. Now founder of Pixelkiller Ltd. Twelve projects, one cube.",
   email,
   legal: "Pixelkiller Ltd · United Kingdom",
   skipLink: "Skip to content",
@@ -193,12 +237,16 @@ export const site: SiteContent = {
     ],
   },
   hero: {
-    eyebrow: "Developer and founder · since 2004",
+    eyebrow: "Founder · developer for over 20 years",
+    byline: "Pedro Sousa Martins · Developer and founder",
     titleLines: ["I’ve been", "killing pixels", "since 2004."],
-    lead: "Pedro Sousa Martins. Flash sites and e-learning, campaigns, kiosks, casino games, AAA game sites at Square Enix, Ledger Wallet, and now products of my own. Each cell of the cube is one of them.",
+    lead: "Pedro Sousa Martins, founder of Pixelkiller Ltd. Before that: Ledger, AAA game sites at Square Enix, casino games at Gamesys, and Flash sites and e‑learning back to 2004. Each cell of the cube is one project.",
     primary: { label: "See the work", href: "/#work", event: "cta-see-work" },
     secondary: { label: "Get in touch", href: `mailto:${email}`, event: "cta-get-in-touch" },
-    plan: { label: "The cube, one plan per era: each filled square is a project" },
+    plan: {
+      label: "The cube as three floor plans, one per layer: each filled square is a project",
+      cellLabel: "{title}, {year}, project {n} of {total}",
+    },
   },
   career,
   work: {
@@ -210,7 +258,16 @@ export const site: SiteContent = {
     intro:
       "{n} projects from 2004 to now, one cell of the cube each, told in nine eras. Each era has its own colours and one thing to press. Jump to any of them from the plan below.",
     labels: { why: "Why", how: "How", stack: "Stack", outcome: "Outcome" },
-    panel: { back: "All work" },
+    panel: {
+      back: "All work",
+      next: "Next",
+      cell: "Cell {n} / {total}",
+      figures: {
+        "ledger-wallet": "20 s → 2 s",
+        "square-enix-game-sites": "High 90s",
+        "square-enix-design-system": "WCAG 2.1 AA",
+      },
+    },
     eras: {
       listLabel: "Eras",
       railLabel: "Eras, as a plan",
@@ -279,12 +336,13 @@ export const site: SiteContent = {
     present: "Now",
     eraLink: "Era {n}",
     foldedLink: "In era {n}",
+    timelineLabel: "Roles on a timeline",
   },
   practices: {
     id: "practices",
     index: "05",
     label: "Practices",
-    aside: "How I deliver",
+    aside: "How I build for the web",
     title: "How a page gets to you.",
     intro:
       "Most of a site’s speed is decided before the first byte leaves the server: what is built ahead of time, what waits for a request, and how much code your browser has to run. At Square Enix I kept AAA game sites consistently in the high 90s on Lighthouse, in part by choosing the right Next.js rendering for each page. These are the rules I work by.",
@@ -293,57 +351,78 @@ export const site: SiteContent = {
       {
         id: "ssg",
         title: "Build it once (SSG).",
-        body: "If a page is the same for everyone and changes only when I deploy, I render it at build time and serve the file. Nothing is worked out while you wait. This site is built that way, once for each kind of browser.",
+        body: "Same for everyone, changed only by a deploy: rendered at build time and served as a file, with nothing worked out while you wait. This site is built once per kind of browser.",
         notWhen:
           "The content changes more often than I deploy, or differs per person. Then a static page is a stale page.",
+        glyph: [0, 1, 2, 3, 4, 5, 6, 7, 8],
       },
       {
         id: "isr",
         title: "Refresh in the background (ISR).",
-        body: "When content is the same for everyone but changes without a deploy, such as an article published from a CMS, I keep the page static and let it rebuild itself in the background, on a timer or when the content changes. You get the cached page; the next visitor gets the new one.",
+        body: "Same for everyone but changed without a deploy, like a CMS article: the page stays static and rebuilds in the background, on a timer or on change. You get the cached copy; the next visitor gets the new one.",
         notWhen:
           "The data must be right the moment it changes. I would never show a balance or a price from a cache that could be minutes old.",
+        glyph: [0, 1, 2, 3, 4, 5, 6, 7],
       },
       {
         id: "ssr",
         title: "Render on request (SSR).",
-        body: "Some pages depend on who is asking or on what just happened: a signed-in dashboard, search results, anything behind a login. Those render per request, close to the data, and stream so the page starts arriving before it is finished.",
+        body: "Dashboards, search results, anything behind a login: pages that depend on who asks or what just happened render per request, close to the data, and stream, arriving before they are finished.",
         notWhen:
           "The only thing that differs per visitor can be decided earlier, at the edge or in the browser. SSR makes every request pay for work a cache could have done once.",
+        glyph: [0, 1, 2, 3],
       },
       {
         id: "server-picks",
         title: "Let the server pick the version.",
-        body: "Not every browser can do the same things. Instead of sending everything and letting the browser sort it out, the server reads what your browser says it is and sends the build made for it. The words are the same in every version. On this site, recent Chrome gets the html-in-canvas version, other browsers with WebGL get an overlay version, and browsers without it, crawlers and anyone asking to save data get CSS transitions. If the guess is wrong, your browser corrects it and remembers.",
+        body: "Browsers differ, so the server reads what yours says it is and sends the build made for it, with the same words in each. Recent Chrome gets html-in-canvas, other WebGL browsers an overlay, and the rest, crawlers and data savers CSS transitions. A wrong guess is corrected by your browser and remembered.",
         notWhen:
           "The difference is a preference that can change while the page is open, like reduced motion. That stays in the browser.",
+        glyph: [1, 4, 7],
       },
       {
         id: "ship-less",
         title: "Ship only your version’s code.",
-        body: "Each version carries only its own JavaScript, and the heavy parts load once the browser confirms it can use them. The text itself ships no JavaScript. If you got the canvas version, you downloaded none of the fallback, and the other way round.",
+        body: "Each version carries only its own JavaScript, and the heavy parts load once your browser confirms it can use them. The text ships none, and no version downloads another’s.",
         notWhen:
           "A split costs more round trips than it saves. A few kilobytes that every page needs belong in the main bundle.",
+        glyph: [4],
       },
       {
         id: "everyone",
         title: "Everyone gets the page.",
-        body: "The words are real HTML, even while a shader is drawing them, so screen readers, search, translation, the keyboard, and copy and paste all work. If your system asks for less motion, the intro is skipped, the cube holds still, and transitions become a short dither or a plain cut. At Square Enix the component libraries I built for game sites met WCAG 2.1 AA, and I hold my own work to the same bar.",
+        body: "Real HTML, even while a shader draws it, so screen readers, search, translation, the keyboard and copy and paste all work. Ask for less motion and the intro is skipped, the cube holds still, transitions become a dither or a cut. My Square Enix component libraries met WCAG 2.1 AA; I hold my own work to that bar.",
         notWhen: "There is no “not when” for this one.",
+        glyph: [1, 3, 4, 5, 7],
       },
       {
         id: "budgets",
         title: "Budgets, not hopes.",
-        body: "I set limits before I build: how much JavaScript each version may ship, how soon the main content must appear, and no layout shift. On this site the build fails if a page stops being static, and the end-to-end tests fail on any layout shift when a guess is corrected, or when a transition overruns its time. The cube draws only while it is on screen, and the transition canvas draws nothing between transitions.",
+        body: "I set limits before I build. Here the build fails if a page stops being static, and the end-to-end tests fail on any layout shift when a guess is corrected, or when a transition overruns. The cube draws only while on screen; the transition canvas draws nothing between cuts.",
         notWhen: "Never skip it. But set the numbers from measurements, not from a figure someone liked.",
+        glyph: [3, 4, 6, 7, 8],
       },
     ],
+    budgets: {
+      label: "This site’s budgets",
+      sourceLabel: "Held in",
+      rows: [
+        { id: "kill-first", label: "The first kill, from click to control back" },
+        { id: "kill-later", label: "Every kill after it" },
+        { id: "draw", label: "Mean draw cost a frame before a scene drops a quality level" },
+        { id: "interval", label: "Mean frame interval before an unsteady scene drops a level" },
+        { id: "era-chunk", label: "Each era’s scene code, gzipped; the director {director}" },
+        { id: "era-model", label: "Each era’s model, gzipped, at most {tris} triangles" },
+        { id: "shift", label: "Layout shift when a wrong guess is corrected" },
+        { id: "fallback", label: "Another version’s code in yours" },
+      ],
+    },
   },
   craft: {
     id: "craft",
     index: "04",
     label: "Craft",
-    aside: "The making of this page",
+    aside: "How this site is made",
     title: "This page, taken apart.",
     intro:
       "No template and no 3D library: the cube, the transitions and the way the page breaks were written for this site. Here is how each part works, with the numbers, and something to try.",
@@ -353,22 +432,39 @@ export const site: SiteContent = {
         id: "cube",
         title: "A cube of {cells} cells.",
         figure: "{projects} / {cells}",
-        body: "The cube is the index. Each of the {projects} filled cells is a project, layered by era with the newest on top; the other {hollow} are hollow, left for what comes next. It is drawn in WebGL2 written for this site. Where WebGL is missing, the same cube is drawn in CSS and SVG, and every cell is a plain link underneath.",
-        try: "Open any cell, from the cube or from the plan under it.",
+        body: "The cube is the index. Each of the {projects} filled cells is a project, layered by period with the newest on top; the other {hollow} are hollow, left for what comes next. It is drawn in WebGL2 written for this site. Where WebGL is missing, the same cube is drawn in CSS and SVG, and every cell is a plain link underneath.",
+        demo: {
+          label: "Explode the cube",
+          alt: "Put it together",
+          idle: "Drag across to pull the layers apart.",
+          done: "{projects} filled, {hollow} hollow, in three layers.",
+          marks: { from: "Together", to: "Apart" },
+        },
       },
       {
         id: "intro",
         title: "A loader that counts real work.",
         figure: "{introMin} – {introCap}",
         body: "Early Flash sites made the wait part of the show. This one fills the cube’s cells as real work finishes: the fonts load, the shaders compile where your browser runs them, and the first frame draws. It takes at least {introMin} so you can see it, stops waiting at {introCap}, plays once per visit, and any key or click skips it.",
-        try: "Open the site in a new tab.",
+        demo: {
+          label: "Replay the loader",
+          idle: "Fonts, shaders, first frame: a cell for each slice of work done.",
+          done: "Never under {introMin}, never past {introCap}. Each replay draws new timings.",
+          marks: { fonts: "Fonts", compile: "Shaders", frame: "First frame", min: "Min {introMin}", cap: "Cap {introCap}" },
+        },
       },
       {
         id: "kill",
         title: "Opening a project kills its cell.",
         figure: "{killFirst} / {killLater}",
         body: "Click a project and its cell dies. With WebGL, the page breaks into voxels from the point you clicked and the project assembles out of them; without it, the page wipes away from the same point. Back plays it in reverse, the cell stays hollow for the rest of your visit, and the corner readout counts your kills. The first kill runs {killFirst} so you see it once; later ones run {killLater}. A timer, not the last frame, gives control back, so a slow device cannot stretch it.",
-        try: "Open a project, then press Back.",
+        demo: {
+          label: "Kill the tile",
+          alt: "Bring it back",
+          idle: "A dummy tile. Kill it from the button, or click where it should break.",
+          done: "The first kill runs {killFirst}, later ones {killLater}. Back plays it in reverse.",
+          marks: { cell: "Cell 00 · Dummy", title: "A dummy project", meta: "Click to kill", next: "Next kill", kills: "Kills" },
+        },
       },
       {
         id: "real-pixels",
@@ -378,13 +474,24 @@ export const site: SiteContent = {
         // the figure if that file is reworked.
         figure: "0.25 ms vs 1.8 ms",
         body: "In Chrome 157 and later, html-in-canvas lets the voxels carry this page’s own pixels instead of a flat colour. The page is never moved into the canvas: for one paint, a hidden copy is drawn into a texture and removed. I measured the alternative, keeping the whole page inside the canvas: scrolling cost 1.8 ms a frame instead of 0.25 ms, about seven times as much (Chrome 158, 1440 × 900, 400 frames). So the canvas holds the page only during the cut, and draws nothing in between.",
-        try: "Open a project in a recent Chrome.",
+        demo: {
+          label: "Scroll 400 frames",
+          idle: "Drawn to scale: the cut-only canvas against the page kept inside it.",
+          done: "1.8 ms against 0.25 ms a frame: about seven times the work.",
+          marks: { fast: "Canvas only for the cut", slow: "Page kept in the canvas", frame: "Frame" },
+        },
       },
       {
         id: "gates",
         title: "Built in the open, behind gates.",
         figure: "spec → build → review",
         body: "Every part of this site started as a written spec on a public GitHub issue, was built against it, and was checked by a separate review before it counted as done. It was written with AI agents; lint, type checks, unit tests and end-to-end tests in real browsers decide what stays. The specs and the reviews are on the issues.",
+        demo: {
+          label: "Run the gates",
+          idle: "Nothing counts as done until all three cells are lit.",
+          done: "Spec written, build checked, review passed: done.",
+          marks: { spec: "Spec", build: "Build", review: "Review", lint: "Lint", types: "Types", unit: "Unit", e2e: "E2E", done: "Done" },
+        },
         link: {
           label: "Read the issues",
           href: "https://github.com/acewf/pixelkiller.net/issues?q=is%3Aissue",
@@ -403,6 +510,7 @@ export const site: SiteContent = {
     title: "Let’s make it move.",
     email: { label: email, href: `mailto:${email}`, event: "contact-email" },
     line: "Email is the quickest way to reach me.",
+    copied: "Email address copied.",
     linksLabel: "Elsewhere",
     links: [
       { label: "LinkedIn", href: "https://www.linkedin.com/in/acewf", event: "outbound-linkedin" },
@@ -410,9 +518,9 @@ export const site: SiteContent = {
     ],
   },
   chrome: {
-    readout: { x: "X", y: "Y", cells: "cells", killed: "killed", cell: "Cell", loading: "Load", era: "Era", datum: "Datum", build: "Build" },
+    readout: { x: "X", y: "Y", cells: "cells", killed: "killed", cell: "Cell", loading: "Load", era: "Era", datum: "Datum", build: "Build", copied: "Copied" },
     cursor: { kill: "Kill", open: "Open", drag: "Drag" },
-    sound: { label: "Snd", on: "on", off: "off" },
+    sound: { label: "Snd", on: "on", off: "off", name: "Sound" },
   },
   footer: {
     line: "Pixelkiller Ltd · United Kingdom · © 2026",
