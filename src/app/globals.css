@@ -1146,14 +1146,17 @@ html:is([data-tier="css"], [data-gl="off"])[data-intro="load"] .css-hero__cube {
 }
 
 /* ------------------------------------------------------------------- stage --
-   The cube scene's canvas: one fixed layer over the page (the environment is
-   light added to it), under the header and the detail layer. It never takes a
-   click or a touch; CubeStage listens on the window instead. It appears at once:
-   the scene's own intro (loader, tilt, light) is the entrance. */
+   The cube scene's canvas: one fixed layer under the page's type, as the era
+   stage's is (the environment is light added to what is under it), over the era
+   stage, which draws the same floor and takes the cube over as the hero scrolls
+   out (#28). So the hero is see-through where the scene runs: its ground and its
+   fade to Work are the css hero's only. It never takes a click or a touch;
+   CubeStage listens on the window instead. It appears at once: the scene's own
+   intro (loader, tilt, light) is the entrance. */
 .pk-stage {
   position: fixed;
   inset: 0;
-  z-index: 5;
+  z-index: -1;
   display: block;
   width: 100%;
   height: 100%;
@@ -1161,6 +1164,14 @@ html:is([data-tier="css"], [data-gl="off"])[data-intro="load"] .css-hero__cube {
 }
 
 html:is([data-tier="css"], [data-gl="off"]) .pk-stage {
+  display: none;
+}
+
+html:not([data-tier="css"], [data-gl="off"]) #top {
+  background-color: transparent;
+}
+
+html:not([data-tier="css"], [data-gl="off"]) .pk-hero-fade {
   display: none;
 }
 

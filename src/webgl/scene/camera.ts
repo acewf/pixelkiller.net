@@ -1,9 +1,12 @@
 import { dur } from "../../motion/tokens";
+import { BASE_POSE, NARROW, TANF, viewFor } from "../eras/camera";
+import { FLOOR, HERO_ZOOM, UNIT } from "./handoff";
 
 /**
- * The cube scene's camera: a 26° perspective from above and to one side, a lens
- * shift that puts the cube off-centre without skewing it, pointer parallax,
- * drag orbit with a spring back, and the scroll response. Pure maths, no GL.
+ * The cube scene's camera: the era stage's camera (eras/camera.ts) in the cube's units, so the cube stands where every
+ * era's object stands, at the same place on screen and in the same perspective (#28); a little backed off or lifted
+ * where the hero's type needs it; pointer parallax, drag orbit with a spring back, and the scroll response, which
+ * brings all of that back to the era stage's camera exactly by the hand-off (scene/handoff.ts). Pure maths, no GL.
  */
 
 export type Vec3 = [number, number, number];
@@ -11,36 +14,21 @@ export type Vec3 = [number, number, number];
 const rad = (deg: number) => (deg * Math.PI) / 180;
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
-export const FOV = rad(26);
-/** The corner of the cube that faces the viewer. */
-const YAW = rad(45);
-const PITCH = rad(19);
+/** The vertical field of view: the era stage's. */
+export const FOV = 2 * Math.atan(TANF);
 /** The intro's opening pitch: nearly straight down, so the cube reads as a 3x3 plan. */
 const PLAN_PITCH = rad(88);
 /** The camera never passes the pole, where the view would flip. */
 const PITCH_MAX = rad(89);
-export const DISTANCE = 31;
-export const DISTANCE_MOBILE = 44;
-/** Below this width (CSS px) the scene uses the mobile framing. */
+/** Below this width (CSS px) the page uses its mobile sizes (dust, pixel ratio). */
 export const MOBILE_WIDTH = 720;
-const TARGET: Vec3 = [0, -0.5, 0];
+/** The camera looks at the plan's centre on the floor, as the era stage's does. */
+const TARGET: Vec3 = [0, FLOOR, 0];
 
 /** Pointer parallax, in degrees at the edge of the viewport, eased over ~300 ms. */
 const PARALLAX_YAW = rad(9);
 const PARALLAX_PITCH = rad(3);
 const PARALLAX_TAU = dur[3] / 1000;
-
-/**
- * Lens shift in NDC: where the cube's centre sits. (0.44, 0.10) is 72% across
- * and 45% down; (0, 0.46) is 50% across and 27% down.
- */
-const LENS_DESKTOP = { x: 0.44, y: 0.1 };
-const LENS_MOBILE = { x: 0, y: 0.46 };
-
-/** Over the first viewport of scroll: pitch +12.6°, distance +10, and the scene rises at about half page speed. */
-const SCROLL_PITCH = rad(12.6);
-const SCROLL_DISTANCE = 10;
-const SCROLL_LIFT = 1.35;
 
 /** Drag: radians per pixel, the orbit limits, and the spring that brings it home. */
 const DRAG_RATE = 0.006;
@@ -191,9 +179,9 @@ export interface CameraRig {
   step(dt: number, still: boolean): void;
   /**
    * Camera for the current state at this aspect ratio, viewport width (CSS px) and
-   * scroll (0..1). `stacked` forces the narrow framing (cube centred above the
-   * headline); by default it is chosen below MOBILE_WIDTH. `fit` multiplies the
-   * distance (above 1 shrinks the cube) when the stacked framing needs more clearance.
+   * hand-off progress (0..1). `stacked` forces the narrow framing (cube centred above the
+   * headline); by default it is chosen below the era stage's NARROW. `fit` multiplies the
+   * distance (above 1 shrinks the cube) when the framing needs more clearance from the type.
    */
   update(aspect: number, cssWidth: number, scroll: number, stacked?: boolean, fit?: number, lift?: number): CameraState;
   /** Current yaw and pitch offsets in radians (parallax plus drag), for tests and the debug hook. */
@@ -206,7 +194,7 @@ interface Pose {
   scroll: number;
   stacked?: boolean;
   fit?: number;
-  /** Extra lens lift in NDC (stacked framing, when backing off is not enough). */
+  /** Extra lens lift in NDC (stacked framing, when backing off is not enough). Gone by the hand-off, as `fit` is. */
   lift?: number;
   /** Yaw and pitch offsets (parallax, drag), radians. */
   yaw?: number;
@@ -215,21 +203,33 @@ interface Pose {
   tilt?: number;
 }
 
-/** The camera for a pose. Pure, so the scene can also ask where the cube would sit at rest. */
+/** 0 to 1 over the hand-off, eased: how far the rest pose has come back to the era stage's camera. */
+const home = (scroll: number) => {
+  const t = clamp(scroll);
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * The camera for a pose. Pure, so the scene can also ask where the cube would sit at rest. `scroll` is the hand-off's
+ * progress (0 at rest, 1 at the hand-off): the back-off, the lift and the pointer's and drag's turn are gone by 1, and
+ * the camera is the era stage's base camera standing back (`HERO_ZOOM`), its narrow one when `stacked`.
+ */
 export function poseCamera({ aspect, cssWidth, scroll, stacked, fit = 1, lift = 0, yaw: dy = 0, pitch: dp = 0, tilt = 1 }: Pose): CameraState {
-  const mobile = stacked ?? cssWidth < MOBILE_WIDTH;
-  const yaw = YAW * tilt + dy;
-  const pitch = Math.min(PITCH_MAX, PLAN_PITCH + (PITCH - PLAN_PITCH) * tilt + dp + scroll * SCROLL_PITCH);
-  const distance = ((mobile ? DISTANCE_MOBILE : DISTANCE) + scroll * SCROLL_DISTANCE) * fit;
+  const mobile = stacked ?? cssWidth < NARROW;
+  const cssHeight = cssWidth / aspect;
+  const view = viewFor(mobile ? Math.min(cssWidth, NARROW - 1) : Math.max(cssWidth, NARROW), cssHeight);
+  const rest = 1 - home(scroll);
+  const yaw = rad(BASE_POSE.yaw) * tilt + dy * rest;
+  const pitch = Math.min(PITCH_MAX, PLAN_PITCH + (rad(BASE_POSE.pitch) - PLAN_PITCH) * tilt + dp * rest);
+  const distance = (UNIT * cssHeight * (1 + (fit - 1) * rest)) / (2 * view.unit * HERO_ZOOM * TANF);
   const eye: Vec3 = [
     TARGET[0] + distance * Math.cos(pitch) * Math.sin(yaw),
     TARGET[1] + distance * Math.sin(pitch),
     TARGET[2] + distance * Math.cos(pitch) * Math.cos(yaw),
   ];
-  const projection = mat4.perspective(FOV, aspect, 1, 500);
-  const lens = mobile ? LENS_MOBILE : LENS_DESKTOP;
-  projection[8] -= lens.x;
-  projection[9] -= lens.y + lift + scroll * SCROLL_LIFT;
+  const projection = mat4.perspective(FOV, aspect, 0.5, 500);
+  projection[8] -= view.shift[0];
+  projection[9] -= view.shift[1] + lift * rest;
   const vp = mat4.mul(projection, mat4.lookAt(eye, TARGET));
   return { vp, ivp: mat4.invert(vp), eye, distance, mobile };
 }

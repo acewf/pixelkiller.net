@@ -14,6 +14,8 @@ export const PITCH = 1.08;
 export const CELL_SCALE = 0.97;
 /** How far a hovered cell pops outward, in world units. */
 export const POP_DISTANCE = 0.2;
+/** A dead cell shrinks to this share of a live one and turns to wire. */
+export const DEAD_SCALE = 0.86;
 
 export interface SceneCell extends CellInfo {
   x: number;

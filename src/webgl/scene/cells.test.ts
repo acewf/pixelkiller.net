@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { career } from "../../content/career";
 import { createCameraRig, MOBILE_WIDTH, projectToNdc, rayFloor, rayThrough } from "./camera";
 import { buildCells, cellCentre, pickCell, PITCH, Tween } from "./cells";
+import { FLOOR } from "./handoff";
 
 describe("buildCells", () => {
   const cells = buildCells(career);
@@ -41,20 +42,24 @@ describe("buildCells", () => {
 });
 
 describe("camera framing", () => {
-  it("puts the cube at 72% / 45% on desktop and 50% / 27% on mobile", () => {
+  it("stands the cube over the era stage's plan: the plan's centre at 71% / 53% on desktop and 50% / 28% below 900 px", () => {
     const rig = createCameraRig();
     rig.step(0, false);
     const desktop = rig.update(1440 / 900, 1440, 0);
-    const [dx, dy] = projectToNdc(desktop, [0, 0, 0]);
-    expect((dx + 1) / 2).toBeCloseTo(0.72, 1);
-    expect((1 - dy) / 2).toBeCloseTo(0.45, 1);
+    const [dx, dy] = projectToNdc(desktop, [0, FLOOR, 0]);
+    expect((dx + 1) / 2).toBeCloseTo(0.71, 2);
+    expect((1 - dy) / 2).toBeCloseTo(0.53, 2);
     const mobile = rig.update(390 / 844, MOBILE_WIDTH - 330, 0);
-    const [mx, my] = projectToNdc(mobile, [0, 0, 0]);
-    expect((mx + 1) / 2).toBeCloseTo(0.5, 1);
-    expect((1 - my) / 2).toBeCloseTo(0.27, 1);
+    const [mx, my] = projectToNdc(mobile, [0, FLOOR, 0]);
+    expect((mx + 1) / 2).toBeCloseTo(0.5, 2);
+    expect((1 - my) / 2).toBeCloseTo(0.28, 2);
+    // From the side, as the eras are seen: the orange corner (x -1, z +1) is the nearer of the cube's two front columns.
+    const [ox] = projectToNdc(desktop, [-PITCH, FLOOR, PITCH]);
+    const [bx] = projectToNdc(desktop, [PITCH, FLOOR, -PITCH]);
+    expect(ox).toBeLessThan(bx);
   });
 
-  it("makes the cube 28 to 34% of the viewport height on desktop and 45 to 60% of the width on mobile", () => {
+  it("makes the cube 30 to 40% of the viewport height on desktop and 35 to 50% of the width on mobile", () => {
     const rig = createCameraRig();
     const extent = (cam: ReturnType<typeof rig.update>) => {
       const half = PITCH + 0.5;
@@ -69,11 +74,11 @@ describe("camera framing", () => {
     };
     // The 3x3x3 mass is 3 * PITCH wide; its outline is a little tighter than the bounding box of the corners.
     const desktop = extent(rig.update(1440 / 900, 1440, 0));
-    expect(desktop.h).toBeGreaterThan(0.28);
-    expect(desktop.h).toBeLessThan(0.38);
+    expect(desktop.h).toBeGreaterThan(0.3);
+    expect(desktop.h).toBeLessThan(0.4);
     const mobile = extent(rig.update(390 / 844, 390, 0));
-    expect(mobile.w).toBeGreaterThan(0.45);
-    expect(mobile.w).toBeLessThan(0.65);
+    expect(mobile.w).toBeGreaterThan(0.35);
+    expect(mobile.w).toBeLessThan(0.5);
   });
 
   it("eases the pointer into at most 9 degrees of yaw and 3 of pitch", () => {
@@ -105,14 +110,19 @@ describe("camera framing", () => {
     expect(Math.abs(rig.offsets.yaw)).toBeLessThan(1e-3);
   });
 
-  it("moves the cube up out of frame over one viewport of scroll", () => {
+  it("holds the cube's plan in place as the hero scrolls to the hand-off, and lets go of the back-off, the lift and the pointer", () => {
     const rig = createCameraRig();
-    const at = (s: number) => projectToNdc(rig.update(1440 / 900, 1440, s), [0, 0, 0])[1];
-    expect(at(1)).toBeGreaterThan(at(0.5));
-    expect(at(0.5)).toBeGreaterThan(at(0));
-    // The bottom of the cube (a cell's half-size below its centre) is above the viewport's top edge.
-    const cam = rig.update(1440 / 900, 1440, 1);
-    expect(projectToNdc(cam, [0, -(PITCH + 0.5), 0])[1]).toBeGreaterThan(1);
+    rig.setPointer(1, 1, true);
+    for (let i = 0; i < 120; i++) rig.step(1 / 60, false);
+    // A corner of the plan: the camera turns about the plan's centre, which stays on the anchor.
+    const at = (s: number, fit = 1, lift = 0) => projectToNdc(rig.update(1440 / 900, 1440, s, false, fit, lift), [-1.5 * PITCH, FLOOR, 1.5 * PITCH]);
+    // Turned by the pointer at rest; at the hand-off, the same picture whatever the pointer, the back-off and the lift.
+    expect(at(0)[0]).not.toBeCloseTo(at(1)[0], 3);
+    expect(at(1, 1.3, 0.1)[0]).toBeCloseTo(at(1)[0], 6);
+    expect(at(1, 1.3, 0.1)[1]).toBeCloseTo(at(1)[1], 6);
+    rig.setPointer(0, 0, false);
+    for (let i = 0; i < 600; i++) rig.step(1 / 60, false);
+    for (const s of [0, 0.5, 1]) expect(at(s)[1]).toBeCloseTo(at(0)[1], 6);
   });
 });
 

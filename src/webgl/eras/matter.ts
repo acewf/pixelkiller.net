@@ -4,9 +4,11 @@
  * created or destroyed, so `restA + flying + restB - splits + merges` is the leaving object's piece count at every `h`.
  *
  * A pure reading of the pairing (`pairUp`) and the presence rule (build.ts): the unit tests and the test hook use it;
- * the director does not import it.
+ * the director does not import it. The hero's fold (fold.ts: the cube's cells laid into the plan's pieces, and folded
+ * back before Roles) is counted the same way, its cells the leaving object (`foldMatterAt`).
  */
 import { cubeTimes, landAt, letGoAt, cellDelay } from "./build";
+import { foldPieces } from "./fold";
 import type { Vox } from "./types";
 
 export interface Matter {
@@ -53,4 +55,10 @@ export function inOneCell(v: Vox): boolean {
   const cell = (x: number) => Math.floor(x + 0.5);
   const e = 1e-4;
   return [0, 2].every((k) => cell(v.p[k] - v.s[k] / 2 + e) === cell(v.p[k] + v.s[k] / 2 - e));
+}
+
+/** The fold's matter at `h` (the close runs it backwards: `h = 1 - close`), with `killed` cells drawn dead. */
+export function foldMatterAt(narrow: boolean, killed: ReadonlySet<number>, h: number): Matter {
+  const { a, b, pairs } = foldPieces(narrow, killed);
+  return matterAt(a, b, pairs, h);
 }
