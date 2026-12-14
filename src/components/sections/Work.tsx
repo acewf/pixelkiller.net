@@ -49,6 +49,8 @@ export async function Work() {
           <EraCorridor from={ch} to={chapters[i + 1] ?? null} />
         </Fragment>
       ))}
+      {/* Below 900 px the plan folds back into the cube here, before Roles (eras/fold's close). */}
+      <div className="pk-slot pk-slot--close" data-slot="close" aria-hidden="true" />
       <EraRail />
     </section>
   );

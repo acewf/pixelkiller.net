@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { career } from "../src/content/career";
 import { site } from "../src/content/site";
-import { path, project } from "./helpers";
+import { path } from "./helpers";
 
 /**
  * Work told in nine eras (#29): the DOM order and numbering, the compact Roles index, deep links to
@@ -135,9 +135,9 @@ test.describe("deep links", () => {
           await page.goto(hashed(`${id}`));
           await settled(page);
           const top = () => page.locator(`#${id}`).evaluate((el) => el.getBoundingClientRect().top);
-          // On a phone where the scene draws, Work's eras land under its band, 34svh under the 80px header, with 12px to spare
-          // (r4-scene); elsewhere under the header.
-          const MARGIN = size.viewport.width < 900 && project() !== "css" ? 0.34 * size.viewport.height + 80 + 12 : HEADER_MARGIN;
+          // Under the header at every size and tier: on a phone the era's scene stands in its slot in the page, so nothing
+          // pins a band over the top of the screen (#28 m1).
+          const MARGIN = HEADER_MARGIN;
           expect(Math.abs((await top()) - MARGIN), `first load: ${await top()}`).toBeLessThanOrEqual(2);
           await page.waitForTimeout(1600);
           const ys = await page.evaluate(() => [...new Set((window as unknown as { __ys: number[] }).__ys.filter((y) => y > 0))]);
@@ -342,4 +342,77 @@ test.describe("fixed chrome never covers a toy, a link or a row title", () => {
       expect(hits).toEqual([]);
     });
   }
+});
+
+test.describe("phones: each scene in its slot (#28 m1)", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("every era, the hero and the close have a slot in the flow, no text lies in one, and nothing pins or masks the text", async ({ page }) => {
+    await page.goto(path());
+    await settled(page);
+    const found = await page.evaluate(() => {
+      const box = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top + scrollY, bottom: r.bottom + scrollY, left: r.left, right: r.right, height: r.height };
+      };
+      const slots = [...document.querySelectorAll<HTMLElement>("[data-slot]")].map((el) => ({ id: el.dataset.slot!, shown: getComputedStyle(el).display !== "none", ...box(el) }));
+      const text: { text: string; top: number; bottom: number; left: number; right: number }[] = [];
+      const walker = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const t = n.textContent?.trim();
+        const el = n.parentElement;
+        if (!t || !el || el.closest("[aria-hidden='true'], .sr-only")) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        const r = range.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) continue;
+        text.push({ text: t.slice(0, 30), top: r.top + scrollY, bottom: r.bottom + scrollY, left: r.left, right: r.right });
+      }
+      // Nothing of the old band: no mask over an era's text, no sticky year, no band token.
+      const masked = [...document.querySelectorAll<HTMLElement>("#work .pk-era, #work .pk-era *")].filter((el) => {
+        const cs = getComputedStyle(el);
+        return !!el.textContent?.trim() && [cs.maskImage, cs.webkitMaskImage].some((m) => m && m !== "none");
+      }).length;
+      // The css tier's grid plane is the floor behind the page, as the stage's fixed canvas is: it holds no scene and no text.
+      const sticky = [...document.querySelectorAll<HTMLElement>("#work *:not(.pk-grid-plane__view)")].filter((el) => getComputedStyle(el).position === "sticky").length;
+      const band = getComputedStyle(document.documentElement).getPropertyValue("--pk-band").trim();
+      return { slots, text, masked, sticky, band };
+    });
+    const ids = ["hero", ...chapters.map((c) => c.id), "close"];
+    const css = (await page.evaluate(() => document.documentElement.dataset.tier)) === "css";
+    expect(found.slots.map((s) => s.id)).toEqual(ids);
+    for (const s of found.slots) {
+      // The close's slot is the stage's alone: the css tier has no fold back into the cube.
+      if (css && s.id === "close") {
+        expect(s.shown, s.id).toBe(false);
+        continue;
+      }
+      expect(s.shown, s.id).toBe(true);
+      expect(s.height, s.id).toBeGreaterThan(200);
+      const inside = found.text.filter((t) => t.bottom > s.top + 1 && t.top < s.bottom - 1 && t.right > s.left + 1 && t.left < s.right - 1);
+      expect(inside.map((t) => t.text), `text in the ${s.id} slot`).toEqual([]);
+    }
+    expect(found.masked, "masked era text").toBe(0);
+    expect(found.sticky, "sticky elements in Work").toBe(0);
+    expect(found.band).toBe("");
+    if (css) {
+      // The css tier's plates stand in the same slots, and its cube in the hero's.
+      const plates = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>("#work section[data-era] > .pk-slot")].map((slot) => {
+          const s = slot.getBoundingClientRect();
+          const p = slot.querySelector(".pk-plate")!.getBoundingClientRect();
+          return { id: slot.dataset.slot, inside: p.top >= s.top - 1 && p.bottom <= s.bottom + 1 && p.left >= s.left - 1 && p.right <= s.right + 1 };
+        }),
+      );
+      expect(plates).toEqual(chapters.map((c) => ({ id: c.id, inside: true })));
+      const cube = await page.evaluate(() => {
+        const s = document.querySelector("[data-slot='hero']")!.getBoundingClientRect();
+        const c = document.querySelector(".css-hero__stage")!.getBoundingClientRect();
+        return { dx: Math.abs((c.left + c.right) / 2 - (s.left + s.right) / 2), dy: Math.abs((c.top + c.bottom) / 2 - (s.top + s.bottom) / 2), fits: c.height <= s.height };
+      });
+      expect(cube.dx).toBeLessThanOrEqual(1);
+      expect(cube.dy).toBeLessThanOrEqual(1);
+      expect(cube.fits).toBe(true);
+    }
+  });
 });

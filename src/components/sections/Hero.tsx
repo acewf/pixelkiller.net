@@ -50,6 +50,8 @@ export function Hero() {
         </div>
       </div>
       <div className="shell relative z-[2] flex flex-1 flex-col justify-end pt-[168px] pb-[104px]">
+        {/* Below 900 px the cube stands here, above the type, and scrolls away with the hero (CubeStage, eras/fold). */}
+        <div className="pk-slot pk-slot--hero" data-slot="hero" aria-hidden="true" />
         <p data-hero-safe className="fade-in label-mono mb-[22px] w-fit text-muted">{hero.eyebrow}</p>
         <h1
           id="hero-title"

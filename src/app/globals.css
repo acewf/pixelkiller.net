@@ -1079,15 +1079,16 @@ html:is([data-tier="css"], [data-gl="off"]) .css-hero {
   translate: -50% -50%;
 }
 
-@media (max-width: 719.98px) {
+/* Below 900px the css tier's cube stands in the hero's slot (.pk-slot--hero), as the scene's does: 96px down, centred. */
+@media (max-width: 899.98px) {
   html:is([data-tier="css"], [data-gl="off"]) .css-hero {
-    --cube-w: 52vw;
-    --cube-h: calc(var(--cube-w) / 0.8710);
+    --cube-h: calc(var(--pk-hero-slot) * 0.72);
+    --cube-w: calc(var(--cube-h) * 0.8710);
   }
 
   .css-hero__stage {
     left: 50%;
-    top: 27%;
+    top: calc(96px + var(--pk-hero-slot) / 2);
   }
 }
 
@@ -1274,9 +1275,9 @@ html:is([data-tier="css"], [data-gl="off"])[data-intro="load"] .css-hero__cube {
   to { opacity: 1; translate: 0 0; }
 }
 
-/* Half-speed scroll with a fade, as the whole hero stage leaves. */
+/* Half-speed scroll with a fade, as the whole hero stage leaves (from 900px: below, it scrolls with its slot). */
 @supports (animation-timeline: scroll()) {
-  @media (prefers-reduced-motion: no-preference) {
+  @media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
     html:is([data-tier="css"], [data-gl="off"]) .css-hero {
       animation: pk-hero-leave linear both;
       animation-timeline: scroll(root);
@@ -1340,12 +1341,12 @@ html[data-intro="play"] .pk-intro-count {
     visibility 0s linear calc(var(--pk-dur-2) + var(--pk-dur-3));
 }
 
+/* Under the cube on a phone, at the foot of the hero's slot, where the type that follows has not risen yet. */
 @media (max-width: 899.98px) {
   .pk-intro-count {
     left: 50%;
-    top: 28svh;
-    /* Under the cube on a phone. */
-    translate: calc(-50% + var(--idx, 0px)) calc(-50% + 22svh + var(--idy, 0px));
+    top: calc(96px + var(--pk-hero-slot) / 2);
+    translate: calc(-50% + var(--idx, 0px)) calc(-50% + var(--pk-hero-slot) * 0.5 + var(--idy, 0px));
   }
 }
 
@@ -1354,10 +1355,10 @@ html:is([data-tier="css"], [data-gl="off"]) .pk-intro-count {
   top: 45%;
 }
 
-@media (max-width: 719.98px) {
+@media (max-width: 899.98px) {
   html:is([data-tier="css"], [data-gl="off"]) .pk-intro-count {
     left: 50%;
-    top: 27%;
+    top: calc(96px + var(--pk-hero-slot) / 2);
   }
 }
 
@@ -1475,12 +1476,60 @@ html:is([data-tier="css"], [data-gl="off"]) .pk-finale > svg {
   }
 }
 
-/* Phones (r1 #9): the first screen ends on the hero's two buttons, and the plans under them wait below the fold. The
-   hero is laid out from its foot, so a hero one screen plus what follows the buttons tall puts the buttons at the fold;
-   the cube, placed by the camera, keeps clear of the type as it always does (cubeScene's framing). */
-@media (width < 720px) {
+/* ------------------------------------------------------------------- slots --
+   Below 900px each scene stands in a slot of the page's flow and scrolls with it (#28): the hero's cube above its type,
+   each era's object at the top of its section, and the cube again where Work closes, before Roles. The canvases stay
+   fixed; each frame they shift their lens onto the slot's box and draw nothing outside it (eras/camera `slotView`), so
+   no text is ever under a scene. In the css tier the static plates stand in the same boxes. From 900px the slots lay
+   out nothing: the scenes take the right of the screen, and a plate keeps its place in its section. */
+:root {
+  --pk-hero-slot: min(76vw, 46svh, 420px);
+  --pk-era-slot: clamp(300px, 64svh, 640px);
+}
+
+.pk-slot {
+  display: contents;
+}
+
+.pk-slot--hero,
+.pk-slot--close {
+  display: none;
+}
+
+@media (max-width: 899.98px) {
+  .pk-slot {
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+
+  .pk-era > .pk-slot {
+    height: var(--pk-era-slot);
+  }
+
+  /* The hero is laid out from its top: the header, the cube's slot, then the type. */
   #top {
-    min-height: calc(100svh + var(--pk-hero-tail, 210px));
+    min-height: 0;
+  }
+
+  #top > .shell {
+    justify-content: flex-start;
+    padding-top: 96px;
+  }
+
+  .pk-slot--hero {
+    width: var(--pk-hero-slot);
+    aspect-ratio: 1;
+    margin: 0 auto 28px;
+  }
+
+  .pk-slot--close {
+    height: var(--pk-hero-slot);
+    margin-block: 24px;
+  }
+
+  html:is([data-tier="css"], [data-gl="off"]) .pk-slot--close {
+    display: none;
   }
 }
 
@@ -1982,63 +2031,6 @@ html[data-tier="css"] {
   }
 }
 
-/* Phones (r1 #9): the era's scene keeps a band at the top of the screen, 34svh under the header (the director frames
-   each era there: its `poseMobile`), and the era's text scrolls up beneath it on the era's ground at 92%, fading out at
-   the band's edge, so the scene is never covered by the text and never left behind it. Where the stage draws. A browser
-   without scroll-driven animations keeps the ground under the text, and the text passes over the band. Deep links land
-   under the band. Work's eras only (`.pk-work`, not its id: the html-in-canvas copy of a page has no ids, and a copy laid
-   out without the band would assemble its text where the page does not have it): a project page docks its scene in its
-   own box. */
-@media (max-width: 899.98px) {
-  html:not([data-tier="css"]) {
-    --pk-band: calc(34svh + 80px);
-  }
-
-  html:not([data-tier="css"]) .pk-work :is(.pk-era, .pk-era .pk-row) {
-    scroll-margin-top: calc(var(--pk-band) + 12px);
-  }
-
-  /* r7: the era's tail is trimmed so the corridor (and its year) starts as the last line clears the band. */
-  html:not([data-tier="css"]) .pk-work .pk-era {
-    padding-bottom: 48px;
-  }
-
-  /* The band's layout does not wait for the stage: a page put back by Back, or a deep link, lays out once, before the
-     stage is up, and nothing under the visitor moves when it comes on. */
-  html:not([data-tier="css"]) .pk-work .pk-era > .shell {
-    padding-block: 12px 24px;
-  }
-
-  body:has(.pk-era-stage[data-stage="on"]) .pk-work .pk-era > .shell {
-    background: color-mix(in srgb, var(--pk-era-ground) 92%, transparent);
-    mask-image: linear-gradient(to bottom, transparent calc(var(--pk-cut) - 24px), #000 var(--pk-cut), #000 calc(100% - 24px), transparent);
-  }
-
-  @supports (animation-timeline: view()) {
-    /* --pk-cut is how much of the text has passed under the band: 0 while its top is below the band's edge, all of it
-       once its foot is. A view timeline on the text itself, from its top at the band's edge to its foot there. */
-    body:has(.pk-era-stage[data-stage="on"]) .pk-work .pk-era > .shell {
-      animation: pk-band linear both;
-      animation-timeline: view();
-      animation-range: exit-crossing calc(0% - var(--pk-band)) exit-crossing calc(100% - var(--pk-band));
-    }
-  }
-}
-
-@property --pk-cut {
-  syntax: "<length-percentage>";
-  inherits: false;
-  initial-value: 0px;
-}
-
-@keyframes pk-band {
-  from {
-    --pk-cut: 0%;
-  }
-  to {
-    --pk-cut: 100%;
-  }
-}
 
 /* The era's first screen: at least a screen tall, its content centred. */
 .pk-era__head {
@@ -2463,51 +2455,11 @@ html[data-tier="css"] {
   color: var(--pk-ink);
 }
 
+/* A phone: the year stands in its corridor as it does on a wide screen, and scrolls with it. */
 @media (max-width: 719.98px) {
-  /* A phone: the pinned scene holds the band under the header (--pk-band, 34svh + 80px), so the year stands below it
-     (12px clear), never in it. After a dawn it follows the band's edge; after a dusk it sits low in the corridor, where
-     the ground has gone dark. The css tier has no band: it keeps clear of the header. */
   .pk-odo__year {
     font-size: min(22vw, 20svh);
   }
-
-  /* r7: the year stays put below the band (sticky, so it never rides up into it as the corridor scrolls). The box
-     takes no height of its own; it is pushed up only when the corridor's foot reaches it, and fades out there. */
-  .pk-odo {
-    --odo-h: calc(100svh - var(--pk-band, 88px) - 12px);
-    position: sticky;
-    inset: auto;
-    top: calc(var(--pk-band, 88px) + 12px);
-    height: var(--odo-h);
-    margin-bottom: calc(var(--odo-h) * -1);
-    justify-content: flex-start;
-    padding-top: 0;
-    mask-image: none;
-  }
-
-  .pk-odo[data-spot="dawn"] {
-    padding-top: 0;
-  }
-
-  .pk-odo[data-spot="dusk"] {
-    justify-content: flex-end;
-    padding-top: 0;
-    padding-bottom: 8%;
-  }
-}
-
-@supports (animation-timeline: view()) {
-  @media (max-width: 719.98px) {
-    .pk-odo {
-      animation: pk-odo-out linear both;
-      animation-timeline: --pk-corr;
-      animation-range: exit-crossing calc(100% - var(--pk-band, 88px) - 12px) exit-crossing calc(100% - var(--pk-band, 88px) + 28px);
-    }
-  }
-}
-
-@keyframes pk-odo-out {
-  to { opacity: 0; }
 }
 
 @supports (animation-timeline: view()) {
@@ -2602,11 +2554,12 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--pk-ground) 88%, transparent);
 }
 
-/* Below 900px the scene takes the top half of each era's first screen, and the header the bottom. */
+/* Below 900px the era's object stands in its slot above the header, and the header follows it in the flow. */
 @media (max-width: 899.98px) {
-  html:not([data-tier="css"]) .pk-era__head {
-    justify-content: flex-end;
-    padding-top: 50svh;
+  .pk-era__head {
+    min-height: 0;
+    justify-content: flex-start;
+    padding: 20px 0 48px;
   }
 }
 
@@ -2795,9 +2748,9 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 }
 
 @media (max-width: 899.98px) {
+  /* In its era's slot (.pk-slot), where the stage would stand the era's object. */
   .pk-plate {
-    width: min(78vw, 360px);
-    margin: 96px auto -64px;
+    width: min(78vw, 360px, calc(var(--pk-era-slot) * 0.9));
   }
 
   .pk-plate--work {
