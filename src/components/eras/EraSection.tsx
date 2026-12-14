@@ -26,17 +26,22 @@ export function EraSection({ ch, plate }: { ch: Chapter; plate?: ReactNode }) {
       data-era={ch.id}
       data-light={ch.light ? "" : undefined}
       aria-labelledby={`era-${ch.id}-title`}
-      className="pk-era scroll-mt-24"
+      className="pk-era relative scroll-mt-24 pb-[clamp(56px,7vw,104px)]"
     >
       {/* Below 900 px the era's object stands here, in the page's flow, and scrolls with it: the stage draws it into this
           box (eras/camera `slotView`), and the css tier puts the era's plate in it. */}
       <div className="pk-slot" data-slot={ch.id} aria-hidden="true">
-        {plate && <div className="pk-plate">{plate}</div>}
+        {plate && (
+          <div className="pk-plate pointer-events-none text-ink max-wide:w-[min(78vw,360px,calc(var(--pk-era-slot)*0.9))] wide:absolute wide:top-[50svh] wide:right-[max(4vw,32px)] wide:w-[min(34vw,480px)] wide:translate-y-[-50%]">
+            {plate}
+          </div>
+        )}
       </div>
       <div className="shell">
-        <div className="pk-era__col">
+        {/* From 900px the column keeps to the left: the right of the screen is the era stage's. */}
+        <div className="pk-era__col max-w-[min(640px,100%)] wide:max-w-[min(640px,52vw)]">
           <EraHeader ch={ch} />
-          <ol className="pk-era__rows">
+          <ol className="grid gap-14">
             {projects.map((p, i) => (
               <li key={p.slug} id={`project-${p.slug}`} className="pk-row scroll-mt-24 border-t border-line/16 pt-[22px]">
                 <article

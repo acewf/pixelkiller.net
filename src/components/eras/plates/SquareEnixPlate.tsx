@@ -21,7 +21,7 @@ const PILLARS = [
  */
 export function SquareEnixPlate() {
   return (
-    <svg viewBox="-150 -125 300 215" className="pk-plate__svg" aria-hidden="true" focusable="false">
+    <svg viewBox="-150 -125 300 215" className="pk-plate__svg block h-auto w-full" aria-hidden="true" focusable="false">
       <IsoBox b={[-2.3, 0, -2.3, 2.3, 0.06, 2.3]} fill="#45403d" />
       <IsoBox b={[-1.9, 0.06, -1.9, 1.9, 0.12, 1.9]} fill="#5c5450" />
       <g transform={`translate(0 ${-0.12 * 0.82 * U}) ${ISO}`}>

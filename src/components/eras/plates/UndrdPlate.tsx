@@ -15,7 +15,7 @@ const WALL = 7;
  */
 export function UndrdPlate() {
   return (
-    <svg viewBox="-150 -100 300 200" className="pk-plate__svg" aria-hidden="true" focusable="false">
+    <svg viewBox="-150 -100 300 200" className="pk-plate__svg block h-auto w-full" aria-hidden="true" focusable="false">
       <g transform={ISO}>
         <rect x={-2.5 * U} y={-2.5 * U} width={5 * U} height={5 * U} fill="#1b2226" stroke="#39d0c0" strokeWidth="1.5" />
         <rect x={-2.2 * U} y={-2.2 * U} width={4.4 * U} height={4.4 * U} fill="#0a1215" stroke="#ecedee" strokeOpacity=".2" />

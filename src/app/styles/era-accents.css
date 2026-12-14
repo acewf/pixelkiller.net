@@ -51,12 +51,6 @@
 }
 
 .pk-era__chip {
-  align-self: flex-start;
-  display: inline-flex;
-  gap: 10px;
-  align-items: center;
-  margin-top: 4px;
-  padding: 7px 10px;
   border: 1px solid color-mix(in srgb, var(--acc) calc(var(--w) * 60%), transparent);
   color: color-mix(in srgb, var(--pk-muted), var(--acc) calc(var(--w) * 100%));
 }
@@ -218,16 +212,6 @@
   color: var(--pk-ink);
 }
 
-.pk-word {
-  display: inline-block;
-  white-space: nowrap;
-}
-
-.pk-l {
-  display: inline-block;
-  font-style: normal;
-}
-
 .pk-era[data-era="nutri-ventures"] .pk-row {
   padding: 20px 22px 24px;
   border: 3px solid rgb(27 31 59 / var(--w));
@@ -266,27 +250,11 @@
   --on-acc: #14110a;
 }
 
-.pk-tickets {
-  display: flex;
-  align-items: flex-end;
-}
-
 .pk-ticket {
-  display: grid;
-  gap: 4px;
-  margin-left: -6px;
-  padding: 8px 10px 10px;
   font: 400 11px/1 var(--font-mono);
-  letter-spacing: 0.06em;
-  color: #1d2426;
-  background: #f4f1e8;
   border-bottom: 2px dashed #b9b4a6;
   box-shadow: 0 2px 0 rgb(0 0 0 / 0.35);
   rotate: calc((var(--k, 0) - 2) * 3deg);
-}
-
-.pk-ticket:first-child {
-  margin-left: 0;
 }
 
 .pk-ticket:nth-child(2) { --k: 1; }
@@ -309,22 +277,13 @@
   hyphens: manual;
 }
 
-/* On its own page the title is sized to its column (a container), so the longest word always fits: CAMPAIGNS is
-   about 6.6em set at this weight, and the title can sit beside the docked scene without running under it. */
-.pk-project__head {
-  container-type: inline-size;
-  min-width: 0;
-}
-
+/* On its own page the title is sized to its column (a container, .pk-project__head), so the longest word always fits:
+   CAMPAIGNS is about 6.6em set at this weight, and the title can sit beside the docked scene without running under it. */
 .pk-era.pk-project[data-era="leo-burnett"] .pk-project__title {
   font-size: clamp(28px, 12cqi, 112px);
 }
 
-/* The slant is on the inner line, so the title's reveal (a transform on the h3) leaves it alone. */
-.pk-era__t {
-  display: block;
-}
-
+/* The slant is on the inner line (.pk-era__t), so the title's reveal (a transform on the h3) leaves it alone. */
 .pk-era[data-era="leo-burnett"] .pk-era__t {
   transform: skewX(calc(var(--w) * -9deg));
   transform-origin: 0 100%;
@@ -338,15 +297,9 @@
   -webkit-box-decoration-break: clone;
 }
 
+/* Its tracking stays here: it opens label-mono's, which as two utilities would be left to Tailwind's order. */
 .pk-adstrip {
-  margin: 6px 0 4px;
-  overflow: hidden;
-  padding: 6px 0;
-  font-weight: 700;
   letter-spacing: 0.12em;
-  white-space: nowrap;
-  color: var(--pk-ground);
-  background: var(--pk-ink);
   opacity: var(--w);
 }
 
@@ -370,14 +323,10 @@
 }
 
 .pk-preload {
-  display: inline-grid;
-  gap: 6px;
-  width: 160px;
   color: var(--acc2);
 }
 
 .pk-preload__bar {
-  height: 4px;
   background: linear-gradient(var(--acc2), var(--acc2)) 0 0 / calc(var(--p, 0) * 100%) 100% no-repeat,
     color-mix(in srgb, var(--acc2) 18%, transparent);
 }
@@ -405,11 +354,6 @@
   background: var(--acc);
 }
 
-.pk-course {
-  display: inline-flex;
-  gap: 3px;
-}
-
 .pk-course i {
   width: 10px;
   height: 10px;
@@ -420,13 +364,6 @@
 .pk-course i[data-on] {
   border-color: var(--acc);
   background: var(--acc);
-}
-
-.pk-cert {
-  padding: 6px 10px;
-  border: 2px solid var(--pk-accent);
-  color: var(--pk-accent);
-  rotate: -6deg;
 }
 
 /* ---- the eras' motion: none of it under reduced motion, where every accent rests at its settled frame */
@@ -450,10 +387,6 @@
 
   .pk-cert {
     animation: pk-stamp var(--pk-dur-3) var(--pk-ease-snap) both;
-  }
-
-  .pk-preload__bar {
-    transition: background-size var(--pk-dur-3) var(--pk-ease-out);
   }
 }
 

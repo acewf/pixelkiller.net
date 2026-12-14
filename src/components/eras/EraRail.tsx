@@ -70,7 +70,7 @@ export function EraRail() {
   }, []);
 
   return (
-    <nav ref={ref} aria-hidden="true" aria-label={work.eras.railLabel} className="pk-rail">
+    <nav ref={ref} aria-hidden="true" aria-label={work.eras.railLabel} className="pk-rail invisible fixed top-1/2 right-[18px] z-8 grid translate-y-[-50%] grid-cols-[repeat(3,10px)] gap-2 opacity-0 data-on:visible data-on:opacity-100 max-wide:hidden">
       {career.chapters.map((ch) => (
         <a key={ch.id} href={`#era-${ch.id}`} tabIndex={-1} data-rail={ch.id} data-swatch={ch.id}>
           <span className="sr-only">

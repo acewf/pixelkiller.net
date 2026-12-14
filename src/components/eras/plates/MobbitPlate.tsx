@@ -22,7 +22,7 @@ function dots(ch: string) {
  */
 export function MobbitPlate() {
   return (
-    <svg viewBox="-150 -130 300 220" className="pk-plate__svg" aria-hidden="true" focusable="false">
+    <svg viewBox="-150 -130 300 220" className="pk-plate__svg block h-auto w-full" aria-hidden="true" focusable="false">
       <g transform={ISO}>
         <path d={`M${-5 * U} ${2.5 * U}H${2.5 * U}V${-0.55 * U}`} fill="none" stroke={AMBER} strokeOpacity=".7" strokeWidth="2" strokeDasharray="7 5" />
         {BOARD.map((ch, i) => (

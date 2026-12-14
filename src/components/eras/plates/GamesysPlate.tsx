@@ -48,7 +48,7 @@ function Symbol({ kind }: { kind: (typeof ROWS)[number][number] }) {
  */
 export function GamesysPlate() {
   return (
-    <svg viewBox="-150 -100 300 200" className="pk-plate__svg" aria-hidden="true" focusable="false">
+    <svg viewBox="-150 -100 300 200" className="pk-plate__svg block h-auto w-full" aria-hidden="true" focusable="false">
       <g transform={ISO}>
         {BULBS.map(([x, z]) => (
           <circle key={`${x},${z}`} cx={x * U} cy={z * U} r={0.1 * U} fill="#fff6ea" stroke={RED} strokeWidth="1" />

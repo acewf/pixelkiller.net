@@ -23,7 +23,7 @@ const COINS = [
  */
 export function NovabasePlate() {
   return (
-    <svg viewBox="-150 -120 300 220" className="pk-plate__svg" aria-hidden="true" focusable="false">
+    <svg viewBox="-150 -120 300 220" className="pk-plate__svg block h-auto w-full" aria-hidden="true" focusable="false">
       <g transform={ISO}>
         <path d={`M${-1.5 * U} ${-3.4 * U}V${-2.5 * U}H${1.7 * U}`} fill="none" stroke={INK} strokeWidth="1.5" />
         <rect x={-1.66 * U} y={-1.92 * U} width={3.32 * U} height={0.26 * U} fill={BLUE} />

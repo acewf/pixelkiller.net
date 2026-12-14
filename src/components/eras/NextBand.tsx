@@ -36,7 +36,7 @@ export function NextBand({ from, to }: { from: Project; to: Project }) {
         data-swatch={b.id}
         data-light={b.light ? "" : undefined}
         aria-label={wraps ? work.panel.start : work.panel.next}
-        className="pk-era pk-next"
+        className="pk-era pk-next relative"
       >
         <TransitionLink href={`/work/${to.slug}`} slug={to.slug} ret="next" className="pk-next__link shell">
           <span className="pk-next__meta label-mono">

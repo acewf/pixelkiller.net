@@ -40,17 +40,17 @@ export function EraTitle({
   // Lettered: each word (split after a hyphen too) holds its letters together, so a line breaks only between words.
   let i = 0;
   const letters = accent.split(/(?<=[-\s])/).map((word) => (
-    <span key={i} className="pk-word">
+    <span key={i} className="inline-block whitespace-nowrap">
       {[...word].map((c) => (
-        <i key={i} className="pk-l" style={{ "--i": i++ } as CSSProperties}>
+        <i key={i} className="pk-l inline-block not-italic" style={{ "--i": i++ } as CSSProperties}>
           {c === " " ? "\u00a0" : c}
         </i>
       ))}
     </span>
   ));
   return (
-    <Tag id={id} className={`pk-era__title ${className}`.trim()} aria-label={lettered ? text : undefined} data-panel-heading={panel ? "" : undefined}>
-      <span className="pk-era__t">
+    <Tag id={id} className={`pk-era__title mt-4.5 mb-2.5 font-display text-[clamp(44px,6.2vw,96px)] leading-[0.92] font-extrabold font-stretch-118% tracking-[-0.03em] text-balance ${className}`.trim()} aria-label={lettered ? text : undefined} data-panel-heading={panel ? "" : undefined}>
+      <span className="pk-era__t block">
         {before}
         <span className="a">{lettered ? letters : accent}</span>
         {after}
@@ -68,8 +68,10 @@ export function EraHeader({ ch }: { ch: Chapter }) {
   const role = mainRole(ch);
   const decor = work.eras.decor;
   return (
-    <div className="pk-era__head">
-      <p className="pk-era__meta label-mono">
+    // At least a screen tall, its content centred; below 900px the era's object stands in its slot above the header,
+    // and the header follows it in the flow.
+    <div className="pk-era__head flex min-h-svh flex-col justify-center pt-30 pb-14 max-wide:min-h-0 max-wide:justify-start max-wide:pt-5 max-wide:pb-12">
+      <p className="pk-era__meta label-mono flex flex-wrap items-center gap-x-[0.9em] gap-y-0 text-muted">
         <span>
           {work.eras.meta} <b>{pad(ch.n)}</b> / {pad(site.career.chapters.length)}
         </span>
@@ -78,7 +80,7 @@ export function EraHeader({ ch }: { ch: Chapter }) {
       </p>
       <EraTitle era={ch.id} text={ch.title} accent={ch.accent} id={`era-${ch.id}-title`} className="reveal" />
       {ch.id === "ledger" && (
-        <p className="pk-era__chip label-mono" aria-hidden="true">
+        <p className="pk-era__chip label-mono mt-1 inline-flex items-center gap-2.5 self-start px-2.5 py-[7px]" aria-hidden="true">
           {fill(work.eras.toys.ledger.chip, { block: group(LEDGER_BLOCK) })}
         </p>
       )}
@@ -86,18 +88,18 @@ export function EraHeader({ ch }: { ch: Chapter }) {
         // The text is a CSS `content` (not a node): the run is wider than the strip, and axe measures contrast at the
         // centre of a text node's box, which lies in the clipped part, over whatever the era has behind it.
         <p
-          className="pk-adstrip label-mono"
+          className="pk-adstrip label-mono mt-1.5 mb-1 overflow-hidden bg-ink py-1.5 font-bold whitespace-nowrap text-ground"
           aria-hidden="true"
           data-speak={Array.from({ length: 4 }, () => decor.adSpeak).join(" ")}
         />
       )}
-      <p className="pk-era__role">
+      <p className="pk-era__role mt-3 mb-1.5 text-[clamp(18px,1.6vw,22px)] leading-[1.15] font-bold font-stretch-110%">
         {role.org !== ch.title && <>{role.org} </>}
         <span>{role.title}</span>
       </p>
-      <p className="pk-era__remit reveal">{role.remit}</p>
+      <p className="reveal mt-3 max-w-[34em] text-[19px] leading-[1.5] text-pretty text-ink-soft">{role.remit}</p>
       {alsoRoles(ch).map((r) => (
-        <p key={r.id} className="pk-era__also">
+        <p key={r.id} className="pk-era__also mt-3.5 max-w-[60ch] text-[14px] leading-[1.55] text-pretty text-muted">
           <span className="pk-era__also-label label-mono">{work.eras.also} ·</span>{" "}
           <b>{r.org}</b>, {r.title}, {formatRange(r.start, r.end, months, roles.present)}. {r.remit}
         </p>

@@ -62,10 +62,10 @@ export default async function ProjectPanel({ params }: { params: Promise<Params>
           data-era={ch.id}
           data-swatch={ch.id}
           data-light={ch.light ? "" : undefined}
-          className="pk-era pk-project"
+          className="pk-era pk-project relative"
         >
           <div className="shell pk-project__grid">
-            <div className="pk-project__head">
+            <div className="pk-project__head @container min-w-0">
               <TransitionLink
                 href="/"
                 back
@@ -74,7 +74,7 @@ export default async function ProjectPanel({ params }: { params: Promise<Params>
                 <ArrowRight className="pk-arrow size-3.5 -scale-x-100" />
                 {work.panel.back}
               </TransitionLink>
-              <p className="pk-era__meta label-mono">
+              <p className="pk-era__meta label-mono flex flex-wrap items-center gap-x-[0.9em] gap-y-0 text-muted">
                 <span>
                   {work.eras.meta} <b>{pad(ch.n)}</b> / {pad(career.chapters.length)}
                 </span>
