@@ -398,11 +398,15 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
     copy.removeAttribute("inert");
   };
 
-  /** A copy of `original` with its canvases' pixels, and a box where a frame or a media element was. */
-  const deepCopy = (original: HTMLElement): HTMLElement => {
+  /**
+   * A copy of `original` with its canvases' pixels, and a box where a frame or a media element was. `freeze`: the page that
+   * leaves, whose scroll-driven animations show what the visitor sees (the page that arrives has only just been scrolled
+   * into place, and its timelines may not have caught up: frozen, its rows would copy as invisible).
+   */
+  const deepCopy = (original: HTMLElement, freeze: boolean): HTMLElement => {
     if (original.matches(HAZARDS)) return boxLike(original);
     const copy = original.cloneNode(true) as HTMLElement;
-    freezeScrollDriven(original, copy);
+    if (freeze) freezeScrollDriven(original, copy);
     // Canvases (the cube) do not clone their pixels: copy them into the clone's canvases.
     const from = [...(original.matches("canvas") ? [original] : []), ...original.querySelectorAll("canvas")] as HTMLCanvasElement[];
     const to = [...(copy.matches("canvas") ? [copy] : []), ...copy.querySelectorAll("canvas")] as HTMLCanvasElement[];
@@ -465,9 +469,9 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
       else if (original.matches("main")) {
         const shell = original.cloneNode(false) as HTMLElement;
         scrub(shell);
-        for (const section of original.children) shell.append(offscreen(section, height) ? boxLike(section) : deepCopy(section as HTMLElement));
+        for (const section of original.children) shell.append(offscreen(section, height) ? boxLike(section) : deepCopy(section as HTMLElement, kind === "leaving"));
         inner.append(shell);
-      } else inner.append(deepCopy(original));
+      } else inner.append(deepCopy(original, kind === "leaving"));
     }
     for (const el of hovered) el.removeAttribute("data-pk-hover");
     anchor?.removeAttribute(ANCHOR);
