@@ -1900,8 +1900,13 @@ html[data-tier="css"] {
     scroll-margin-top: calc(var(--pk-band) + 12px);
   }
 
-  body:has(.pk-era-stage[data-stage="on"]) #work .pk-era > .shell {
+  /* The padding does not wait for the stage: added when it turns on, it pushed every era down 36px after a deep link had
+     landed (Firefox does not anchor the scroll across it). */
+  html:not([data-tier="css"]) #work .pk-era > .shell {
     padding-block: 12px 24px;
+  }
+
+  body:has(.pk-era-stage[data-stage="on"]) #work .pk-era > .shell {
     background: color-mix(in srgb, var(--pk-era-ground) 92%, transparent);
     mask-image: linear-gradient(to bottom, transparent calc(var(--pk-cut) - 24px), #000 var(--pk-cut), #000 calc(100% - 24px), transparent);
   }
