@@ -3360,7 +3360,7 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 /* 08 Pkage: the type steps between Archivo's narrowest and widest on the beat, with a neon glow; the player's loop strip. */
 .pk-era[data-era="pkage"] .pk-era__title {
   font-stretch: 125%;
-  text-shadow: 0 0 calc(var(--w) * 22px) color-mix(in srgb, var(--acc) 55%, transparent);
+  text-shadow: 0 0 calc(var(--w) * 22px) color-mix(in srgb, var(--acc) 38%, transparent);
 }
 
 .pk-era[data-era="pkage"] .pk-toy {
