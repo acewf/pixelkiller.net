@@ -18,7 +18,7 @@ interface Fig {
   say(done: boolean): void;
   /** The button's text: its alternative while `on`. */
   label(on: boolean): void;
-  /** Runs once, the first time half the figure is on screen. */
+  /** Runs once, the first time 40% of the figure is on screen. */
   onFirstView?: () => void;
   /** A timer and a listener that the cleanup removes. */
   later(fn: () => void, ms: number): void;
@@ -260,6 +260,8 @@ function killFig(fig: Fig) {
     if (dead || (x >= 0 && y >= 0 && x <= box.width && y <= box.height)) press(x, y);
   };
   fig.listen(stage, "pointerdown", click);
+  // On first view the tile breaks once, and the figure waits dead (its hollow cracked) for a press to restore it.
+  if (!fig.still) fig.onFirstView = () => press();
   fig.cleanups.push(() => {
     for (const a of running) a.cancel();
   });
@@ -337,14 +339,14 @@ export function mountCraft(section: HTMLElement): () => void {
         const fig = figs.find((f) => f.frame === entry.target);
         if (!fig) continue;
         fig.seen = entry.isIntersecting;
-        if (entry.intersectionRatio >= 0.5 && fig.onFirstView) {
+        if (entry.intersectionRatio >= 0.4 && fig.onFirstView) {
           const first = fig.onFirstView;
           fig.onFirstView = undefined;
           first();
         }
       }
     },
-    { threshold: [0, 0.5] },
+    { threshold: [0, 0.4] },
   );
 
   for (const frame of section.querySelectorAll<HTMLElement>("[data-fig]")) {

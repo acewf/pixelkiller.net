@@ -32,7 +32,7 @@ export function EraCorridor({ from, to }: { from: Chapter; to: Chapter | null })
           from={eraYear(from)}
           to={eraYear(to)}
           line={`${work.eras.meta} ${pad(to.n)} / ${pad(career.chapters.length)}${place ? ` · ${place}` : ""}`}
-          color={numeralColor(to, ramp)}
+          color={numeralColor(to, ramp, from)}
           spot={ramp?.dir ?? "plain"}
         />
       )}

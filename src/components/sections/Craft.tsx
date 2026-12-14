@@ -29,7 +29,7 @@ export function Craft() {
             <li
               key={item.id}
               id={`craft-${item.id}`}
-              className="reveal grid gap-x-12 gap-y-7 border-t border-line/14 py-9 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:py-12"
+              className="reveal grid gap-x-12 gap-y-7 border-t border-line/14 py-9 md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] md:py-12"
             >
               <div className="flex flex-col gap-6 md:gap-8">
                 <p className="font-mono text-[clamp(26px,3.6vw,52px)] leading-[1.05] font-medium tracking-[-0.03em] text-accent [overflow-wrap:anywhere] text-balance">
