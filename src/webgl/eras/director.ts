@@ -25,7 +25,7 @@ import { chromeState } from "@/components/chrome/chromeState";
 import { backClock, KILL_EVENT, type KillDetail } from "@/motion/kill";
 import { eraCrossfade, kill as killTokens } from "@/motion/tokens";
 import { RAMP_INSET, type Rgb } from "@/theme/eras";
-import { createLadder } from "../core/ladder";
+import { createLadder, LOAD_QUIET_MS } from "../core/ladder";
 import { createGpuTimer } from "../core/gpuTimer";
 import { linkProgram, uniformLocations } from "../core/program";
 import type { createStage, Stage, StageFrame } from "../core/stage";
@@ -411,6 +411,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             slot.module = mod;
             slot.full = full;
             slot.seep = seep;
+            quietUntil = performance.now() + LOAD_QUIET_MS;
             slot.ext.lead = mod.lead;
             slot.ext.tail = mod.tail;
             slot.props = mod.props?.(env.props) ?? null;
@@ -474,9 +475,11 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             ms.parts[lod] = parts;
             const drawn = spec.draw.map((n) => parts.find((q) => q.name === n)).filter((q): q is GlbPart => !!q);
             ms.sets[lod] = pass.load([m.toEraMesh(drawn).mesh], drawn.map((q) => spec.gates?.[q.name]), drawn.map((q) => spec.glow?.[q.name]));
+            quietUntil = performance.now() + LOAD_QUIET_MS;
             idle(() => {
               if (disposed) return;
               modelCut(slot, lastNarrow ?? false);
+              quietUntil = performance.now() + LOAD_QUIET_MS;
               wake();
             });
           })
@@ -1020,7 +1023,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         lastLadder = f.time;
         // Not while the hero's cube is drawn: those frames run at the cube's ratio, which the ladder does not set, and a
         // step down mid-fold would change the resolution under the hand-off.
-        if (!f.still && !pinned && !heroRatio && (quality > 0 || ladder.trialing) && gap > 0) {
+        // Nor just after a module, a model or a cut has landed: a one-time load's hitch is not what the scene costs.
+        if (performance.now() < quietUntil) ladder.reset();
+        else if (!f.still && !pinned && !heroRatio && (quality > 0 || ladder.trialing) && gap > 0) {
           const verdict = ladder.push({ interval: gap, cpu: performance.now() - t0, gpu: gpu.latest }, quality > 0);
           if (verdict === "down" && quality > 0) quality = sessionQuality = (quality - 1) as QualityLevel;
           else if (verdict === "up" && quality < 2) quality = sessionQuality = (quality + 1) as QualityLevel;
@@ -1030,6 +1035,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         return more ? undefined : false;
       };
       let lastLadder = 0;
+      let quietUntil = 0;
 
       // The test hook (`?perf` only) is its own chunk: no page without the flag downloads it.
       if (options.perf) {

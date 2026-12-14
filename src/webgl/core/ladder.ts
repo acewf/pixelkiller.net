@@ -38,6 +38,12 @@ export const PAUSE_GAP = 0.25;
 export const TRIAL_INTERVAL_MS = 24;
 /** A trial is kept only if the median interval falls to this share of what it was, or less. */
 export const TRIAL_GAIN = 0.8;
+/**
+ * After a one-time load lands (an era's module linked, its model uploaded or cut), the ladder does not judge for this
+ * long (ms): on a phone those hitches came in the windows that stepped a capable device down to Q1, and they are not
+ * what the scene costs.
+ */
+export const LOAD_QUIET_MS = 600;
 
 const mean = (values: readonly number[]) => values.reduce((a, b) => a + b, 0) / values.length;
 
