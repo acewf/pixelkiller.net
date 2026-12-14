@@ -59,7 +59,7 @@ export function boardBits(ticket: number, scroll: number): Int32Array {
 }
 
 const AMB: Rgb = [1, 0.69, 0];
-const KG: Rgb = [0.33, 0.41, 0.42];
+const KG: Rgb = [0.4, 0.35, 0.27];
 
 const HEAD = /* glsl */ `
 uniform int uBoard[18];
@@ -77,7 +77,7 @@ float mbD(vec3 q){
 
 /**
  * Under a run of text (phones) the floor goes back to the era's plain ground first: the orange era number on this
- * teal ground has the least room of any text on the page (5.1:1 at full tint), and the grid's lines took it under
+ * warm ground has the least room of any text on the page (5.1:1 at full tint), and the grid's lines took it under
  * 4.5. Then amber LEDs at the crossings, chasing toward the plan, brighter by the pointer; the queue line to the kiosk.
  */
 const SEEP = /* glsl */ `
@@ -115,7 +115,7 @@ const OBJECT = /* glsl */ `
       vec3 n = normalize(e.xyy * mbD(hq + e.xyy) + e.yyx * mbD(hq + e.yyx) + e.yxy * mbD(hq + e.yxy) + e.xxx * mbD(hq + e.xxx));
       zHit = tt * dot(rd, uF);
       vec2 ci = floor(hp + 1.5), f = fract(hp + 1.5), l = f - 0.5;
-      vec3 c = vec3(0.04, 0.065, 0.068);
+      vec3 c = vec3(0.075, 0.06, 0.03);
       if (n.y > 0.7) {
         vec2 dg = (l + vec2(0.2625, 0.3675)) / 0.105; ivec2 di = ivec2(floor(dg));
         if (ci.x + 2.0 - ci.y < 0.5) {
@@ -141,7 +141,7 @@ const OBJECT = /* glsl */ `
 export function mobbitVoxels(narrow: boolean, cut?: readonly EraPiece[][]): { inn: Vox[] } {
   const kit = createKit(narrow, 2012);
   const fly = rgbs(palette.flight);
-  const tiles = planPieces(kit, 0.86, 0.06, 0.03, () => [0.04, 0.065, 0.068], fly).map((v) => ({ ...v, part: "display tile" }));
+  const tiles = planPieces(kit, 0.86, 0.06, 0.03, () => [0.075, 0.06, 0.03], fly).map((v) => ({ ...v, part: "display tile" }));
   return { inn: [...tiles, ...(cut ? toVox(cut[0], kit, fly) : [])] };
 }
 

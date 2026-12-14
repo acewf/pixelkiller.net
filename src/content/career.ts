@@ -460,7 +460,7 @@ export const career: Career = {
     { id: "gamesys", n: 4, name: "Gamesys", title: "Gamesys", accent: "Gamesys", roles: ["gamesys"], also: [], light: false },
     { id: "nutri-ventures", n: 5, name: "The Hotel", title: "The Hotel", accent: "The Hotel", roles: ["the-hotel"], also: ["euro-m"], light: true },
     { id: "mobbit", n: 6, name: "Mobbit", title: "Mobbit", accent: "Mobbit", roles: ["mobbit"], also: ["freelance"], light: false },
-    { id: "leo-burnett", n: 7, name: "Leo Burnett", title: "Leo Burnett", accent: "Burnett", roles: ["leo-burnett"], also: ["havas"], light: false },
+    { id: "leo-burnett", n: 7, name: "Leo Burnett", title: "Leo Burnett", accent: "Burnett", roles: ["leo-burnett"], also: ["havas"], light: true },
     { id: "pkage", n: 8, name: "Pkage", title: "Pkage", accent: "Pkage", roles: ["pkage"], also: [], light: false },
     { id: "novabase", n: 9, name: "Novabase", title: "Novabase", accent: "Novabase", roles: ["novabase"], also: [], light: true },
   ],

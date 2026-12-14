@@ -18,9 +18,9 @@ import Part
 from lib import Model, box, cbox, chamfer, cyl_ax, ellipsoid, lathe, loft, orient, rbox, rot, scaled, seg, spline_prism_xz
 
 GRAPHITE = "#2a2a2a"
-TABLE_DARK = "#1c1c1e"
+TABLE_DARK = "#0e0e0e"
 YELLOW = "#ffe600"
-PINK = "#ff5c8a"
+PINK = "#ff3d8b"
 WHITE = "#f4f4f2"
 UPPER = "#d8dade"
 LINING = "#3a3a40"

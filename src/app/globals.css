@@ -1612,9 +1612,22 @@ html[data-tier="css"] {
   --acc: #17703a;
   --acc2: #a82c0b;
 }
-[data-era="mobbit"] { --acc: #ffb000; --acc2: #ff8a7a; --pk-muted: #9cc4bb; }
-[data-era="leo-burnett"] { --acc: #ffe600; --acc2: #ff5c8a; --pk-muted: #a8a8a8; }
-[data-era="pkage"] { --acc: #ff6fe0; --acc2: #c6ff00; --pk-muted: #c2a6da; }
+[data-era="mobbit"] { --acc: #ffb000; --acc2: #ff8a7a; --pk-muted: #c9b48a; }
+[data-era="leo-burnett"] {
+  color-scheme: light;
+  --pk-ground: #ffe600;
+  --pk-ink: #0b0b0b;
+  --pk-ink-soft: #262300;
+  --pk-ink-quiet: #262300;
+  --pk-muted: #3b3700;
+  --pk-faint: #3b3700;
+  --pk-line: #0b0b0b;
+  --pk-accent: #b00048;
+  --pk-on-accent: #ffe600;
+  --acc: #0b0b0b;
+  --acc2: #ff3d8b;
+}
+[data-era="pkage"] { --acc: #ff2ea6; --acc2: #c6ff00; --pk-muted: #d9a3c8; }
 [data-era="novabase"] {
   color-scheme: light;
   --pk-ground: #eef2f7;
@@ -3329,7 +3342,7 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 }
 
 .pk-era[data-era="mobbit"] .pk-toy {
-  --on-acc: #06272b;
+  --on-acc: #14110a;
 }
 
 .pk-tickets {
@@ -3365,7 +3378,7 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   font-size: 15px;
 }
 
-/* 07 Leo Burnett: giant white capitals with a faux slant; a strip of ad-speak runs under the title as the page scrolls. */
+/* 07 Leo Burnett: a billboard (spec #28, 4.10; ground #ffe600): giant black capitals with a faux slant, the accent word on a pink sticker; a black strip of ad-speak in yellow runs under the title as the page scrolls. */
 .pk-era[data-era="leo-burnett"] .pk-era__title {
   text-transform: uppercase;
   font-weight: 900;
@@ -3384,6 +3397,10 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 
 .pk-era[data-era="leo-burnett"] .pk-era__title .a {
   color: var(--pk-ink);
+  background: var(--acc2);
+  padding: 0 0.1em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
 .pk-adstrip {
@@ -3393,8 +3410,8 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   font-weight: 700;
   letter-spacing: 0.12em;
   white-space: nowrap;
-  color: #0d0d0d;
-  background: var(--acc);
+  color: var(--pk-ground);
+  background: var(--pk-ink);
   opacity: var(--w);
 }
 
@@ -3403,17 +3420,17 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 }
 
 .pk-era[data-era="leo-burnett"] .pk-toy {
-  --on-acc: #0d0d0d;
+  --on-acc: var(--pk-ground);
 }
 
 /* 08 Pkage: the type steps between Archivo's narrowest and widest on the beat, with a neon glow; the player's loop strip. */
 .pk-era[data-era="pkage"] .pk-era__title {
   font-stretch: 125%;
-  text-shadow: 0 0 calc(var(--w) * 22px) color-mix(in srgb, var(--acc) 55%, transparent);
+  text-shadow: 0 0 calc(var(--w) * 22px) color-mix(in srgb, var(--acc) 38%, transparent);
 }
 
 .pk-era[data-era="pkage"] .pk-toy {
-  --on-acc: #1b0033;
+  --on-acc: #2a0026;
 }
 
 .pk-preload {

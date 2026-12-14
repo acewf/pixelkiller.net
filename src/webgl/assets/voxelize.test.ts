@@ -80,7 +80,7 @@ describe("voxelize, coarse cuts (below 900 px)", () => {
   it("gives a coarse piece the colour covering most of its surface, not a small detail's accent", () => {
     // The turntable's rim carries sixteen small yellow and pink ticks; its pieces are the platter's and rim's greys.
     const table = voxelize(leo, { count: 26, exact: true, parts: ["turntable"] });
-    expect(table.filter((p) => ["ffe600", "ff5c8a"].includes(hex(p)))).toEqual([]);
+    expect(table.filter((p) => ["ffe600", "ff3d8b"].includes(hex(p)))).toEqual([]);
   });
 
   it("keeps a coarse piece as thin as the matter it holds, and never curves one larger than the cap", () => {
