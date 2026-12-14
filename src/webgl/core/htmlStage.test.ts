@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { voxelShaders } from "../renderers/pixelKill";
 import { texturedKit } from "../renderers/pixelKillTextured";
-import { ASSEMBLE_FLOOR, assembleSpan, COVER_FLOOR, coverMs, END_GAP, ditherShare, mipLevel } from "./htmlStage";
+import { ASSEMBLE_FLOOR, assembleSpan, COVER_FLOOR, coverMs, END_GAP, ditherShare, mipLevel, TITLE_HOLD, TITLE_SETTLE, titleHold } from "./htmlStage";
 
 describe("mipLevel", () => {
   it("reads the level whose texel is one voxel cell", () => {
@@ -83,5 +83,26 @@ describe("the voxel shaders", () => {
       expect(voxelShaders().vertex).toContain(marker);
       expect(voxelShaders(texturedKit).vertex).toContain(marker);
     }
+  });
+});
+
+describe("titleHold", () => {
+  const D = 900;
+  it("lands the title a hold and a settle before the assemble ends", () => {
+    expect(titleHold(0, D)!.from).toBeCloseTo((D - TITLE_HOLD - TITLE_SETTLE) / D, 9);
+  });
+  it("shivers only during the hold, changing every other frame, and is still for the last frames", () => {
+    const start = D - TITLE_HOLD - TITLE_SETTLE;
+    expect(titleHold(start - 1, D)!.jitter).toBe(0);
+    const a = titleHold(start + 1, D)!.jitter;
+    const b = titleHold(start + 40, D)!.jitter;
+    expect(a).toBeGreaterThan(0);
+    expect(b).toBeGreaterThan(0);
+    expect(b).not.toBe(a);
+    expect(titleHold(D - TITLE_SETTLE + 1, D)!.jitter).toBe(0);
+    expect(titleHold(D, D)!.jitter).toBe(0);
+  });
+  it("does not hold in an assemble too short for it", () => {
+    expect(titleHold(0, 300)).toBeNull();
   });
 });

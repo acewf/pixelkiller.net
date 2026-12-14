@@ -778,14 +778,14 @@ html[style*="--ro-ground"] .pk-hud::before {
 }
 
 @media (hover: hover) {
-  .pk-link:hover {
+  .pk-link:is(:hover, [data-pk-hover]) {
     color: var(--pk-accent);
     background-position: 0 calc(50% + 0.78em);
   }
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .pk-link:hover {
+  .pk-link:is(:hover, [data-pk-hover]) {
     background-size: 100% var(--pk-ul);
   }
 }
@@ -806,8 +806,8 @@ html[style*="--ro-ground"] .pk-hud::before {
     translate: 8px 0;
   }
 
-  .pk-link:hover .pk-arrow--ne,
-  .pk-row:hover .pk-arrow--ne {
+  .pk-link:is(:hover, [data-pk-hover]) .pk-arrow--ne,
+  .pk-row:is(:hover, [data-pk-hover]) .pk-arrow--ne {
     translate: 6px -6px;
   }
 }
@@ -912,13 +912,13 @@ html[style*="--ro-ground"] .pk-hud::before {
 }
 
 @media (hover: hover) {
-  .pk-row:hover::before,
+  .pk-row:is(:hover, [data-pk-hover])::before,
   .pk-row:focus-within::before {
     transform: scaleX(1);
     transform-origin: 0 50%;
   }
 
-  .pk-row:hover .pk-sq,
+  .pk-row:is(:hover, [data-pk-hover]) .pk-sq,
   .pk-row:focus-within .pk-sq {
     background: var(--pk-accent);
   }
@@ -935,8 +935,38 @@ html[style*="--ro-ground"] .pk-hud::before {
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .pk-row:hover .pk-row-title,
+  .pk-row:is(:hover, [data-pk-hover]) .pk-row-title,
   .pk-row:focus-within .pk-row-title {
+    translate: 14px 0;
+  }
+}
+
+/* The press is acknowledged on the next frame, before the kill has a pixel to show: the row inverts to its era's
+   accent (its text takes the era's ground) and its square in the plan drops 6px. `data-pk-press` is set by the
+   transition controller and cleared when the run ends; the hic snapshot copies it, so the shatter starts from it.
+   `html .pk-era` outranks the eras' own row grounds (Nutri's card). */
+html .pk-era .pk-row[data-pk-press] {
+  background: var(--acc);
+  box-shadow: 0 0 0 10px var(--acc);
+  color: var(--on-acc);
+}
+
+.pk-row[data-pk-press] * {
+  color: inherit;
+}
+
+.pk-row[data-pk-press] .pk-sq {
+  border-color: currentColor;
+  background: currentColor;
+}
+
+.pk-row[data-pk-press]::before {
+  transform: none;
+  background: currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-row[data-pk-press] .pk-row-title {
     translate: 14px 0;
   }
 }
@@ -1270,11 +1300,20 @@ html[data-cell-drag] * {
   border-color: color-mix(in srgb, var(--pk-ink) 14%, transparent);
 }
 
-/* A killed cell stays in the plan, hollow like the cube's wire frame; it still opens its panel. */
+/* A killed cell stays in the plan, cracked and dark: spent, not empty (the never-filled cells are the hollow ones).
+   It still opens its panel. The crack is a mask on ::before (::after is the hit target). */
 .pk-plan__cell--project[data-dead] {
-  border-style: dashed;
-  border-color: color-mix(in srgb, var(--pk-ink) 24%, transparent);
-  background: transparent;
+  border-color: color-mix(in srgb, var(--pk-ink) 30%, transparent);
+  background: color-mix(in srgb, #000 55%, var(--pk-ground));
+}
+
+.pk-plan__cell--project[data-dead]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--pk-ink) 62%, transparent);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4 0 6.5 5 5 8 8.5 10.5 8 14M6.5 5 10.5 3.5 14 4.5M8.5 10.5 12 12' fill='none' stroke='%23000' stroke-width='1.1'/%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
 }
 
 .pk-plan__cell--reserved {
@@ -1306,6 +1345,22 @@ html[data-cell-drag] * {
 @media (prefers-reduced-motion: reduce) {
   .pk-plan__cell {
     transition: none;
+  }
+}
+
+/* The pressed project's square (a plan click, or its row's): it takes the accent and drops 6px (see .pk-row[data-pk-press]). */
+.pk-plan__cell--project[data-pk-press] {
+  border-color: var(--pk-accent);
+  background: var(--pk-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-plan__cell--project[data-pk-press] {
+    translate: 0 6px;
+    transition:
+      translate var(--pk-dur-1) var(--pk-ease-snap),
+      background-color var(--pk-dur-1) var(--pk-ease-out),
+      border-color var(--pk-dur-1) var(--pk-ease-out);
   }
 }
 

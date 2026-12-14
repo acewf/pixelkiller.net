@@ -102,9 +102,23 @@ let currentPath = typeof location === "undefined" ? "/" : location.pathname;
 let lastPress: { x: number; y: number; at: number } | null = null;
 /** The elements this controller made inert, so finishing never frees one it did not hold. */
 const held = new Set<HTMLElement>();
+/** The row and plan square showing the press (`data-pk-press`) until the run ends. */
+const pressed = new Set<HTMLElement>();
+
+/** When the browser's Back (or Forward) had the stage copy the page it is leaving (`capture`); 0 when it did not. */
+let poppedAt = 0;
+/** A capture older than this is not the one for the route change that follows. */
+const CAPTURE_FRESH = 500;
 
 if (typeof window !== "undefined") {
   window.addEventListener("pointerdown", (e) => (lastPress = { x: e.clientX, y: e.clientY, at: performance.now() }), { capture: true, passive: true });
+  // The browser's Back or Forward: the router swaps the page in a later task, so this is the last moment the page that is
+  // leaving can be copied. A stage that can (hic) copies it now and shatters it when the route changes (revealAfterPop).
+  window.addEventListener("popstate", () => {
+    poppedAt = 0;
+    if (active || location.pathname === currentPath || modeFor() === "cut") return;
+    if (driver?.overlaps && driver.capture?.()) poppedAt = performance.now();
+  });
 }
 
 /** The overlay stage registers its curtain here (and removes it with null). */
@@ -196,6 +210,33 @@ function interactive(): HTMLElement[] {
       "body > :not(script):not(canvas):not(next-route-announcer):not([aria-hidden='true']):not([data-pk-keep])",
     ),
   ];
+}
+
+/** The transition link the visitor pressed: the one under the last pointer press, or the focused one (a key). */
+function pressedLink(): HTMLElement | null {
+  const recent = lastPress && performance.now() - lastPress.at < killTokens.clickWindow;
+  const at = recent ? document.elementFromPoint(lastPress!.x, lastPress!.y) : document.activeElement;
+  return at?.closest<HTMLElement>("a[data-transition-link]") ?? null;
+}
+
+/**
+ * Acknowledges the press on the next frame, long before the kill has a pixel to show: the pressed link's row (or the
+ * link itself) and the project's square in the plan take `data-pk-press` (globals.css: the row inverts to its era's
+ * accent, the square drops 6px). `finish` clears it.
+ */
+function acknowledgePress(slug: string | null | undefined): void {
+  const link = pressedLink();
+  if (link) pressed.add(link.closest<HTMLElement>(".pk-row") ?? link);
+  if (slug) {
+    const cells = document.querySelectorAll<HTMLElement>(`a[data-plan-cell]:is([href="/work/${slug}"], [href^="/work/${slug}?"])`);
+    for (const cell of cells) pressed.add(cell);
+  }
+  for (const el of pressed) el.setAttribute("data-pk-press", "");
+}
+
+function clearPress(): void {
+  for (const el of pressed) el.removeAttribute("data-pk-press");
+  pressed.clear();
 }
 
 /** Makes the page inert, remembering which elements it changed. Safe to call again after a swap. */
@@ -353,6 +394,7 @@ function finish(): void {
   window.clearTimeout(endTimer);
   flight(null);
   releaseInert();
+  clearPress();
   active = false;
   slow = false;
   settle?.stop();
@@ -410,6 +452,7 @@ export function transition(input: TransitionRequest, { native = false } = {}): O
   const mine = ++gen;
   const live = () => gen === mine;
   active = true;
+  acknowledgePress(request.slug);
   const d = driverFor(mode);
   const { coverMs: sequential, openMs } = timing(mode);
   const total = sequential + openMs;
@@ -551,14 +594,21 @@ function revealAfterPop(from: string, to: string): void {
     focusLanding(to);
     return;
   }
-  const { openMs } = timing(mode);
+  const { coverMs, openMs } = timing(mode);
+  // The stage copied the page that left (popstate): it shatters and the new page assembles over it, the whole kill, as a
+  // link's Back plays it. Otherwise the closed curtain falls away in the opening half.
+  const captured = poppedAt > 0 && performance.now() - poppedAt < CAPTURE_FRESH;
+  poppedAt = 0;
+  const total = captured ? coverMs + openMs : openMs;
+  const startedAt = performance.now();
   const options: CurtainOptions = {
     origin: [window.innerWidth / 2, window.innerHeight / 2],
     dir: from !== "/" && to === "/" ? -1 : 1,
-    duration: openMs,
+    duration: captured ? (mode === "curtain" ? total * killTokens.shatterEnd : coverMs) : openMs,
     accent: lastSlug != null && lastSlug === accentSlug,
     dither: mode === "dither",
   };
+  const notBefore = captured ? startedAt + (mode === "curtain" ? total * killTokens.assembleAt : coverMs) : undefined;
   // The home page is back (browser Back): its environment returns as the page assembles.
   if (mode === "curtain" && from !== "/" && to === "/") {
     if (d.overlaps) startBack(SETTLED_BACK);
@@ -572,20 +622,22 @@ function revealAfterPop(from: string, to: string): void {
   d.close(options);
   watchdog = window.setTimeout(() => {
     if (live()) cancel();
-  }, openMs * WATCHDOG_FACTOR + killTokens.settleCap);
+  }, total * WATCHDOG_FACTOR + killTokens.settleCap);
   void (async () => {
     try {
       await raf2();
       if (!live()) return;
       scrollForLanding(to);
       flight("open");
-      const uncovering = Promise.resolve(d.uncover({ ...options, deadline: performance.now() + openMs }));
+      const now = performance.now();
+      const duration = captured ? Math.max(startedAt + total - now, killTokens.openFloor) : openMs;
+      const uncovering = Promise.resolve(d.uncover({ ...options, duration, deadline: now + duration, notBefore }));
       endTimer = window.setTimeout(() => {
         releaseAfter(d, uncovering, live, () => {
           finish();
           focusLanding(to);
         });
-      }, openMs);
+      }, duration);
       await uncovering;
     } catch {
       if (live()) cancel();

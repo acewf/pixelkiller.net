@@ -57,8 +57,17 @@ export interface CurtainDriver {
   cover(options: CurtainOptions): Promise<boolean>;
   /** Opens it. Resolves when the page is clear (at once after a cut). */
   uncover(options: CurtainOptions): Promise<void>;
-  /** Shows the closed curtain immediately, before the next paint (Back arrived through the browser). */
+  /**
+   * Shows the closed curtain immediately, before the next paint (Back arrived through the browser). After a `capture`, it
+   * plays the shatter of the captured page for `duration` instead, as a link's Back does.
+   */
   close(options: CurtainOptions): void;
+  /**
+   * Optional (the hic stage): copies the page as it is now, the moment the browser's Back or Forward is pressed and before
+   * the router swaps it, and holds it as the first frame of a shatter for the `close` that follows. True when a copy is on
+   * its way; a capture that no `close` claims is dropped.
+   */
+  capture?(): boolean;
   /** Stops any run and clears the canvas (a bfcache restore, a safety timeout). */
   reset(): void;
 }

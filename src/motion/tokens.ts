@@ -134,7 +134,7 @@ export const kill = {
   first: 1500,
   later: 1100,
   /** Share of the total the curtain takes to close; the rest is the new page assembling. */
-  coverShare: 0.5,
+  coverShare: 0.4,
   /**
    * With a driver that overlaps the halves (the html-in-canvas tier): the shatter runs until this share of the total
    * (1,100 of 1,500 ms, spec 11 choreography 3), starting at the lead, and the new page assembles from `assembleAt`
