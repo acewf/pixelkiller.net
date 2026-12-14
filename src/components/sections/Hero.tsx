@@ -1,17 +1,58 @@
 import { site } from "@/content/site";
-import { PARTICLE_COUNT } from "@/webgl/renderers/particles";
+import { rgbToCss } from "@/theme/eras";
+import { cellColours } from "@/webgl/scene/cellColours";
 import { ArrowRight } from "../icons";
-import { HeroScene } from "../scene/HeroScene";
-import { pad } from "../SectionLabel";
+import { CubeStage } from "../scene/CubeStage";
+import { PlanView } from "../scene/PlanView";
+import { ScoreCube } from "../scene/ScoreCube";
 
-const EASE = "ease-[cubic-bezier(.2,.7,.1,1)]";
+/**
+ * The css tier's plan grid while it loads: the cube seen from above, nine columns, each flashing as it fills in the
+ * era colour of its topmost project, or in ink with none (#28).
+ */
+const colours = cellColours();
+const PLAN_SQUARES = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((column) => {
+  const c = [18, 9, 0].map((layer) => colours[layer + column]).find(Boolean);
+  return { column, style: { "--c": c ? rgbToCss(c) : "var(--pk-ink)" } as React.CSSProperties };
+});
 
 export function Hero() {
   const { hero } = site;
   return (
-    <HeroScene labelledBy="hero-title">
-      <div className="shell relative z-[2] flex flex-1 flex-col justify-end pt-[168px] pb-[52px]">
-        <p className="fade-in label-mono mb-[22px] text-muted">{hero.eyebrow}</p>
+    <section
+      id="top"
+      aria-labelledby="hero-title"
+      className="relative flex min-h-[max(860px,100svh)] flex-col overflow-hidden bg-ground max-[720px]:min-h-[max(960px,100svh)]"
+    >
+      {/* The WebGL tiers draw the cube on one fixed canvas under the type, over the era stage's floor. */}
+      <CubeStage />
+      <div
+        aria-hidden="true"
+        className="pk-hero-fade pointer-events-none absolute inset-x-0 bottom-0 h-[300px] bg-linear-to-b from-ground/0 to-ground/86"
+      />
+      {/* Shown only in the css tier (globals.css); the WebGL tiers draw the cube instead. */}
+      <div aria-hidden="true" className="css-hero">
+        <div className="css-hero__stage">
+          <div className="css-hero__grid">
+            <div className="css-hero__glow" />
+            <div className="css-hero__floor" />
+            <div className="css-hero__pool" />
+            <div className="css-hero__shadow" />
+          </div>
+          <div className="css-hero__front">
+            <div className="css-hero__plan">
+              {PLAN_SQUARES.map(({ column, style }) => (
+                <span key={column} data-plan-square style={style} />
+              ))}
+            </div>
+            <ScoreCube variant="index" className="css-hero__cube" />
+          </div>
+        </div>
+      </div>
+      <div className="shell relative z-[2] flex flex-1 flex-col justify-end pt-[168px] pb-[104px]">
+        {/* Below 900 px the cube stands here, above the type, and scrolls away with the hero (CubeStage, eras/fold). */}
+        <div className="pk-slot pk-slot--hero" data-slot="hero" aria-hidden="true" />
+        <p data-hero-safe className="fade-in label-mono mb-[22px] w-fit text-muted">{hero.eyebrow}</p>
         <h1
           id="hero-title"
           data-hero-safe
@@ -24,47 +65,31 @@ export function Hero() {
           ))}
         </h1>
 
-        <div className="mt-9 flex flex-wrap items-end justify-between gap-x-14 gap-y-9">
-          <div className="fade-in max-w-[580px] flex-[1_1_420px]">
+        <div className="mt-9 flex flex-wrap items-start justify-between gap-x-14 gap-y-9">
+          <div data-hero-safe className="fade-in max-w-[580px] flex-[1_1_420px]">
             <p className="text-[clamp(17px,1.35vw,19px)] leading-[1.55] text-pretty text-ink-quiet">{hero.lead}</p>
             <div className="mt-7 flex flex-wrap gap-3">
               <a
                 href={hero.primary.href}
                 data-event={hero.primary.event}
-                className={`group inline-flex min-h-[52px] items-center gap-3.5 rounded-[2px] bg-accent px-[22px] text-base font-[650] text-on-accent transition-transform duration-300 ${EASE} hover:-translate-y-0.5`}
+                className="pk-btn pk-btn--primary inline-flex min-h-[52px] items-center gap-3.5 rounded-[2px] bg-accent px-[22px] text-base font-[650] text-on-accent"
               >
                 {hero.primary.label}
-                <ArrowRight
-                  className={`block size-[18px] transition-transform duration-300 ${EASE} group-hover:translate-x-1`}
-                />
+                <ArrowRight className="pk-arrow size-[18px]" />
               </a>
               <a
                 href={hero.secondary.href}
                 data-event={hero.secondary.event}
-                className={`inline-flex min-h-[52px] items-center rounded-[2px] border border-line/30 px-[22px] text-base font-[550] text-ink transition-[translate,border-color] duration-300 ${EASE} hover:-translate-y-0.5 hover:border-ink`}
+                className="pk-btn pk-btn--ghost inline-flex min-h-[52px] items-center rounded-[2px] px-[22px] text-base font-[550] text-ink"
               >
                 {hero.secondary.label}
               </a>
             </div>
           </div>
 
-          <div data-phase-readout className="label-mono flex-[0_1_400px] text-muted">
-            <p className="mb-3.5">
-              {hero.readout.caption} · {Math.round(PARTICLE_COUNT / 1000)}k points
-            </p>
-            <ol aria-label={hero.readout.label} className="mb-3.5 flex flex-wrap gap-x-5 gap-y-1.5">
-              {hero.readout.phases.map((phase, i) => (
-                <li key={phase} data-phase-item={i}>
-                  {pad(i + 1)} {phase}
-                </li>
-              ))}
-            </ol>
-            <div aria-hidden="true" className="h-px bg-line/16">
-              <div className="phase-progress h-px bg-accent" />
-            </div>
-          </div>
+          <PlanView />
         </div>
       </div>
-    </HeroScene>
+    </section>
   );
 }

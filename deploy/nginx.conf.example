@@ -1,0 +1,123 @@
+# Reference nginx config for pixelkiller.net: nginx alone in front of `next start`.
+#
+#   internet -> nginx (TLS, compression, cache headers) -> next start on 127.0.0.1:3000
+#
+# Why nginx sets the cache headers instead of the app:
+# - Every page is prerendered in three tier variants (hic, overlay, css), and proxy.ts
+#   picks one per request from Cookie, Sec-CH-UA, User-Agent and Save-Data. Next marks
+#   prerendered pages shared-cacheable and overwrites the Vary a proxy sets on them, so
+#   the cache-keying headers are set here, once, where nothing can overwrite them.
+# - HTML and RSC responses therefore carry `private, no-cache` and the full Vary.
+#   Each request still reaches Next, which serves a prerendered file: no render cost.
+# - Only hashed /_next/static/ files are cached, as immutable (Next sends that header itself).
+#
+# If a CDN is ever added in front of nginx: forward Cookie, Sec-CH-UA, User-Agent and
+# Save-Data, never strip the `rsc` request header or the `_rsc` query param, and cache
+# only /_next/static/*. Docs: node_modules/next/dist/docs/01-app/02-guides/cdn-caching.md
+#
+# Brotli needs the ngx_brotli module (Debian/Ubuntu: libnginx-mod-http-brotli-filter and
+# libnginx-mod-http-brotli-static). Delete the brotli lines if it is not installed.
+#
+# Check the syntax with:  nginx -t -c /path/to/nginx.conf   (a full config, see below)
+# This file is a server{} include; wrap it in an http{} block for `nginx -t -c`, or drop
+# it into /etc/nginx/conf.d/ and run `nginx -t`.
+
+upstream pixelkiller_next {
+    # Must match the address `next start` is bound to (README, option (a): `-H localhost` may bind
+    # [::1]:3000 instead of 127.0.0.1:3000; check with `ss -ltnp | grep 3000`).
+    server 127.0.0.1:3000;
+    keepalive 16;
+}
+
+# HTTP -> HTTPS
+server {
+    listen 80;
+    listen [::]:80;
+    server_name pixelkiller.net www.pixelkiller.net;
+    return 301 https://pixelkiller.net$request_uri;
+}
+
+# www -> apex over TLS (the certificate must cover www.pixelkiller.net too)
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;   # nginx before 1.25.1: same change as in the main 443 block below
+    server_name www.pixelkiller.net;
+    ssl_certificate     /etc/letsencrypt/live/pixelkiller.net/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/pixelkiller.net/privkey.pem;
+    return 301 https://pixelkiller.net$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;   # nginx before 1.25.1: remove this line and write `listen 443 ssl http2;` (and the [::] one) instead, in BOTH 443 blocks (this one and the www redirect above)
+    server_name pixelkiller.net;
+
+    # TLS: replace with your certificate paths (for example from certbot).
+    ssl_certificate     /etc/letsencrypt/live/pixelkiller.net/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/pixelkiller.net/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:SSL:10m;
+    ssl_session_timeout 1d;
+
+    # Strict-Transport-Security: enable only once https works for every subdomain you use,
+    # because browsers then refuse plain http for the whole max-age. Left off on purpose.
+    # add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # Compression (next.config.ts sets compress: false, so this is the only place). Skip tiny
+    # bodies; images are already compressed.
+    gzip on;
+    gzip_vary on;
+    gzip_comp_level 5;
+    gzip_min_length 256;
+    gzip_proxied any;
+    gzip_types text/plain text/css text/xml application/json application/javascript
+               text/javascript text/x-component application/xml image/svg+xml font/ttf;
+
+    brotli on;
+    brotli_comp_level 5;
+    brotli_min_length 256;
+    brotli_types text/plain text/css text/xml application/json application/javascript
+                 text/javascript text/x-component application/xml image/svg+xml font/ttf;
+
+    # nginx inheritance: add_header and proxy_set_header are inherited from an outer level only
+    # while the inner block defines none of its own. The `location /` block below adds headers,
+    # so any add_header you put here (HSTS above, for example) is dropped there unless you
+    # repeat it in that block. The proxy_set_header lines below are inherited by both locations.
+    #
+    # Headers the tier choice depends on, and the ones Next needs for RSC. nginx forwards
+    # request headers it does not know by default; these are spelled out so that nobody
+    # "tidies" them away. Cookie, User-Agent, Save-Data, Sec-CH-UA and rsc are forwarded
+    # as sent. The _rsc query param is part of $request_uri and is never touched.
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Cookie $http_cookie;
+    proxy_set_header Sec-CH-UA $http_sec_ch_ua;
+    proxy_set_header User-Agent $http_user_agent;
+    proxy_set_header Save-Data $http_save_data;
+
+    # Hashed build assets. Next already sends `public, max-age=31536000, immutable` on a 200
+    # for these, so nothing is overridden here: forcing the header with `add_header ... always`
+    # would also pin a 404 (a file from an older deploy) in caches for a year.
+    location /_next/static/ {
+        proxy_pass http://pixelkiller_next;
+    }
+
+    # Everything else: HTML (3 tier variants behind one URL) and RSC payloads.
+    location / {
+        proxy_pass http://pixelkiller_next;
+
+        # Replace Next's `public, s-maxage=31536000` with a private, always-revalidate value.
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "private, no-cache" always;
+
+        # Merge, do not replace: Next's own Vary (rsc, next-router-state-tree, ...) is kept
+        # and this adds a second Vary line, which caches and browsers combine with it.
+        add_header Vary "Cookie, Sec-CH-UA, User-Agent, Save-Data" always;
+    }
+}

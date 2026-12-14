@@ -11,7 +11,7 @@
  */
 
 /** Renderers registered in src/webgl/renderers/index.ts. */
-export type HeroRendererId = "particles";
+export type HeroRendererId = "cube";
 
 export interface ThemeDefinition {
   label: string;
@@ -28,7 +28,7 @@ export interface ThemeDefinition {
 export const themes = {
   signal: {
     label: "Signal",
-    renderer: "particles",
+    renderer: "cube",
     colorScheme: "dark",
     swatch: { ground: "#07080a", ink: "#ecedee", muted: "#9aa0a6", accent: "#ff5b37" },
   },

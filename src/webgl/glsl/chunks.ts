@@ -1,3 +1,5 @@
+import { ease } from "../../motion/tokens";
+
 /** 3D simplex noise (Ashima Arts / Stefan Gustavson, MIT). Defines `float snoise(vec3)`. */
 export const SIMPLEX_NOISE_3D = /* glsl */ `
 vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
@@ -59,3 +61,82 @@ void main(){
   a *= a;
   o = vec4(vCol * vA * a, 1.0);
 }`;
+
+
+const glslFloat = (n: number) => (Number.isInteger(n) ? `${n}.0` : String(n));
+const glslBezier = (b: readonly number[]) => `vec4(${b.map(glslFloat).join(", ")})`;
+
+/**
+ * The motion tokens' easings (src/motion/tokens.ts) for shaders. Defines
+ * `pkEaseOut`, `pkEaseIn`, `pkEaseInOut` and `pkEaseSnap`, each taking a
+ * progress in [0, 1], and `pkBezier(vec4, float)` for any other curve. The
+ * curve constants are generated from the TypeScript tokens, so they cannot
+ * drift (chunks.test.ts checks the constants; the solver is the same Newton
+ * iteration as `bezier()` in tokens.ts, but no test runs it on a GPU).
+ */
+export const EASING = /* glsl */ `
+const vec4 PK_EASE_OUT = ${glslBezier(ease.out)};
+const vec4 PK_EASE_IN = ${glslBezier(ease.in)};
+const vec4 PK_EASE_INOUT = ${glslBezier(ease.inout)};
+const vec4 PK_EASE_SNAP = ${glslBezier(ease.snap)};
+float pkBezier(vec4 c, float x){
+  x = clamp(x, 0.0, 1.0);
+  float t = x;
+  for (int i = 0; i < 6; i++) {
+    float u = 1.0 - t;
+    float err = 3.0*c.x*u*u*t + 3.0*c.z*u*t*t + t*t*t - x;
+    float slope = 3.0*c.x*u*u + 6.0*(c.z - c.x)*u*t + 3.0*(1.0 - c.z)*t*t;
+    if (abs(slope) < 1e-5) break;
+    t = clamp(t - err / slope, 0.0, 1.0);
+  }
+  float u = 1.0 - t;
+  return 3.0*c.y*u*u*t + 3.0*c.w*u*t*t + t*t*t;
+}
+float pkEaseOut(float x){ return pkBezier(PK_EASE_OUT, x); }
+float pkEaseIn(float x){ return pkBezier(PK_EASE_IN, x); }
+float pkEaseInOut(float x){ return pkBezier(PK_EASE_INOUT, x); }
+float pkEaseSnap(float x){ return pkBezier(PK_EASE_SNAP, x); }
+`;
+
+/**
+ * Hash grain in [0, 1): `pkGrain(fragCoord, time)`. `time` is stepped at 12 fps
+ * like the page's grain layer, so the scene's grain flickers in step with it.
+ */
+export const GRAIN = /* glsl */ `
+float pkHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float pkGrain(vec2 fragCoord, float time){ return pkHash(fragCoord + mod(floor(time * 12.0), 256.0) * 7.13); }
+`;
+
+/**
+ * Anti-aliased grid line for `q` in cell units: 1 on the line, 0 between,
+ * about one pixel wide at any distance. `pkGridLine(q)` puts the lines on the
+ * half-integers, so cells centred on whole numbers sit between them.
+ */
+export const GRID_LINE = /* glsl */ `
+float pkGridLine(vec2 q){
+  vec2 g = abs(fract(q) - 0.5) / fwidth(q);
+  return 1.0 - min(min(g.x, g.y), 1.0);
+}
+`;
+
+/**
+ * Soft rectangular mask for up to four safe zones in NDC (x0, y0, x1, y1): 1
+ * inside any rectangle, easing to 0 over a few percent of the viewport outside
+ * it. `pkSafeMask(ndc, uSafe)` with `uniform vec4 uSafe[4]`; unused slots sit off-screen.
+ */
+export const SAFE_ZONE = /* glsl */ `
+float pkSafeMask(vec2 ndc, vec4 zones[4]){
+  vec2 e = vec2(0.07, 0.09);
+  float m = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 r = zones[i];
+    float sx = smoothstep(r.x - e.x, r.x + e.x, ndc.x) * (1.0 - smoothstep(r.z - e.x, r.z + e.x, ndc.x));
+    float sy = smoothstep(r.y - e.y, r.y + e.y, ndc.y) * (1.0 - smoothstep(r.w - e.y, r.w + e.y, ndc.y));
+    m = max(m, sx * sy);
+  }
+  return m;
+}
+`;
+
+/** The floor's signed-distance helpers live in their own module, so the era stage takes them without the rest. */
+export { SDF } from "./sdf";

@@ -10,14 +10,6 @@ export function ArrowRight({ className }: IconProps) {
   );
 }
 
-export function ArrowLong({ className }: IconProps) {
-  return (
-    <svg viewBox="0 0 28 28" aria-hidden="true" className={className}>
-      <path d="M4 14h19M16 7l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="1.5" />
-    </svg>
-  );
-}
-
 export function ArrowUpRight({ className }: IconProps) {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true" className={className}>
@@ -46,7 +38,7 @@ const CELL_CLASS: Record<Cell, string> = {
 };
 
 /** Isometric 3×3×3 faces of the voxel cube, inset so the grid reads. */
-const CELLS: [string, Cell][] = [
+export const CELLS: [string, Cell][] = [
   ["0.000,-2.900 0.693,-2.500 0.000,-2.100 -0.693,-2.500", "top"],
   ["-0.866,-2.400 -0.173,-2.000 -0.866,-1.600 -1.559,-2.000", "signal"],
   ["-1.732,-1.900 -1.039,-1.500 -1.732,-1.100 -2.425,-1.500", "top"],
@@ -76,7 +68,7 @@ const CELLS: [string, Cell][] = [
   ["-0.779,0.450 -0.087,0.850 -0.087,0.050 -0.779,-0.350", "killed"],
 ];
 
-const VIEWBOX = "-2.7 -3.1 5.4 6.2";
+export const VIEWBOX = "-2.7 -3.1 5.4 6.2";
 
 /** The Pixelkiller mark: a cube of pixels with a few killed. */
 export function VoxelMark({ className }: IconProps) {

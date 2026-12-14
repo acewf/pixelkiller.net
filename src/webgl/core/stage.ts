@@ -21,21 +21,44 @@ export interface Stage {
   readonly canvas: HTMLCanvasElement;
   /** True once the context has been lost: GL objects made before that died with it. */
   readonly contextLost: boolean;
-  start(draw: (frame: StageFrame) => void): void;
-  /** Request a redraw (needed while still or after an input changes). */
+  /**
+   * Starts the loop. A draw that returns `false` parks it: no further frames
+   * until invalidate() (or a resize, or the canvas coming back on screen).
+   */
+  start(draw: (frame: StageFrame) => void | false): void;
+  /** Request a redraw (needed while still, while parked, or after an input changes). */
   invalidate(): void;
+  /** Changes the device-pixel-ratio cap (the quality ladder lowers it) and redraws. */
+  setMaxDpr(maxDpr: number): void;
+  /**
+   * Multisampling for a canvas made without it (the era stage at Q2): from the next frame on, `redraw` draws into a
+   * buffer with this many samples (capped at the GPU's, and at 4) and resolves it into the canvas, so the canvas (and a
+   * kept buffer's snapshot) holds the frame as before. 0 or 1: none.
+   */
+  setSamples(samples: number): void;
+  /** The samples `redraw` draws with this frame (0: none of the stage's own; the canvas's antialias is the context's). */
+  readonly samples: number;
+  /**
+   * Runs a draw that covers the whole canvas in the frame's buffer, the multisampled one if there is one, and resolves
+   * it into the canvas. A frame that draws nothing does not call it, so the canvas keeps what it holds.
+   */
+  redraw<T>(draw: () => T): T;
   /** Stops the loop and observers. Leaves the context alive so the canvas can be mounted again. */
   dispose(): void;
 }
 
 /**
- * The one attribute set every renderer gets. A canvas keeps the attributes of
- * its first getContext call, so a renderer remounted on the same canvas
- * (StrictMode, theme change, context restore) must ask for exactly these:
- * opaque, no MSAA, no depth or stencil (the scenes are additive point clouds),
- * and no context at all rather than a software-rendered one.
+ * The default attribute set: opaque, no MSAA, no depth or stencil (the band
+ * scenes are additive point clouds), and no context at all rather than a
+ * software-rendered one.
+ *
+ * A canvas keeps the attributes of its first getContext call, so a renderer
+ * remounted on the same canvas (StrictMode, theme change, context restore)
+ * must ask for exactly the set it asked for the first time. Each canvas
+ * therefore has one set: the renderer that owns it passes the same constant to
+ * createStage and isCanvasContextLost.
  */
-const CONTEXT_ATTRIBUTES: WebGLContextAttributes = {
+export const POINT_ATTRIBUTES: WebGLContextAttributes = {
   alpha: false,
   antialias: false,
   depth: false,
@@ -45,14 +68,52 @@ const CONTEXT_ATTRIBUTES: WebGLContextAttributes = {
 };
 
 /**
- * Whether the canvas's context is lost. Asks with the stage's own attributes, so
- * the check can never create a context configured any other way.
+ * The cube scene's set: a transparent canvas over the page (premultiplied, so
+ * light can be added to it), a depth buffer for the cells, and MSAA for their edges.
  */
-export function isCanvasContextLost(canvas: HTMLCanvasElement): boolean {
-  return canvas.getContext("webgl2", CONTEXT_ATTRIBUTES)?.isContextLost() ?? false;
+export const SCENE_ATTRIBUTES: WebGLContextAttributes = {
+  alpha: true,
+  antialias: true,
+  depth: true,
+  stencil: false,
+  premultipliedAlpha: true,
+  failIfMajorPerformanceCaveat: true,
+};
+
+/**
+ * The cube scene's set where html-in-canvas runs the page transitions: the drawing buffer is kept, so the
+ * transition can copy the cube's last frame into the snapshot of the page (the cube is WebGL, not DOM, and a
+ * buffer that is not kept reads back blank outside the frame that drew it). Only the hic stage pays for it.
+ */
+export const SCENE_ATTRIBUTES_KEPT: WebGLContextAttributes = { ...SCENE_ATTRIBUTES, preserveDrawingBuffer: true };
+
+/**
+ * The set for this page's cube canvas; the same on every mount of one canvas, as a context's attributes are fixed by its first.
+ * The buffer is kept only where the hic stage is the one running (`<html data-run-tier>`, set by the tier enhancer before
+ * the cube mounts): a browser that can run it but is served another tier (a pinned `?tier=overlay`) never snapshots.
+ */
+export const sceneAttributes = (): WebGLContextAttributes =>
+  document.documentElement.dataset.runTier === "hic" ? SCENE_ATTRIBUTES_KEPT : SCENE_ATTRIBUTES;
+
+export interface StageOptions {
+  /** Context attributes; the same object (or an equal one) on every mount of one canvas. */
+  attributes?: WebGLContextAttributes;
+  /** Cap on devicePixelRatio. */
+  maxDpr?: number;
 }
 
-const MAX_DPR = 1.5;
+/**
+ * Whether the canvas's context is lost. Asks with the attributes the stage
+ * used, so the check can never create a context configured any other way.
+ */
+export function isCanvasContextLost(
+  canvas: HTMLCanvasElement,
+  attributes: WebGLContextAttributes = POINT_ATTRIBUTES,
+): boolean {
+  return canvas.getContext("webgl2", attributes)?.isContextLost() ?? false;
+}
+
+const DEFAULT_MAX_DPR = 1.5;
 /** Rebase the shader clock once it is this old (s), but only where the jump cannot be seen. */
 const SHADER_REBASE_AFTER = 3600;
 /** Hard wrap (s), reachable only by a canvas left on screen for a whole day. */
@@ -70,8 +131,8 @@ function resetState(gl: WebGL2RenderingContext) {
  * Creates the stage on `canvas`. A lost context pauses drawing; remounting on
  * restore (with fresh GL objects) is the owner's job, see mountScene.
  */
-export function createStage(canvas: HTMLCanvasElement): Stage | null {
-  const gl = canvas.getContext("webgl2", CONTEXT_ATTRIBUTES);
+export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {}): Stage | null {
+  const gl = canvas.getContext("webgl2", options.attributes ?? POINT_ATTRIBUTES);
   if (!gl || gl.isContextLost()) return null;
   resetState(gl);
 
@@ -82,16 +143,72 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
   let lost = false;
   let disposed = false;
   let raf = 0;
-  let draw: ((frame: StageFrame) => void) | null = null;
+  let maxDpr = options.maxDpr ?? DEFAULT_MAX_DPR;
+  let draw: ((frame: StageFrame) => void | false) | null = null;
   const startedAt = performance.now();
   let shaderEpoch = startedAt;
 
   // Size comes from a ResizeObserver, so an idle stage never touches layout.
   let { width: cssWidth, height: cssHeight } = canvas.getBoundingClientRect();
   const backingSize = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     return { dpr, width: Math.max(1, Math.round(cssWidth * dpr)), height: Math.max(1, Math.round(cssHeight * dpr)) };
   };
+
+  // Multisampling of the stage's own: a framebuffer with a colour and a depth renderbuffer, sized with the canvas.
+  // Its colour matches the canvas's (RGB8 opaque, RGBA8 with alpha), as a resolve into the canvas requires.
+  let wantSamples = 0;
+  let samples = 0;
+  /** The GPU refused (an incomplete buffer, or a resolve that errs): the session draws without, never asking again. */
+  let refused = false;
+  let msaa: { fb: WebGLFramebuffer; color: WebGLRenderbuffer; depth: WebGLRenderbuffer; w: number; h: number; n: number } | null = null;
+  const freeMsaa = () => {
+    if (msaa && !gl.isContextLost()) {
+      gl.deleteFramebuffer(msaa.fb);
+      gl.deleteRenderbuffer(msaa.color);
+      gl.deleteRenderbuffer(msaa.depth);
+    }
+    msaa = null;
+    samples = 0;
+  };
+  const sizeMsaa = () => {
+    const n = refused ? 0 : Math.min(wantSamples, 4, gl.getParameter(gl.MAX_SAMPLES) as number);
+    if (n < 2) return freeMsaa();
+    const w = gl.drawingBufferWidth;
+    const h = gl.drawingBufferHeight;
+    if (msaa && msaa.w === w && msaa.h === h && msaa.n === n) return;
+    msaa ??= { fb: gl.createFramebuffer(), color: gl.createRenderbuffer(), depth: gl.createRenderbuffer(), w, h, n };
+    Object.assign(msaa, { w, h, n });
+    const attrs = gl.getContextAttributes();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, msaa.color);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, attrs?.alpha ? gl.RGBA8 : gl.RGB8, w, h);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, msaa.depth);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT24, w, h);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, msaa.fb);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, msaa.color);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, msaa.depth);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) {
+      refused = true;
+      freeMsaa();
+    }
+  };
+  const redraw = <T,>(run: () => T): T => {
+    if (!msaa) return run();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, msaa.fb);
+    const result = run();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msaa.fb);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    gl.blitFramebuffer(0, 0, msaa.w, msaa.h, 0, 0, msaa.w, msaa.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    // Its samples are not needed after the resolve (every frame covers the whole buffer): a tiler need not keep them.
+    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return result;
+  };
+  /** The first resolve is checked once: a browser that refuses it draws without from the next frame. */
+  let resolveChecked = false;
 
   const tick = () => {
     raf = 0;
@@ -104,8 +221,10 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
     }
     if (still && !dirty) return;
     dirty = false;
+    sizeMsaa();
+    samples = msaa?.n ?? 0;
     const now = performance.now();
-    draw({
+    const result = draw({
       time: still ? 0 : (now - startedAt) / 1000,
       shaderTime: still ? 0 : ((now - shaderEpoch) / 1000) % SHADER_WRAP,
       width: gl.drawingBufferWidth,
@@ -113,7 +232,16 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
       dpr,
       still,
     });
-    if (!still) schedule();
+    if (msaa && !resolveChecked) {
+      resolveChecked = true;
+      if (gl.getError() !== gl.NO_ERROR) {
+        refused = true;
+        freeMsaa();
+        dirty = true;
+        schedule();
+      }
+    }
+    if (!still && result !== false) schedule();
   };
 
   // Frames are requested only while there is something to draw: on screen, and
@@ -192,8 +320,23 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
       schedule();
     },
     invalidate,
+    setMaxDpr(next) {
+      if (next === maxDpr) return;
+      maxDpr = next;
+      invalidate();
+    },
+    setSamples(next) {
+      if (next === wantSamples) return;
+      wantSamples = next;
+      invalidate();
+    },
+    get samples() {
+      return samples;
+    },
+    redraw,
     dispose() {
       disposed = true;
+      freeMsaa();
       cancelAnimationFrame(raf);
       raf = 0;
       visibility.disconnect();
@@ -205,4 +348,14 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
       if (!gl.isContextLost()) resetState(gl);
     },
   };
+}
+
+/**
+ * Gives the GPU context back as soon as its canvas is going away. Browsers cap live contexts per page,
+ * and a context that is merely unreferenced lingers until it is collected. Only for a canvas that will
+ * not be mounted again: a lost context cannot be used.
+ */
+export function releaseContext(canvas: HTMLCanvasElement): void {
+  const gl = canvas.getContext("webgl2");
+  if (gl && !gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext();
 }

@@ -1,0 +1,285 @@
+{
+  "models": {
+    "undrd": {
+      "source": "scripts/models/freecad/era_undrd.py (FreeCAD 1.1, built by npm run models)",
+      "author": "Pixelkiller (original work for this site)",
+      "licence": "Own work: no third-party assets",
+      "date": "2026-12-13",
+      "parts": [
+        "endmill",
+        "collet",
+        "holder",
+        "spindle",
+        "head",
+        "coolant",
+        "vise",
+        "stock"
+      ],
+      "files": {
+        "hi": {
+          "file": "undrd.glb",
+          "triangles": 5106,
+          "bytes": 116808,
+          "gzip": 47785
+        },
+        "lo": {
+          "file": "undrd.lo.glb",
+          "triangles": 2040,
+          "bytes": 63504,
+          "gzip": 21905
+        }
+      },
+      "lodRatio": 0.4
+    },
+    "ledger": {
+      "source": "scripts/models/freecad/era_ledger.py (FreeCAD 1.1, built by npm run models)",
+      "author": "Pixelkiller (original work for this site)",
+      "licence": "Own work: no third-party assets",
+      "date": "2026-12-13",
+      "parts": [
+        "case",
+        "screen",
+        "button",
+        "side keys",
+        "port"
+      ],
+      "files": {
+        "hi": {
+          "file": "ledger.glb",
+          "triangles": 2820,
+          "bytes": 55316,
+          "gzip": 23432
+        },
+        "lo": {
+          "file": "ledger.lo.glb",
+          "triangles": 1196,
+          "bytes": 30412,
+          "gzip": 10286
+        }
+      },
+      "lodRatio": 0.424
+    },
+    "square-enix": {
+      "source": "scripts/models/freecad/era_square_enix.py (FreeCAD 1.1, built by npm run models)",
+      "author": "Pixelkiller (original work for this site)",
+      "licence": "Own work: no third-party assets",
+      "date": "2026-12-13",
+      "parts": [
+        "climber",
+        "bearer",
+        "archer",
+        "pillar nw",
+        "torch nw",
+        "pillar sw",
+        "torch sw",
+        "pillar ne",
+        "torch ne",
+        "pillar se",
+        "torch se",
+        "relic"
+      ],
+      "files": {
+        "hi": {
+          "file": "square-enix.glb",
+          "triangles": 5908,
+          "bytes": 182320,
+          "gzip": 42392
+        },
+        "lo": {
+          "file": "square-enix.lo.glb",
+          "triangles": 2732,
+          "bytes": 120700,
+          "gzip": 24065
+        }
+      },
+      "lodRatio": 0.462
+    },
+    "gamesys": {
+      "source": "scripts/models/freecad/era_gamesys.py (FreeCAD 1.1, built by npm run models)",
+      "author": "Pixelkiller (original work for this site)",
+      "licence": "Own work: no third-party assets",
+      "date": "2026-12-13",
+      "parts": [
+        "bezel",
+        "bulbs",
+        "housing",
+        "lever"
+      ],
+      "files": {
+        "hi": {
+          "file": "gamesys.glb",
+          "triangles": 5836,
+          "bytes": 130576,
+          "gzip": 38534
+        },
+        "lo": {
+          "file": "gamesys.lo.glb",
+          "triangles": 2668,
+          "bytes": 85660,
+          "gzip": 21367
+        }
+      },
+      "lodRatio": 0.457
+    },
+    "nutri-ventures": {
+      "source": "scripts/models/freecad/era_nutri_ventures.py (FreeCAD 1.1, built by npm run models)",
+      "author": "Pixelkiller (original work for this site)",
+      "licence": "Own work: no third-party assets",
+      "date": "2026-12-13",
+      "parts": [
+        "critter-curl",
+        "critter-twin",
+        "critter-leaf",
+        "critter-bud",
+        "critter-tuft"
+      ],
+      "files": {
+        "hi": {
+          "file": "nutri-ventures.glb",
+          "triangles": 5846,
+          "bytes": 160448,
+          "gzip": 48200
+        },
+        "lo": {
+          "file": "nutri-ventures.lo.glb",
+          "triangles": 2034,
+          "bytes": 89264,
+          "gzip": 23763
+        }
+      },
+      "lodRatio": 0.348
+    },
+    "mobbit": {
+      "source": "scripts/models/freecad/era_mobbit.py (FreeCAD 1.1, built by npm run models)",
+      "author": "Pixelkiller (original work for this site)",
+      "licence": "Own work: no third-party assets",
+      "date": "2026-12-14",
+      "parts": [
+        "board frame",
+        "kiosk",
+        "seats",
+        "desk"
+      ],
+      "files": {
+        "hi": {
+          "file": "mobbit.glb",
+          "triangles": 2260,
+          "bytes": 77596,
+          "gzip": 19857
+        },
+        "lo": {
+          "file": "mobbit.lo.glb",
+          "triangles": 1104,
+          "bytes": 51580,
+          "gzip": 10298
+        }
+      },
+      "lodRatio": 0.488
+    },
+    "leo-burnett": {
+      "source": "scripts/models/freecad/era_leo_burnett.py (FreeCAD 1.1, built by npm run models)",
+      "author": "Pixelkiller (original work for this site)",
+      "licence": "Own work: no third-party assets",
+      "date": "2026-12-14",
+      "parts": [
+        "turntable",
+        "trainer",
+        "car",
+        "wheel fl",
+        "wheel fr",
+        "wheel rl",
+        "wheel rr"
+      ],
+      "files": {
+        "hi": {
+          "file": "leo-burnett.glb",
+          "triangles": 5478,
+          "bytes": 127728,
+          "gzip": 46106
+        },
+        "lo": {
+          "file": "leo-burnett.lo.glb",
+          "triangles": 2452,
+          "bytes": 81244,
+          "gzip": 22340
+        }
+      },
+      "lodRatio": 0.448
+    },
+    "pkage": {
+      "source": "scripts/models/freecad/era_pkage.py (FreeCAD 1.1, built by npm run models)",
+      "author": "Pixelkiller (original work for this site)",
+      "licence": "Own work: no third-party assets",
+      "date": "2026-12-14",
+      "parts": [
+        "artist 01",
+        "artist 02",
+        "artist 03",
+        "artist 04",
+        "artist 05",
+        "artist 06",
+        "artist 07",
+        "artist 08",
+        "artist 09",
+        "artist 10",
+        "artist 11",
+        "artist 12",
+        "artist 13",
+        "artist 14",
+        "player",
+        "progress"
+      ],
+      "files": {
+        "hi": {
+          "file": "pkage.glb",
+          "triangles": 5396,
+          "bytes": 229680,
+          "gzip": 30864
+        },
+        "lo": {
+          "file": "pkage.lo.glb",
+          "triangles": 3256,
+          "bytes": 183072,
+          "gzip": 21751
+        }
+      },
+      "lodRatio": 0.603
+    },
+    "novabase": {
+      "source": "scripts/models/freecad/era_novabase.py (FreeCAD 1.1, built by npm run models)",
+      "author": "Pixelkiller (original work for this site)",
+      "licence": "Own work: no third-party assets",
+      "date": "2026-12-13",
+      "parts": [
+        "frame",
+        "monitor",
+        "screen",
+        "progress",
+        "back",
+        "next",
+        "chart",
+        "coins"
+      ],
+      "files": {
+        "hi": {
+          "file": "novabase.glb",
+          "triangles": 4260,
+          "bytes": 131332,
+          "gzip": 31467
+        },
+        "lo": {
+          "file": "novabase.lo.glb",
+          "triangles": 2360,
+          "bytes": 98372,
+          "gzip": 20166
+        }
+      },
+      "lodRatio": 0.554
+    }
+  },
+  "budget": {
+    "trianglesPerEra": 6000,
+    "gzipBytesPerEra": 81920
+  },
+  "format": "glb 2.0, KHR_mesh_quantization (int16 positions, int8 normals), indexed, one flat-coloured primitive per colour, named node per part, extras.pivot and extras.axis; no textures, no Draco, no meshopt"
+}

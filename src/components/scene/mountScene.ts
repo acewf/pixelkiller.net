@@ -1,10 +1,18 @@
 import { resolveTheme, type ThemeDefinition } from "@/theme/themes";
 import { readScenePalette } from "@/webgl/core/palette";
-import { isCanvasContextLost } from "@/webgl/core/stage";
-import type { PhaseState, RendererFactory, SceneRenderer } from "@/webgl/core/types";
+import { isCanvasContextLost, releaseContext } from "@/webgl/core/stage";
+
+/**
+ * The stage loop, for the era stage's director: this chunk already carries it, and the director takes it from here
+ * rather than shipping a second copy in its own chunk.
+ */
+export { createStage } from "@/webgl/core/stage";
+import type { RendererFactory, RendererOptions, SceneRenderer } from "@/webgl/core/types";
 
 /** A lost context the browser has not restored by then is treated as gone for good. */
 const RESTORE_TIMEOUT_MS = 10_000;
+/** Without requestIdleCallback the scene mounts this long (ms) after the page settles. */
+const IDLE_FALLBACK = 200;
 
 export interface SceneController {
   /** The live renderer, or null while starting, while the context is lost, or without WebGL. */
@@ -19,7 +27,10 @@ export interface SceneController {
 export type SceneStatus = "on" | "lost" | "off";
 
 interface MountHooks {
-  onPhase?: (state: PhaseState) => void;
+  /** Passed to the renderer with the palette (cell events, the `?perf` flag, a pinned quality). */
+  options?: Omit<RendererOptions, "palette">;
+  /** The context attributes the renderer's canvas was created with (see createStage). */
+  attributes?: WebGLContextAttributes;
   onStatus?: (status: SceneStatus, renderer: SceneRenderer | null) => void;
 }
 
@@ -29,7 +40,13 @@ function whenIdle(task: () => void, timeout = 1200): () => void {
     const id = window.requestIdleCallback(task, { timeout });
     return () => window.cancelIdleCallback(id);
   }
-  const id = window.setTimeout(task, 200);
+  const id = window.setTimeout(task, IDLE_FALLBACK);
+  return () => window.clearTimeout(id);
+}
+
+/** Runs `task` as soon as the current one is done. */
+function soon(task: () => void): () => void {
+  const id = window.setTimeout(task);
   return () => window.clearTimeout(id);
 }
 
@@ -56,7 +73,7 @@ export function mountScene(
     const next = select(resolveTheme(root.dataset.theme))();
     pending = next;
     next
-      .mount(canvas, { palette: readScenePalette(canvas), onPhase: hooks.onPhase })
+      .mount(canvas, { ...hooks.options, palette: readScenePalette(canvas) })
       .catch((error: unknown) => {
         console.error("[webgl] mount failed", error);
         return false;
@@ -67,12 +84,14 @@ export function mountScene(
         if (ok) renderer = next;
         else next.dispose();
         // The context can read as lost before its loss event is delivered.
-        hooks.onStatus?.(ok ? "on" : lost || isCanvasContextLost(canvas) ? "lost" : "off", renderer);
+        hooks.onStatus?.(ok ? "on" : lost || isCanvasContextLost(canvas, hooks.attributes) ? "lost" : "off", renderer);
       });
   };
   const scheduleMount = () => {
     cancelIdle?.();
-    cancelIdle = whenIdle(mount);
+    // A page that is being navigated to (a transition is under way, and the curtain waits for this scene) mounts at once:
+    // idle time would come after the assemble has started.
+    cancelIdle = root.dataset.transition ? soon(mount) : whenIdle(mount);
   };
   const unmount = () => {
     cancelIdle?.();
@@ -117,6 +136,10 @@ export function mountScene(
       canvas.removeEventListener("webglcontextlost", onContextLost);
       canvas.removeEventListener("webglcontextrestored", onContextRestored);
       unmount();
+      // Final: give the context back if the canvas is leaving the page (not when StrictMode re-runs the effect on it).
+      queueMicrotask(() => {
+        if (!canvas.isConnected) releaseContext(canvas);
+      });
     },
   };
 }

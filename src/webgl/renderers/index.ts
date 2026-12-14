@@ -1,10 +1,10 @@
 import type { HeroRendererId } from "@/theme/themes";
 import type { RendererFactory } from "../core/types";
-import { createParticlesRenderer } from "./particles";
+import { createCubeSceneRenderer } from "./cubeScene";
 
 /** Hero renderers by id. A theme picks one in src/theme/themes.ts. */
 export const heroRenderers: Record<HeroRendererId, RendererFactory> = {
-  particles: createParticlesRenderer,
+  cube: createCubeSceneRenderer,
 };
 
 export { createLatticeRenderer } from "./lattice";

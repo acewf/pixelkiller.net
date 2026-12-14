@@ -22,8 +22,32 @@ npm run dev     # dev server on http://localhost:3000
 npm run build   # production build; every route is prerendered
 npm start       # serve the production build
 npm run lint    # eslint .
+npm test        # vitest (unit)
+npm run e2e     # playwright: builds, serves on :3210, runs e2e/tiers.spec.ts
 npx tsc --noEmit
 ```
+
+`npm run e2e` needs Google Chrome 157 or newer for the html-in-canvas projects
+and, once, `npx playwright install firefox webkit` for the other two.
+
+The browser probe asks for WebGL2 with `failIfMajorPerformanceCaveat`, so a
+machine with no GPU (software GL: most CI runners, some VMs) is detected as the
+`css` tier: the cube scene never mounts there and the css hero shows instead.
+Run the e2e on a machine with a GPU; the tier assertions assume real WebGL2.
+
+## Git hooks
+
+Lint is a gate, not a suggestion: the hooks in `.githooks/` (version-controlled) run ESLint, and nothing else
+re-checks it.
+
+- **pre-commit** lints the JS and TS files the commit adds or changes (`--cache`, a second or two).
+- **pre-push** lints the whole app, uncached, so a change to `eslint.config.mjs` is judged against every file. It
+  reads the working tree, so it refuses a push of a commit other than the one checked out, or with uncommitted
+  changes to tracked files.
+
+`npm install` arms them (the `prepare` script runs `scripts/install-hooks.sh`, which sets
+`core.hooksPath = .githooks`); in a clone that never ran it, run `sh scripts/install-hooks.sh` once. Each worktree
+runs its own checkout's copy. `git commit --no-verify` skips them: keep that for a broken hook, not a failing lint.
 
 ## Structure
 
@@ -76,9 +100,11 @@ page. `/projects`, the old portfolio route, redirects permanently to `/#story`.
 ## Theming
 
 Components use token utilities only (`bg-ground`, `text-muted`,
-`border-hairline`, `bg-accent`…); ESLint rejects static `style={{}}` objects. Each
-utility resolves to a `--pk-*` custom property, so a theme is a block of
-variables plus a registry entry.
+`border-hairline`, `bg-accent`…) and rules in `globals.css`. Inline `style` may set
+only custom properties computed from data, and never a palette colour; ESLint
+enforces both (see "Styling: CSS first" in `AGENTS.md`). Each utility resolves to
+a `--pk-*` custom property, so a theme is a block of variables plus a registry
+entry.
 
 To add a theme:
 
@@ -140,3 +166,73 @@ avoids Umami's `data-umami-event`, which holds same-tab links (in-page jumps,
 mailto) until its request finishes. Current events: `cta-see-ventures`,
 `cta-get-in-touch`, `cta-pitch-problem`, `contact-email`, `outbound-undrd`,
 `outbound-linkedin`, `outbound-github`.
+
+## Deploying
+
+Self-hosted: one `next start` process behind nginx.
+
+```
+internet -> nginx (TLS, compression, cache headers) -> next start :3000
+```
+
+Every page is prerendered at build time in three tier variants. `src/proxy.ts`
+picks the variant on each request (from the `pk-tier` cookie, `Sec-CH-UA`,
+`User-Agent` and `Save-Data`) and rewrites to it, so the public URL is the
+same for everyone and the HTML must never be cached by that URL.
+
+1. **Build** on the server (Node 20.9 or newer), with the git SHA as the
+   deployment id so an open page notices a new deploy and reloads instead of
+   mixing old and new assets:
+
+   ```bash
+   npm ci
+   DEPLOYMENT_ID=$(git rev-parse --short HEAD) npm run build
+   ```
+
+2. **Run** `next start` on a persistent disk (`.next/` must survive restarts),
+   with the same `DEPLOYMENT_ID` in its environment. One instance is enough.
+
+   systemd (`/etc/systemd/system/pixelkiller.service`):
+
+   ```ini
+   [Service]
+   WorkingDirectory=/srv/pixelkiller.net
+   Environment=NODE_ENV=production
+   Environment=DEPLOYMENT_ID=<git sha>
+   ExecStart=/usr/bin/npm run start -- -p 3000
+   Restart=always
+   User=pixelkiller
+   ```
+
+   or Docker: a `node:20` image that copies the repo, runs the build above and
+   starts with `npm run start -- -p 3000`, publishing the port to the host's
+   `127.0.0.1` only (`-p 127.0.0.1:3000:3000`).
+
+   Do not start Next with `-H 127.0.0.1` (or `::1`). Next normalises a loopback
+   IP to `localhost`, so the proxy's rewrite to the tier build looks like another
+   origin and fails (and behind nginx's `X-Forwarded-Proto: https` it ends in a
+   500). `next start` reads only `-H` for this, not `HOSTNAME`. To keep port 3000
+   off the network, pick one:
+
+   - (a) `-H localhost`. Check what it bound with `ss -ltnp | grep 3000` (it may
+     be `127.0.0.1` or `[::1]`) and point nginx's `upstream` at that address.
+   - (b) Keep the default bind and lock the service down in systemd:
+     `IPAddressDeny=any` and `IPAddressAllow=localhost` in its `[Service]`
+     section (the firewall works too). In Docker, publish
+     `127.0.0.1:3000:3000`.
+
+3. **nginx** (it also does the compression: `next.config.ts` sets `compress: false`): copy `deploy/nginx.conf.example`, fill in the certificate paths,
+   and reload. It sets `Cache-Control: private, no-cache` and
+   `Vary: Cookie, Sec-CH-UA, User-Agent, Save-Data` on HTML and RSC responses
+   (Next marks prerendered pages shared-cacheable and overwrites a `Vary` set
+   in the proxy, so nginx owns both). `/_next/static/` is left to Next, which
+   already sends `public, max-age=31536000, immutable`. It forwards the tier headers and leaves the `rsc`
+   header and the `_rsc` query parameter alone.
+
+Nothing needs purging: HTML is never cached by a shared cache, and the hashed
+`/_next/static/` files change name when their content changes. To redeploy,
+build, then restart the service.
+
+If a CDN is ever put in front of nginx, it may cache only `/_next/static/*`; it
+must bypass HTML and RSC, forward `Cookie`, `Sec-CH-UA`, `User-Agent` and
+`Save-Data`, and keep `rsc` and `_rsc`.

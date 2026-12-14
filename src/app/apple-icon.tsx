@@ -10,16 +10,8 @@ export default function AppleIcon() {
   const mark = `data:image/svg+xml;base64,${Buffer.from(voxelMarkSvg(swatch)).toString("base64")}`;
   return new ImageResponse(
     (
-      <div
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: swatch.ground,
-        }}
-      >
+      // Satori styles through its own Tailwind engine on `tw`; the colour is interpolated as an arbitrary value.
+      <div tw={`flex h-full w-full items-center justify-center bg-[${swatch.ground}]`}>
         <img src={mark} width={104} height={120} alt="" />
       </div>
     ),
