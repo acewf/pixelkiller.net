@@ -924,6 +924,13 @@ test.describe("era stage", () => {
         await scrollTo(page, y);
         const texts = await page.evaluate(() => {
           const out: { x: number; y: number; w: number; h: number; c: number[]; large: boolean; text: string }[] = [];
+          // On a phone the scene keeps a band under the header (r4-scene): an era's text is masked out above the band's edge,
+          // so only what is below it is seen. The band's height, resolved (0 where there is none).
+          const probe = document.createElement("div");
+          probe.style.cssText = "position: fixed; top: 0; height: var(--pk-band, 0px); visibility: hidden";
+          document.body.append(probe);
+          const band = probe.getBoundingClientRect().height;
+          probe.remove();
           const walker = document.createTreeWalker(document.querySelector("#work")!, NodeFilter.SHOW_TEXT);
           for (let n = walker.nextNode(); n; n = walker.nextNode()) {
             const t = n.textContent?.trim();
@@ -938,14 +945,17 @@ test.describe("era stage", () => {
             const range = document.createRange();
             range.selectNodeContents(n);
             const r = range.getBoundingClientRect();
-            if (r.width < 2 || r.height < 2 || r.bottom < 84 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
+            const shell = el.closest<HTMLElement>(".pk-era > .shell");
+            const masked = !!shell && [getComputedStyle(shell).maskImage, getComputedStyle(shell).webkitMaskImage].some((m) => m && m !== "none");
+            const top = masked ? Math.max(84, band) : 84;
+            if (r.width < 2 || r.height < 2 || r.bottom < top || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
             const cs = getComputedStyle(el);
             const m = /rgba?\(([^)]+)\)/.exec(cs.color);
             if (!m) continue;
             const c = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
             const size = parseFloat(cs.fontSize);
             const large = size >= 24 || (size >= 18.66 && Number(cs.fontWeight) >= 700);
-            out.push({ x: Math.max(0, r.left), y: Math.max(84, r.top), w: Math.min(innerWidth, r.right) - Math.max(0, r.left), h: Math.min(innerHeight, r.bottom) - Math.max(84, r.top), c, large, text: `${t.slice(0, 24)} [${el.className}] ${cs.color} @${Math.round(r.left)},${Math.round(r.top)}` });
+            out.push({ x: Math.max(0, r.left), y: Math.max(top, r.top), w: Math.min(innerWidth, r.right) - Math.max(0, r.left), h: Math.min(innerHeight, r.bottom) - Math.max(top, r.top), c, large, text: `${t.slice(0, 24)} [${el.className}] ${cs.color} @${Math.round(r.left)},${Math.round(r.top)}` });
           }
           return out;
         });

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { career } from "../src/content/career";
 import { site } from "../src/content/site";
-import { path } from "./helpers";
+import { path, project } from "./helpers";
 
 /**
  * Work told in nine eras (#29): the DOM order and numbering, the compact Roles index, deep links to
@@ -18,7 +18,7 @@ const projectsOf = (id: string) => {
 /** The home page with a hash, after the css project's `?tier=css`. */
 const hashed = (id: string) => `${path("/")}#${id}`;
 /** The scroll margin of a deep-link target: `scroll-mt-24`. */
-const MARGIN = 96;
+const HEADER_MARGIN = 96;
 const SIZES = [
   { name: "1440", viewport: { width: 1440, height: 900 } },
   { name: "390", viewport: { width: 390, height: 844 } },
@@ -106,7 +106,11 @@ test.describe("structure", () => {
     const ramps = await page.locator(".pk-corridor[data-ramp]").evaluateAll((els) =>
       els.map((el) => `${(el as HTMLElement).dataset.ramp} ${(el as HTMLElement).dataset.rampEra} ${getComputedStyle(el).backgroundImage.startsWith("linear-gradient")}`),
     );
-    expect(ramps).toEqual(["dawn nutri-ventures true", "dusk nutri-ventures true", "dawn novabase true", "dusk novabase true"]);
+    // Leo Burnett is a light era since the colour story (#28): a yellow billboard on its own ground.
+    expect(await bg("#era-leo-burnett")).not.toBe("rgba(0, 0, 0, 0)");
+    const light = chapters.filter((c) => c.light).map((c) => c.id);
+    expect(light).toEqual(["nutri-ventures", "leo-burnett", "novabase"]);
+    expect(ramps).toEqual(light.flatMap((id) => [`dawn ${id} true`, `dusk ${id} true`]));
   });
 });
 
@@ -131,6 +135,9 @@ test.describe("deep links", () => {
           await page.goto(hashed(`${id}`));
           await settled(page);
           const top = () => page.locator(`#${id}`).evaluate((el) => el.getBoundingClientRect().top);
+          // On a phone where the scene draws, Work's eras land under its band, 34svh under the 80px header, with 12px to spare
+          // (r4-scene); elsewhere under the header.
+          const MARGIN = size.viewport.width < 900 && project() !== "css" ? 0.34 * size.viewport.height + 80 + 12 : HEADER_MARGIN;
           expect(Math.abs((await top()) - MARGIN), `first load: ${await top()}`).toBeLessThanOrEqual(2);
           await page.waitForTimeout(1600);
           const ys = await page.evaluate(() => [...new Set((window as unknown as { __ys: number[] }).__ys.filter((y) => y > 0))]);
@@ -331,7 +338,7 @@ test.describe("fixed chrome never covers a toy, a link or a row title", () => {
           }
         }
         return [...new Set(out)];
-      }, MARGIN);
+      }, HEADER_MARGIN);
       expect(hits).toEqual([]);
     });
   }
