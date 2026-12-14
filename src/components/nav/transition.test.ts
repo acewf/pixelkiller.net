@@ -17,20 +17,32 @@ async function setup() {
   const page = [{ inert: false }, { inert: false }, { inert: false }];
   const root = { dataset: { tier: "overlay", nextTier: "overlay", enhancer: "overlay" } as Record<string, string | undefined> };
   const heading = { tabIndex: 0, focus: vi.fn() };
+  /** A Work row with its title link, and the project's square in the plan: the press marks both. */
+  const fakeEl = () => {
+    const attrs = new Set<string>();
+    return { attrs, setAttribute: (n: string) => void attrs.add(n), removeAttribute: (n: string) => void attrs.delete(n) };
+  };
+  const row = fakeEl();
+  const cell = fakeEl();
+  const link = {
+    closest: (q: string) => (q === ".pk-row" ? row : link),
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 20 }),
+  };
   const store = new Map<string, string>();
   vi.stubGlobal("location", loc);
   vi.stubGlobal("history", { scrollRestoration: "auto" });
   vi.stubGlobal("document", {
     documentElement: root,
     body: {},
-    activeElement: null,
-    querySelectorAll: () => page,
+    activeElement: null as unknown,
+    querySelectorAll: (q: string) => (q.includes("data-plan-cell") ? (q.includes(SLUG) ? [cell] : []) : page),
     querySelector: (q: string) => (q === "main h1" ? heading : null),
   });
   vi.stubGlobal("sessionStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
   const events: { type: string; detail: unknown }[] = [];
+  const listeners = new Map<string, () => void>();
   vi.stubGlobal("window", {
-    addEventListener() {},
+    addEventListener: (type: string, f: () => void) => void listeners.set(type, f),
     dispatchEvent: (e: { type: string; detail: unknown }) => events.push({ type: e.type, detail: e.detail }),
     matchMedia: () => ({ matches: false }),
     innerWidth: 1000,
@@ -50,6 +62,7 @@ async function setup() {
     uncover: vi.fn((_options?: unknown) => new Promise<void>((r) => uncovers.push(r))),
     close: vi.fn(),
     reset: vi.fn(),
+    capture: undefined as undefined | (() => boolean),
   };
   const router = { push: vi.fn(), prefetch: vi.fn(), back: vi.fn(), forward: vi.fn(), refresh: vi.fn(), replace: vi.fn() };
 
@@ -67,7 +80,7 @@ async function setup() {
   const inert = () => page.map((p) => p.inert);
   const assign = vi.fn();
   (loc as unknown as { assign: typeof assign }).assign = assign;
-  return { ctl, driver, router, covers, uncovers, render, flush, inert, root, go, page, assign, events };
+  return { ctl, driver, router, covers, uncovers, render, flush, inert, root, go, page, assign, events, row, cell, link, listeners };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -90,6 +103,20 @@ describe("transition controller", () => {
     expect(t.ctl.transitionActive()).toBe(false);
     expect(t.inert()).toEqual([false, false, false]);
     expect(t.root.dataset.transition).toBeUndefined();
+  });
+
+  it("acknowledges the press at once on the row and the plan square, and clears it when the run ends", async () => {
+    const t = await setup();
+    (document as unknown as { activeElement: unknown }).activeElement = t.link; // a key press on the row's link
+    t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+    expect(t.row.attrs.has("data-pk-press")).toBe(true);
+    expect(t.cell.attrs.has("data-pk-press")).toBe(true);
+    t.covers[0](true);
+    await t.flush();
+    await t.render(`/work/${SLUG}`);
+    await vi.advanceTimersByTimeAsync(kill.first);
+    expect(t.row.attrs.has("data-pk-press")).toBe(false);
+    expect(t.cell.attrs.has("data-pk-press")).toBe(false);
   });
 
   it("announces a new kill at t = 0 and holds the page live for the lead, out of the cover and not out of the total", async () => {
@@ -283,6 +310,45 @@ describe("transition controller", () => {
   });
 
   describe("a driver that overlaps the halves (hic)", () => {
+    it("the browser's Back has the page copied before the swap, then shatters it and assembles over it, as a link's Back", async () => {
+      const t = await setup();
+      t.driver.overlaps = true;
+      t.ctl.transition({ href: `/work/${SLUG}`, slug: SLUG });
+      t.covers[0](true);
+      await t.flush();
+      await t.render(`/work/${SLUG}`);
+      await vi.advanceTimersByTimeAsync(kill.first + 200);
+      expect(t.ctl.transitionActive()).toBe(false);
+      t.driver.capture = vi.fn(() => true);
+      t.go("/");
+      t.listeners.get("popstate")!(); // before the router swaps the page
+      expect(t.driver.capture).toHaveBeenCalledTimes(1);
+      const t0 = performance.now();
+      t.ctl.routeChanged("/");
+      const closed = t.driver.close.mock.calls[0][0] as { duration: number; dir: number };
+      expect(closed.dir).toBe(-1);
+      expect(closed.duration).toBeCloseTo(kill.later * kill.shatterEnd, 6);
+      await t.flush();
+      const open = t.driver.uncover.mock.calls[1][0] as { deadline: number; notBefore: number };
+      expect(open.deadline).toBeCloseTo(t0 + kill.later, -1);
+      expect(open.notBefore).toBeCloseTo(t0 + kill.later * kill.assembleAt, -1);
+      await vi.advanceTimersByTimeAsync(kill.later + 200);
+      expect(t.ctl.transitionActive()).toBe(false);
+    });
+
+    it("the browser's Back with no copy closes the curtain and opens it in the opening half, as before", async () => {
+      const t = await setup();
+      t.driver.overlaps = true;
+      t.go(`/work/${SLUG}`);
+      t.ctl.routeChanged(`/work/${SLUG}`); // a page reached without a transition
+      await vi.advanceTimersByTimeAsync(kill.first * 2);
+      t.go("/");
+      t.listeners.get("popstate")!(); // no capture on this driver
+      t.ctl.routeChanged("/");
+      const closed = t.driver.close.mock.calls.at(-1)![0] as { duration: number };
+      expect(closed.duration).toBe(kill.later * (1 - kill.coverShare));
+    });
+
     type Cover = { duration: number; lead: number; onHidden?: () => void };
     type Uncover = { duration: number; deadline?: number; notBefore?: number };
     const cover = (t: Awaited<ReturnType<typeof setup>>, i = 0) => (t.driver.cover.mock.calls[i][0] as Cover);

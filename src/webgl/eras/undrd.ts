@@ -12,7 +12,8 @@
  *   current pass down in the pocket (the stock's walls in front of it hide its foot, and it hides what is behind it,
  *   cubes included), and throws chips from the cut point (small cubes on the era's own buffer, off at Q1 and under
  *   reduced motion). The block sits in the model's vise. A live G-code tag.
- * - Toy: feed hold stops the spindle (it lifts a little, the chips stop) and the shop goes amber.
+ * - Toy: feed hold winds the spindle and the feed down, lifts the tool a little on a spring, stops new chips (those in
+ *   the air land) and eases the shop to amber; releasing it runs them all back up.
  * - Voxels: nine steel bosses (the orange one orange), the rim, the stock round them and the streets between them, each
  *   piece in one floor cell or gated with its band (`at`, as `undrdH` does in the shader), and the vise cut from the
  *   model; it leaves milled, the bosses, the rim and the vise: the rest went as chips.
@@ -20,6 +21,8 @@
 import { site } from "@/content/site";
 import { ERAS } from "@/theme/eras";
 import { createTag } from "@/components/eras/props/tag";
+import { dur } from "@/motion/tokens";
+import { stepSpring, type SpringOptions, type SpringState } from "@/motion/spring";
 import { ss } from "./build";
 import { project } from "./camera";
 import type { EraFactory, EraFrame, EraModel, EraModule, EraPiece, V3, Vox } from "./types";
@@ -110,6 +113,14 @@ const back = (x: number) => {
   return 1 + 2.70158 * t * t * t + 1.70158 * t * t;
 };
 
+/** The spindle's turn (radians a second) at full feed. */
+const SPIN_RATE = 26;
+/** Feed hold: the light eases over `dur[2]`, the spindle winds down and up over `dur[3]`, and the tool lifts this far on a spring. */
+const HOLD_EASE = dur[2] / 1000;
+const SPIN_EASE = dur[3] / 1000;
+const HOLD_LIFT = 0.14;
+const LIFT: SpringOptions = { stiffness: 196, damping: 0.55 };
+
 /** The still frame (reduced motion): the block machined this far, the tool parked in its pass. */
 const STILL_CUT = 0.62;
 /** Chips: how many fly at once, from 900 px up and below. */
@@ -121,6 +132,7 @@ uniform vec2 uPass;
 uniform vec4 uTool;
 const vec3 CYAN = ${v3(palette.glow)}, AMBER = ${v3(AMBER)};
 vec3 undrdCool(){ return mix(CYAN, AMBER, uHeld); }
+float undrdBand(float k, float px){ return 1.0 - smoothstep(0.15, 0.35, k * px / TAU); }
 float undrdH(vec2 p, float hS, out float pass, out float boss){
   float b = max(abs(p.x), abs(p.y)), s = 0.0; vec2 a = abs(p), g = p; pass = -1.0; boss = 0.0;
   if (b > 2.5) return 0.0;
@@ -151,7 +163,8 @@ const SEEP = /* glsl */ `
 
 /**
  * The block, as a heightfield: tops (a boss's steel, or the stock with its rim line), walls in two of the cube's tones,
- * and the pocket floor with the rings and streets already cut and the pass being cut lit.
+ * and the pocket floor with the rings and streets already cut and the pass being cut lit. The fine machining marks fade
+ * out (`undrdBand`) where they would fall finer than about three pixels apart, so they never beat into moiré.
  */
 const OBJECT = /* glsl */ `
     vec3 cool = undrdCool();
@@ -181,8 +194,8 @@ const OBJECT = /* glsl */ `
         vec3 metal = mix(vec3(0.60, 0.61, 0.62), ACC, hAcc);
         vec3 c; float a = 1.0;
         if (hy > hS - 1e-3) {
-          if (boss > 0.5) { float hm = 0.5 - max(abs(hf.x), abs(hf.y)); c = metal * (0.84 + 0.16 * smoothstep(0.09, 0.16, hm)) + 0.025 * sin(dot(hp, vec2(70.0, 40.0))); }
-          else { c = vec3(0.105, 0.125, 0.135) + 0.012 * sin(hp.x * 60.0); c += cool * 0.5 * (1.0 - smoothstep(0.0, px * 2.0, abs(hb - 2.5))) + INK * 0.14 * (1.0 - smoothstep(0.0, px * 2.0, abs(hb - 2.2))); }
+          if (boss > 0.5) { float hm = 0.5 - max(abs(hf.x), abs(hf.y)); c = metal * (0.84 + 0.16 * smoothstep(0.09, 0.16, hm)) + 0.025 * sin(dot(hp, vec2(70.0, 40.0))) * undrdBand(80.6, px); }
+          else { c = vec3(0.105, 0.125, 0.135) + 0.012 * sin(hp.x * 60.0) * undrdBand(60.0, px); c += cool * 0.5 * (1.0 - smoothstep(0.0, px * 2.0, abs(hb - 2.5))) + INK * 0.14 * (1.0 - smoothstep(0.0, px * 2.0, abs(hb - 2.2))); }
         } else if (hy > 1e-3) {
           float xw = boss > 0.5 ? step(abs(hf.y), abs(hf.x)) : step(abs(hp.y), abs(hp.x));
           c = (boss > 0.5 ? metal : vec3(0.19, 0.22, 0.235)) * mix(0.39, 0.63, xw) * (0.62 + 0.38 * hy / hS);
@@ -190,7 +203,7 @@ const OBJECT = /* glsl */ `
         } else if (hb < 2.2 && pass >= 0.0) {
           float edge = abs(fract((2.2 - hb) / 0.1975 + 0.5) - 0.5) * 0.1975 + step(hb, 1.41);
           c = mix(vec3(0.022, 0.04, 0.045), cool, 0.3 * (1.0 - smoothstep(px * 0.8, px * 2.2, edge)) + 0.16 * step(abs(pass - uPass.x), 0.1));
-          c += 0.015 * sin(atan(hp.y, hp.x) * 220.0) * step(1.41, hb);
+          c += 0.015 * sin(atan(hp.y, hp.x) * 220.0) * step(1.41, hb) * undrdBand(220.0 / max(length(hp), 0.5), px);
           a = 0.92;
         } else a = 0.0;
         col = mix(col, c, a * deco);
@@ -261,6 +274,10 @@ export const createEra: EraFactory = () => {
   const gcode = site.work.eras.stage.gcode;
   // The toy may have been pressed before this module arrived: start from the button's state.
   let hold = document.getElementById("toy-undrd")?.getAttribute("aria-pressed") === "true";
+  /** Feed hold as the shop shows it: the amber (0..1), the spindle's feed (1 running, 0 held) and the tool's lift. */
+  let held = hold ? 1 : 0;
+  let feed = hold ? 0 : 1;
+  const lift: SpringState = { value: hold ? HOLD_LIFT : 0, velocity: 0 };
   let run = 0;
   let spin = 0;
   let cut = STILL_CUT;
@@ -277,7 +294,10 @@ export const createEra: EraFactory = () => {
   const pose = new Float32Array(DRAW.length * 16);
   const rnd = Math.random;
 
-  /** Chips leave the cut point, flung along the turn and up, fall, bounce once and settle into the coolant. */
+  /**
+   * Chips leave the cut point whole (cut from the stock the pass removes, inside the slot), flung along the turn and up,
+   * fall, bounce once and settle into the coolant. `rate` 0 throws none and lets those in the air land.
+   */
   const stepChips = (dt: number, rate: number) => {
     owed += rate * dt;
     const cap = narrow ? CHIPS.narrow : CHIPS.wide;
@@ -309,7 +329,7 @@ export const createEra: EraFactory = () => {
         k.v[0] *= 0.4;
         k.v[2] *= 0.4;
       }
-      const s = k.s * Math.min(1, k.t * 14) * (1 - ss(k.life - 0.25, k.life, k.t));
+      const s = k.s * (1 - ss(k.life - 0.25, k.life, k.t));
       const o = n++ * STRIDE;
       data.set(k.p, o);
       data[o + 3] = s;
@@ -332,10 +352,17 @@ export const createEra: EraFactory = () => {
     uniforms: ["uRun", "uHeld", "uPass", "uTool"],
     update(f: EraFrame) {
       narrow = f.narrow;
-      const moving = !hold && f.quality > 0 && !f.still;
+      // Feed hold eases in and out (wall clock); a still frame shows where it ends.
+      const on = hold ? 1 : 0;
+      const k = (tau: number) => (f.still ? 1 : 1 - Math.exp(-f.real / tau));
+      held += (on - held) * k(HOLD_EASE);
+      feed += (1 - on - feed) * k(SPIN_EASE);
+      if (f.still) lift.value = on * HOLD_LIFT;
+      const easing = (!f.still && stepSpring(lift, on * HOLD_LIFT, Math.min(0.1, f.real), LIFT)) || Math.abs(held - on) + Math.abs(feed + on - 1) > 0.004;
+      const moving = feed > 0.002 && f.quality > 0 && !f.still;
       if (moving) {
-        run += f.dt;
-        spin += f.dt * 26;
+        run += f.dt * feed;
+        spin += f.dt * SPIN_RATE * feed;
       }
       // The block lands uncut and leaves machined; the tool rides the pass, stroking back a little while it waits.
       cut = f.still ? STILL_CUT : ss(0.04, 0.8, f.progress);
@@ -343,15 +370,17 @@ export const createEra: EraFactory = () => {
       toolOn = f.stages[2];
       const advancing = lastCut >= 0 && cut > lastCut + 1e-5;
       lastCut = cut;
-      chipsOn = f.quality === 2 && !f.still && !hold && toolOn > 0.9;
-      thrown = chipsOn ? stepChips(Math.min(0.1, f.real), advancing ? 60 : 16) : 0;
+      // Feed hold (or the tool lifting out) stops new chips; those in the air land. Q1 and still frames have none.
+      chipsOn = f.quality === 2 && !f.still;
+      const emit = chipsOn && !hold && toolOn > 0.9;
+      thrown = chipsOn && (emit || chips.length) ? stepChips(Math.min(0.1, f.real), emit ? (advancing ? 60 : 16) : 0) : 0;
       if (!chipsOn) chips = [];
-      return (f.w > 0.002 && moving) || thrown > 0;
+      return (f.w > 0.002 && (moving || easing)) || thrown > 0;
     },
     upload(gl, at) {
       const c = Math.min(1, cut) * PASSES;
       gl.uniform1f(at.uRun, run);
-      gl.uniform1f(at.uHeld, hold ? 1 : 0);
+      gl.uniform1f(at.uHeld, held);
       gl.uniform2f(at.uPass, Math.floor(c), c - Math.floor(c));
       gl.uniform4f(at.uTool, tool.x, tool.z, back(toolOn), 0);
     },
@@ -359,7 +388,7 @@ export const createEra: EraFactory = () => {
     model: MODEL,
     meshPose() {
       // The tool drops in from above as the era comes alive, and lifts a little on feed hold.
-      const y = 0.004 + Math.max(0, 1 - back(toolOn)) * 3.2 + (hold ? 0.14 : 0);
+      const y = 0.004 + Math.max(0, 1 - back(toolOn)) * 3.2 + lift.value;
       const c = Math.cos(spin);
       const sn = Math.sin(spin);
       for (let i = 0; i < DRAW.length; i++) {
@@ -370,7 +399,7 @@ export const createEra: EraFactory = () => {
       return pose;
     },
     burst: () => ({ data, count: thrown, chips: true }),
-    debug: () => ({ cut, tool, chips: thrown, hold }),
+    debug: () => ({ cut, tool, chips: thrown, hold, held }),
     toy(action) {
       hold = action === "hold";
     },
@@ -384,7 +413,7 @@ export const createEra: EraFactory = () => {
           const pass = Math.min(PASSES, 1 + tool.pass);
           const word = hold ? gcode.hold : gcode.run;
           const passText = gcode.pass.replace("{n}", String(pass).padStart(2, "0")).replace("{total}", String(PASSES).padStart(2, "0"));
-          tag.colour(hold ? AMBER_HEX : palette.acc);
+          tag.colour(held > 0.5 ? AMBER_HEX : palette.acc);
           tag.set(`<b>${word}</b> X${sign(tool.x)} Y${sign(-tool.z)} · ${passText}`);
           const y = head.y - 12;
           tag.place(head.x + head.s * 0.38, y, alpha * s3 * clear(y + 10), view.width, view.width < 900);

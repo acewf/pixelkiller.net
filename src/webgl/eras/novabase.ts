@@ -55,15 +55,16 @@ float nbPop(float x){ x = clamp(x, 0.0, 1.0); float y = x - 1.0; return 1.0 + 2.
 `;
 
 /**
- * Ruled graph paper in blue (five lines to a cell), the chart's two axes on the grid lines behind the plan, and the
+ * Ruled graph paper in blue (five lines to a cell, each set fading out where it would run finer than three pixels apart,
+ * so it never beats into moiré toward the horizon), the chart's two axes on the grid lines behind the plan, and the
  * progress bar along the grid row in front of it, filled to the course. Light that a dark ramp tone would show as glow
  * is kept faint there. (No comments in the GLSL: they would ship.)
  */
 const SEEP = /* glsl */ `
     float nsd = deco * (1.0 - 0.85 * textSide) * (1.0 - under) * flr * exp(-vd * 0.03);
     float reach = smoothstep(0.0, 0.6, seep * 16.0 - r);
-    vec2 g5 = abs(fract(p * 5.0) - 0.5) / max(fwidth(p * 5.0), vec2(1e-4));
-    float fine = (1.0 - min(min(g5.x, g5.y), 1.0)) * (1.0 - smoothstep(0.2, 0.45, px * 5.0));
+    vec2 w5 = max(fwidth(p * 5.0), vec2(1e-4)), g5 = abs(fract(p * 5.0) - 0.5) / w5, k5 = 1.0 - smoothstep(0.15, 0.35, w5);
+    float fine = max((1.0 - min(g5.x, 1.0)) * k5.x, (1.0 - min(g5.y, 1.0)) * k5.y);
     vec3 blue = mix(vec3(0.36, 0.5, 0.72), NB, lite);
     pkPaint(blue, fine * 0.2 * reach * nsd * (0.3 + 0.7 * lite));
     float ax = min(sdSeg(p, vec2(-1.5, -2.5), vec2(1.7, -2.5)), sdSeg(p, vec2(-1.5, -2.5), vec2(-1.5, -3.6)));
