@@ -255,9 +255,47 @@
   }
 }
 
-/* The intro (#28): the hero's type holds while the cube's cells land, and rises on the beat the last one does. */
-html[data-intro="load"] #top :is(.line-mask > span, .fade-in) {
-  animation-play-state: paused;
+/* The intro (#28): the hero's type holds while the cube's cells land, and rises on the beat the last one does. Held,
+   each line is wholly out of its mask (never half-revealed), so a page that holds (`data-hold`, from the head script)
+   rises from there; the rest fade in from nothing. Leaving "load" swaps the animation's name, so it starts afresh,
+   staggered, on that beat. Should nothing move the intro on, the held animations run anyway after the loader's cap. */
+html[data-hold] #top .line-mask > span {
+  animation-name: pk-rise-in;
+}
+
+html[data-intro="load"] #top .line-mask > span {
+  animation-name: pk-rise-late;
+  animation-delay: calc(var(--pk-dur-6) * 2);
+}
+
+html[data-intro="load"] #top .fade-in {
+  animation-name: pk-fade-late;
+  animation-delay: calc(var(--pk-dur-6) * 2);
+}
+
+@keyframes pk-rise-in {
+  from {
+    transform: translateY(120%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes pk-rise-late {
+  from {
+    transform: translateY(120%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes pk-fade-late {
+  from {
+    opacity: 0;
+    translate: 14px 0;
+  }
 }
 
 @keyframes pk-rise {
