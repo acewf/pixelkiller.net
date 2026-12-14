@@ -238,6 +238,9 @@
       animation: pk-reveal linear both;
       animation-timeline: view();
       animation-range: entry 0px entry 240px;
+      /* WebKit's scroll anchoring follows the rise's transform: anchored on a rising row, it pulled the page back up to
+         36px after an instant scroll. What scroll moves is never the anchor. */
+      overflow-anchor: none;
     }
 
     .word-reveal {
