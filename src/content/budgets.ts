@@ -36,7 +36,7 @@ export const BUDGETS: Record<BudgetId, Budget> = {
   "kill-later": { value: seconds(kill.later), unit: "s", source: "motion/tokens.ts" },
   draw: { value: String(COST_LIMIT_MS), unit: "ms", source: "webgl/core/ladder.ts" },
   interval: { value: String(INTERVAL_LIMIT_MS), unit: "ms", source: "webgl/core/ladder.ts" },
-  "era-chunk": { value: String(CHUNK_BUDGET_KB.era), unit: "kB", source: "spec #28" },
+  "era-chunk": { value: String(CHUNK_BUDGET_KB.era), unit: "kB", source: "chunk-budget spec" },
   "era-model": { value: String(MODEL_BUDGET.gzipKb), unit: "kB", source: "models/build.mjs" },
   shift: { value: String(LAYOUT_SHIFT), unit: "", source: "e2e/tiers.spec.ts" },
   fallback: { value: String(FALLBACK_KB), unit: "kB", source: "e2e/tiers.spec.ts" },
