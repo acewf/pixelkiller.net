@@ -22,12 +22,15 @@ export async function Work() {
   const { chapters } = career;
   const css = (await tier()) === "css";
   return (
-    <section id={work.id} aria-labelledby="work-title" className="pk-work">
+    <section id={work.id} aria-labelledby="work-title" className="relative">
       <EraStage />
       {css && <GridPlane />}
       <div className="shell section-y relative">
         {css && (
-          <div className="pk-plate pk-plate--work" aria-hidden="true">
+          <div
+            className="pk-plate pointer-events-none text-ink max-wide:hidden max-wide:w-[min(78vw,360px,calc(var(--pk-era-slot)*0.9))] wide:absolute wide:top-1/2 wide:right-[max(4vw,32px)] wide:w-[min(26vw,360px)] wide:translate-y-[-50%]"
+            aria-hidden="true"
+          >
             <PlanPlate />
           </div>
         )}
@@ -50,7 +53,7 @@ export async function Work() {
         </Fragment>
       ))}
       {/* Below 900 px the plan folds back into the cube here, before Roles (eras/fold's close). */}
-      <div className="pk-slot pk-slot--close" data-slot="close" aria-hidden="true" />
+      <div className="pk-slot pk-slot--close hidden max-wide:grid max-wide:place-items-center max-wide:pointer-events-none max-wide:h-(--pk-hero-slot) max-wide:my-[24px]" data-slot="close" aria-hidden="true" />
       <EraRail />
     </section>
   );

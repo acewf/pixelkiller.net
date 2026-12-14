@@ -18,7 +18,8 @@ export function EraCorridor({ from, to }: { from: Chapter; to: Chapter | null })
   const place = to && mainRole(to).place;
   return (
     <div
-      className="pk-corridor"
+      // The era stage draws the same ramp, bound to the corridor, once it runs there (data-drawn).
+      className="pk-corridor relative h-(--pk-corridor) data-ramp:h-(--pk-corridor-light) data-ramp:bg-(image:--pk-ramp) data-ramp:data-drawn:bg-none"
       aria-hidden="true"
       data-ramp={ramp?.dir}
       data-ramp-era={ramp?.era.id}

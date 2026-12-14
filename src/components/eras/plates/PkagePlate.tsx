@@ -25,7 +25,7 @@ const front = (x0: number, x1: number, y0: number, y1: number, z: number) => `${
  */
 export function PkagePlate() {
   return (
-    <svg viewBox="-150 -150 300 230" className="pk-plate__svg" aria-hidden="true" focusable="false">
+    <svg viewBox="-150 -150 300 230" className="pk-plate__svg block h-auto w-full" aria-hidden="true" focusable="false">
       <g transform={ISO}>
         {/* The equaliser's light round the plan, as one dashed ring of bars. */}
         <circle r={2.55 * U} fill="none" stroke={LIME} strokeOpacity=".75" strokeWidth={0.5 * U} strokeDasharray="3 9" />

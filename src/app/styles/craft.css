@@ -1,0 +1,234 @@
+/* The Craft figures. Imported, in order, by src/app/globals.css. */
+
+/* ------------------------------------------------------------ craft figures --
+   Each Craft row's live figure (components/sections/craft): a 320 x 200 frame under
+   the number, drawn as its still (the end state) until the figures' script runs. */
+/* Each figure's colour pair: FIGURE_COLOURS in craft/Figures.tsx, checked by eras.test.ts. */
+#craft-fig-cube { --fa: #ff5b37; --fb: #39d0c0; }
+#craft-fig-intro { --fa: #ff5b37; --fb: #ed1c24; }
+#craft-fig-kill { --fa: #e43229; --fb: #ff5b37; }
+#craft-fig-real-pixels { --fa: #ff5b37; --fb: #e43229; }
+#craft-fig-gates { --fa: #ff5b37; --fb: #5cf2b8; }
+
+/* --fa is the figure's own colour (the site orange, or an era's accent), --fb its second; set per row above. */
+.pk-fig__frame {
+  border-top: 2px solid var(--fa);
+  background:
+    linear-gradient(var(--pk-hairline) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, var(--pk-hairline) 1px, transparent 1px) 0 0 / 24px 24px,
+    radial-gradient(ellipse at 50% 55%, color-mix(in srgb, var(--fa) 16%, transparent), transparent 70%),
+    var(--pk-inset);
+}
+
+.pk-fig__tag b {
+  font-weight: 500;
+  color: var(--pk-ink);
+}
+
+/* The cube: solid cells in the mark's three tones, the newest project's in the accent, hollow ones as wire. */
+.pk-fig__cell polygon {
+  stroke: var(--pk-inset);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.pk-fig__cell--solid [data-face="top"] { fill: var(--fb); }
+.pk-fig__cell--solid [data-face="left"] { fill: color-mix(in srgb, var(--fb) 70%, var(--pk-inset)); }
+.pk-fig__cell--solid [data-face="right"] { fill: color-mix(in srgb, var(--fb) 42%, var(--pk-inset)); }
+.pk-fig__cell--accent [data-face="top"] { fill: var(--fa); }
+.pk-fig__cell--accent [data-face="left"] { fill: color-mix(in srgb, var(--fa) 78%, var(--pk-inset)); }
+.pk-fig__cell--accent [data-face="right"] { fill: color-mix(in srgb, var(--fa) 56%, var(--pk-inset)); }
+
+.pk-fig__cell--wire polygon {
+  fill: none;
+  stroke: color-mix(in srgb, var(--fb) 55%, transparent);
+}
+
+/* The loader: three floor plans of nine, the three jobs, and the 0 to cap track with the minimum marked. */
+.pk-fig__layer i,
+.pk-fig__steps i {
+  display: block;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border: 1px dashed color-mix(in srgb, var(--pk-ink) 34%, transparent);
+}
+
+.pk-fig__layer i[data-on] {
+  border: 1px solid var(--fb);
+  background: color-mix(in srgb, var(--fb) 45%, transparent);
+}
+
+/* Once loaded, the newest project's cell lights, as the accent cell ignites at the end of the real intro. */
+[data-loaded] .pk-fig__layer:first-child i:first-child[data-on] {
+  border-color: var(--fa);
+  background: var(--fa);
+}
+
+.pk-fig__jobs li::before,
+.pk-fig__checks li::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  vertical-align: 1px;
+  border: 1px solid currentColor;
+}
+
+.pk-fig__jobs li[data-on],
+.pk-fig__checks li[data-on] {
+  color: var(--pk-ink);
+}
+
+.pk-fig__jobs li[data-on]::before,
+.pk-fig__checks li[data-on]::before {
+  border-color: var(--fb);
+  background: var(--fb);
+}
+
+.pk-fig__fill {
+  background: var(--fa);
+  transform: scaleX(var(--t));
+}
+
+.pk-fig__minmark,
+.pk-fig__mintext { left: calc(var(--min) * 100%); }
+[data-capped] .pk-fig__captext { color: var(--fa); }
+
+/* The kill: a dummy tile, its hollow outline once killed, and the voxels it breaks into. */
+.pk-fig__tile {
+  border: 1px solid var(--fa);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--fa) 22%, var(--pk-raised)), var(--pk-raised) 70%);
+}
+
+.pk-fig__tilecell i {
+  width: 10px;
+  height: 10px;
+  background: var(--fb);
+}
+
+.pk-fig__hollow {
+  border: 1px dashed var(--fa);
+  /* The scar the kill leaves: the tile's outline, cracked. */
+  background:
+    linear-gradient(115deg, transparent 46%, color-mix(in srgb, var(--fa) 55%, transparent) 46.4%, transparent 47%) 0 0 / 100% 100%,
+    linear-gradient(62deg, transparent 58%, color-mix(in srgb, var(--fa) 40%, transparent) 58.4%, transparent 59%) 0 0 / 100% 100%,
+    color-mix(in srgb, var(--fa) 8%, transparent);
+}
+
+[data-stage][data-dead] > .pk-fig__hollow { display: block; }
+[data-stage][data-dead] > .pk-fig__tile,
+[data-stage][data-shattering] > .pk-fig__tile { visibility: hidden; }
+
+.pk-fig__shards > i {
+  position: absolute;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--fb) 80%, transparent);
+}
+
+.pk-fig__shards > i > * {
+  position: absolute;
+}
+
+/* The frame times: two bars on one axis, to scale. */
+.pk-fig__barlabel b {
+  font-weight: 500;
+  color: var(--pk-ink);
+}
+
+.pk-fig__bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: scaleX(var(--v));
+  transform-origin: left;
+}
+
+.pk-fig__bar--fast::before { background: var(--fa); }
+.pk-fig__bar--slow::before { background: var(--fb); }
+
+.pk-fig__axis span {
+  position: absolute;
+  top: 4px;
+  left: calc(var(--at) * 100%);
+  translate: calc(var(--at) * -100%) 0;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+/* The gates: three plan cells, the four checks under the build, and the stamp. */
+.pk-fig__steps li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.pk-fig__steps i {
+  width: clamp(46px, 12cqw, 76px);
+}
+
+/* The arrow to the next gate. */
+.pk-fig__steps li + li::before {
+  content: "";
+  position: absolute;
+  top: calc(clamp(46px, 12cqw, 76px) / 2);
+  right: calc(100% + 6px);
+  width: clamp(18px, 6cqw, 40px);
+  height: 1px;
+  background: color-mix(in srgb, var(--pk-ink) 30%, transparent);
+}
+
+.pk-fig__steps li[data-on] i {
+  border: 1px solid var(--fa);
+  background: color-mix(in srgb, var(--fa) 38%, transparent);
+}
+
+.pk-fig__steps li[data-on] {
+  color: var(--pk-ink);
+}
+
+.pk-fig__steps li[data-on] + li::before {
+  background: var(--fa);
+}
+
+.pk-fig__stamp[data-on] {
+  color: var(--fa);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-fig__layer i,
+  .pk-fig__steps i,
+  .pk-fig__jobs li::before,
+  .pk-fig__checks li::before {
+    transition:
+      background-color var(--pk-dur-2) var(--pk-ease-out),
+      border-color var(--pk-dur-2) var(--pk-ease-out);
+  }
+
+  .pk-fig__stamp[data-on] {
+    animation: pk-stamp var(--pk-dur-3) var(--pk-ease-snap) both;
+  }
+}
+
+/* The row's button (Craft.tsx): fills with the accent on hover and focus, once the figures' script has enabled it.
+   The shorthand, not bg-transparent: it resets the background's other longhands too. */
+.pk-try {
+  background: transparent;
+}
+
+.pk-try:not(:disabled):is(:hover, :focus-visible) {
+  color: var(--pk-on-accent);
+  background: var(--pk-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-try {
+    transition:
+      color var(--pk-dur-2) var(--pk-ease-out),
+      background-color var(--pk-dur-2) var(--pk-ease-out);
+  }
+}
+

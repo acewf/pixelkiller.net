@@ -7,7 +7,7 @@ first), and shows the craft through two real-time WebGL2 scenes.
 ## Stack
 
 - Next.js 16 (App Router, Turbopack), React 19, TypeScript 5
-- Tailwind CSS 4, configured in CSS (`src/app/globals.css`), no `tailwind.config`
+- Tailwind CSS 4, configured in CSS (`src/app/globals.css` and `src/app/styles/`), no `tailwind.config`
 - Raw WebGL2: no 3D library; shaders and renderers live in `src/webgl`
 - Fonts via `next/font/google`: Archivo (variable, `wdth` axis) and JetBrains Mono
 - ESLint 9 flat config (`eslint.config.mjs`) with `eslint-config-next`
@@ -57,7 +57,9 @@ src/
     layout.tsx        fonts, metadata, <html lang="en-GB" data-theme>
     page.tsx          the one page: Nav, sections, Footer
     not-found.tsx     404 page (same Nav and Footer)
-    globals.css       Tailwind, design tokens, themes, motion
+    globals.css       imports Tailwind, then styles/ in order
+    styles/           one file per area: tokens (themes, motion, breakpoints), base, chrome, scene, eras,
+                      sections, era-accents, craft, print
     icon.svg, favicon.ico   favicon (the voxel-cube mark; .ico holds 16/32/48 px)
     apple-icon.tsx, opengraph-image.tsx   raster icon and social card (next/og)
     robots.ts, sitemap.ts
@@ -100,15 +102,15 @@ page. `/projects`, the old portfolio route, redirects permanently to `/#story`.
 ## Theming
 
 Components use token utilities only (`bg-ground`, `text-muted`,
-`border-hairline`, `bg-accent`…) and rules in `globals.css`. Inline `style` may set
+`border-hairline`, `bg-accent`…) and rules in `src/app/styles/`. Inline `style` may set
 only custom properties computed from data, and never a palette colour; ESLint
-enforces both (see "Styling: CSS first" in `AGENTS.md`). Each utility resolves to
+enforces both (see "Styling: utilities first, then CSS" in `AGENTS.md`). Each utility resolves to
 a `--pk-*` custom property, so a theme is a block of variables plus a registry
 entry.
 
 To add a theme:
 
-1. In `src/app/globals.css`, add a block that sets every `--pk-*` variable that
+1. In `src/app/styles/tokens.css`, add a block that sets every `--pk-*` variable that
    `[data-theme="signal"]` sets:
 
    ```css

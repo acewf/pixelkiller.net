@@ -114,8 +114,8 @@ ${tops[spec.top] ?? ""}
 <path d="${face.teeth}" fill="${paper}" stroke-width="2.4"/>
 <g class="pk-critter__eyes">${pair(eyes.dx, (x) => `<circle cx="${x}" cy="${eyes.y}" r="${eyes.r}" fill="${paper}"/>`)}</g>
 <g class="pk-critter__pupils" stroke="none">${pair(eyes.dx, (x) => `<circle cx="${x}" cy="${eyes.y + 1}" r="${eyes.pupil}" fill="${outline}"/><circle cx="${x + 2}" cy="${eyes.y - 1}" r="${eyes.glint}" fill="#fff"/>`)}</g>
-<g stroke="none" fill="${spec.colour}">${pair(eyes.dx, (x) => `<rect class="pk-critter__lid" x="${x - 14}" y="${eyes.y - 14}" width="28" height="27" rx="12"/>`)}</g>
-<path class="pk-critter__happy" d="${face.happy}" fill="none" stroke-width="3.6"/>
+<g stroke="none" fill="${spec.colour}">${pair(eyes.dx, (x) => `<rect class="pk-critter__lid transform-fill origin-[50%_0]" x="${x - 14}" y="${eyes.y - 14}" width="28" height="27" rx="12"/>`)}</g>
+<path class="pk-critter__happy hidden" d="${face.happy}" fill="none" stroke-width="3.6"/>
 <path d="${face.brows}" fill="none" stroke="${spec.shade}" stroke-width="5.5"/>
 ${pair(cheeks.dx, (x) => `<circle cx="${x}" cy="${cheeks.y}" r="${cheeks.r}" fill="${cheeks.colour}" stroke="none" opacity=".7"/>`)}
 </g></svg>`;
@@ -132,7 +132,7 @@ export interface Critter {
 export function createCritters(layer: HTMLElement): Critter[] {
   return CRITTER_STYLE.critters.map((spec, i) => {
     const node = document.createElement("div");
-    node.className = "pk-critter";
+    node.className = "pk-critter overflow-hidden";
     node.innerHTML = critterSvg(spec, i);
     node.style.visibility = "hidden";
     layer.append(node);

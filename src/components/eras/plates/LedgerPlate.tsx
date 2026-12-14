@@ -12,7 +12,7 @@ const CHAIN = [-2, 0, 2, 4];
  */
 export function LedgerPlate() {
   return (
-    <svg viewBox="-180 -125 440 235" className="pk-plate__svg" aria-hidden="true" focusable="false">
+    <svg viewBox="-180 -125 440 235" className="pk-plate__svg block h-auto w-full" aria-hidden="true" focusable="false">
       <g transform={ISO}>
         <path d={`M0 ${-2.05 * U}V${-4 * U}H${CHAIN[CHAIN.length - 1] * U}`} stroke="#5cf2b8" strokeOpacity=".7" strokeWidth="2" fill="none" />
         {CHAIN.map((x, i) => (

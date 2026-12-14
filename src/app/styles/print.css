@@ -1,0 +1,53 @@
+/* Print. Imported, in order, by src/app/globals.css. */
+
+/* ------------------------------------------------------------------- print --
+   The cube, the chrome and the long Work, Craft and Practices sections are screen things: on paper, the headline,
+   the roles and the contact lines, black on white. */
+@media print {
+  *,
+  *::before,
+  *::after {
+    color: #000 !important;
+    background: none !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  canvas,
+  .pk-hud,
+  .pk-ruler,
+  .pk-reg,
+  .pk-grain,
+  .pk-cursor,
+  .pk-header,
+  .pk-plan,
+  .css-hero,
+  #work,
+  #craft,
+  #practices,
+  [data-ramp],
+  .pk-roles__to,
+  .pk-gantt,
+  .pk-finale__note,
+  .pk-roles-intro--screen,
+  footer a[href="#top"],
+  footer p.label-mono {
+    display: none !important;
+  }
+
+  .pk-roles-intro--print {
+    display: inline !important;
+  }
+
+  a[href^="https:"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.8em;
+  }
+}

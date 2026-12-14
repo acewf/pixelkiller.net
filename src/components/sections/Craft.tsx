@@ -43,16 +43,16 @@ export function Craft() {
                 </h3>
                 <p className="mt-3.5 text-[16px] leading-[1.55] text-pretty text-ink-soft">{fillFacts(item.body)}</p>
                 <div className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-3">
-                  {/* Enabled by the figures' script; the label is the figure's state (its alternative where it toggles). */}
+                  {/* Enabled by the figures' script (until then it looks the same, it just does not take the press); the label is the figure's state (its alternative where it toggles). */}
                   <button
                     type="button"
-                    className="pk-try"
+                    className="pk-try inline-flex min-h-[44px] cursor-pointer items-center gap-[12px] border border-accent px-[16px] py-0 font-mono text-[12px] leading-none font-medium tracking-[0.08em] text-accent uppercase disabled:cursor-default"
                     aria-controls={`craft-fig-${item.id}`}
                     data-label={fillFacts(item.demo.label)}
                     data-alt={item.demo.alt && fillFacts(item.demo.alt)}
                     disabled
                   >
-                    <span className="pk-try__key">{craft.tryLabel}</span>
+                    <span className="border-r border-r-current pr-[12px]">{craft.tryLabel}</span>
                     <span data-try-label>
                       {fillFacts(item.demo.alt && stillIsDone(item) ? item.demo.alt : item.demo.label)}
                     </span>
@@ -67,7 +67,7 @@ export function Craft() {
                     >
                       {item.link.label}
                       <span className="sr-only"> {site.newTab}</span>
-                      <ArrowUpRight className="pk-arrow pk-arrow--ne size-3.5" />
+                      <ArrowUpRight className="pk-arrow pk-arrow--ne block size-3.5 motion-safe:transition-[translate] motion-safe:duration-(--pk-dur-3) motion-safe:ease-(--pk-ease-snap)" />
                     </a>
                   )}
                 </div>

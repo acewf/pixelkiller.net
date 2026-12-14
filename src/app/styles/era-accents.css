@@ -1,0 +1,439 @@
+/* The eras' type accents and their motion. Imported, in order, by src/app/globals.css. */
+
+/* ---- the eras' type accents, each scaled by --w */
+
+/* 01 Undrd: a cyan accent word, a dimension line under the title, dashed row rules with corner ticks. */
+.pk-era[data-era="undrd"] .pk-era__title::after {
+  content: "";
+  display: block;
+  height: 7px;
+  margin-top: 16px;
+  width: calc(var(--w) * min(100%, 420px));
+  border: solid var(--acc);
+  border-width: 0 1px 1px;
+  opacity: calc(var(--w) * 0.9);
+}
+
+.pk-era[data-era="undrd"] .pk-row {
+  border-top-style: dashed;
+  border-top-color: color-mix(in srgb, var(--pk-line) 16%, var(--acc) calc(var(--w) * 40%));
+}
+
+.pk-era[data-era="undrd"] .pk-row > article::before,
+.pk-era[data-era="undrd"] .pk-row > article::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--acc);
+  border-bottom: 0;
+  opacity: var(--w);
+}
+
+.pk-era[data-era="undrd"] .pk-row > article::before {
+  left: 0;
+  border-right: 0;
+}
+
+.pk-era[data-era="undrd"] .pk-row > article::after {
+  right: 0;
+  border-left: 0;
+}
+
+.pk-era[data-era="undrd"] .pk-toy[aria-pressed="true"] {
+  --acc: #f5b841;
+}
+
+/* 02 Ledger: the title's tracking opens, an address chip, a block on the chain at each row, a round button with a ring. */
+.pk-era[data-era="ledger"] .pk-era__title {
+  letter-spacing: calc(-0.03em + var(--w) * 0.035em);
+}
+
+.pk-era__chip {
+  border: 1px solid color-mix(in srgb, var(--acc) calc(var(--w) * 60%), transparent);
+  color: color-mix(in srgb, var(--pk-muted), var(--acc) calc(var(--w) * 100%));
+}
+
+.pk-era__chip::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--acc2);
+  opacity: var(--w);
+}
+
+.pk-era[data-era="ledger"] .pk-row {
+  border-top-color: color-mix(in srgb, var(--pk-line) 16%, var(--acc) calc(var(--w) * 36%));
+}
+
+.pk-era[data-era="ledger"] .pk-row > article::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -5px;
+  width: 9px;
+  height: 9px;
+  background: var(--pk-ground);
+  border: 1px solid var(--acc);
+  opacity: var(--w);
+}
+
+@property --pk-ring {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+.pk-era[data-era="ledger"] .pk-toy {
+  border-radius: 999px;
+  padding-left: 14px;
+}
+
+.pk-era[data-era="ledger"] .pk-toy i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: conic-gradient(var(--acc2) calc(var(--pk-ring) * 360deg), color-mix(in srgb, var(--acc) 35%, transparent) 0);
+  mask: radial-gradient(circle, transparent 0 6.5px, #000 7px);
+}
+
+.pk-era[data-era="ledger"] .pk-toy[data-state="confirmed"] i {
+  --pk-ring: 1;
+}
+
+.pk-era[data-era="ledger"] .pk-toy[data-state="confirming"] i {
+  animation: pk-ring var(--pk-dur-5) linear both;
+}
+
+@keyframes pk-ring {
+  from { --pk-ring: 0; }
+  to { --pk-ring: 1; }
+}
+
+/* 03 Square Enix: narrow capitals with open tracking and a word in the logo's red; rows as a quest log, each ticked as it reveals. */
+.pk-era[data-era="square-enix"] .pk-era__title {
+  text-transform: uppercase;
+  font-stretch: calc(118% - var(--w) * 43%);
+  letter-spacing: calc(-0.03em + var(--w) * 0.23em);
+}
+
+/* The box and its "Quest 1 / 3" sit just above the row's rule, at the right. */
+.pk-era[data-era="square-enix"] .pk-row > article::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: -30px;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--acc);
+  background: var(--acc);
+  box-shadow: inset 0 0 0 3px var(--pk-ground);
+  opacity: var(--w);
+}
+
+.pk-era[data-era="square-enix"] .pk-row > article[data-tag]::after {
+  content: attr(data-tag);
+  position: absolute;
+  right: 24px;
+  top: -29px;
+  font: 400 12px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--acc);
+  opacity: var(--w);
+}
+
+.pk-era[data-era="square-enix"] .pk-toy {
+  --on-acc: #000000;
+}
+
+/* 04 Gamesys: the heaviest, widest type in lacquer red with a lit edge, stacked offsets and a glow, a chasing-bulb rule, a fat pill. */
+.pk-era[data-era="gamesys"] .pk-era__title {
+  font-weight: calc(800 + var(--w) * 100);
+  font-stretch: calc(118% + var(--w) * 7%);
+}
+
+.pk-era[data-era="gamesys"] .pk-era__title .a {
+  /* An ivory face on a stacked lacquer-red extrude (the era's #e43229 in the first layers, darker beneath), with a
+     near-black keyline (the stroke) round the face, so the letters lift off the red floor rays. */
+  color: #f6ece4;
+  paint-order: stroke fill;
+  -webkit-text-stroke: calc(var(--w) * 3px) #120203;
+  text-shadow:
+    calc(var(--w) * 1px) calc(var(--w) * 1px) 0 #e43229,
+    calc(var(--w) * 2px) calc(var(--w) * 2px) 0 #e43229,
+    calc(var(--w) * 3px) calc(var(--w) * 3px) 0 #c02720,
+    calc(var(--w) * 4px) calc(var(--w) * 4px) 0 #9c1c18,
+    calc(var(--w) * 5px) calc(var(--w) * 5px) 0 #6e1210,
+    calc(var(--w) * 6px) calc(var(--w) * 6px) 0 #3d0607,
+    calc(var(--w) * 7px) calc(var(--w) * 7px) 0 #120203,
+    0 0 calc(var(--w) * 40px) rgb(10 1 2 / calc(var(--w) * 0.55));
+}
+
+/* The chasing-bulb rule sits on the row's own rule (the li), clear of the meta line under it. */
+.pk-era[data-era="gamesys"] .pk-row::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -3.5px;
+  height: 6px;
+  opacity: var(--w);
+  background: radial-gradient(circle, var(--acc) 0 2.2px, transparent 2.8px) 0 0 / 16px 6px repeat-x;
+}
+
+.pk-era[data-era="gamesys"] .pk-toy {
+  --on-acc: #120303;
+  border-radius: 999px;
+  padding: 0 28px;
+  font-weight: 700;
+  box-shadow: 0 calc(var(--w) * 4px) 0 color-mix(in srgb, #7a1210 calc(var(--w) * 100%), transparent);
+}
+
+.pk-era[data-era="gamesys"] .pk-toy i {
+  border-radius: 50%;
+}
+
+.pk-era[data-era="gamesys"] .pk-toy:not(:disabled):active {
+  scale: 1;
+  translate: 0 3px;
+  box-shadow: 0 1px 0 #7a1210;
+}
+
+/* 05 Nutri-Ventures: the heaviest type in navy, every letter wobbling; rows as sticker cards. */
+.pk-era[data-era="nutri-ventures"] .pk-era__title {
+  font-weight: calc(800 + var(--w) * 100);
+  letter-spacing: -0.02em;
+}
+
+.pk-era[data-era="nutri-ventures"] .pk-era__title .a {
+  color: var(--pk-ink);
+}
+
+.pk-era[data-era="nutri-ventures"] .pk-row {
+  padding: 20px 22px 24px;
+  border: 3px solid rgb(27 31 59 / var(--w));
+  border-radius: 18px;
+  background: rgb(255 253 246 / calc(0.55 + var(--w) * 0.45));
+  box-shadow: calc(var(--w) * 6px) calc(var(--w) * 6px) 0 rgb(27 31 59 / var(--w));
+}
+
+.pk-era[data-era="nutri-ventures"] .pk-row::before {
+  display: none;
+}
+
+.pk-era[data-era="nutri-ventures"] .pk-toy {
+  --on-acc: #fffdf6;
+  color: #1b1f3b;
+  background: #fffdf6;
+  border: 3px solid #1b1f3b;
+  border-radius: 14px;
+  font-weight: 700;
+  box-shadow: calc(var(--w) * 4px) calc(var(--w) * 4px) 0 #1b1f3b;
+}
+
+.pk-era[data-era="nutri-ventures"] .pk-toy i {
+  border-radius: 50%;
+}
+
+/* 06 Mobbit: the accent word as amber dot-matrix over its own text (still selectable); tickets in mono. */
+.pk-era[data-era="mobbit"] .pk-era__title .a {
+  color: color-mix(in srgb, var(--acc), transparent calc(var(--w) * 100%));
+  background: radial-gradient(circle, var(--acc) 0 1.15px, transparent 1.45px) 0 0 / 3.2px 3.2px;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.pk-era[data-era="mobbit"] .pk-toy {
+  --on-acc: #14110a;
+}
+
+.pk-ticket {
+  font: 400 11px/1 var(--font-mono);
+  border-bottom: 2px dashed #b9b4a6;
+  box-shadow: 0 2px 0 rgb(0 0 0 / 0.35);
+  rotate: calc((var(--k, 0) - 2) * 3deg);
+}
+
+.pk-ticket:nth-child(2) { --k: 1; }
+.pk-ticket:nth-child(3) { --k: 2; }
+.pk-ticket:nth-child(4) { --k: 3; }
+.pk-ticket:nth-child(5) { --k: 4; }
+
+.pk-ticket b {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+/* 07 Leo Burnett: a billboard (spec #28, 4.10; ground #ffe600): giant black capitals with a faux slant, the accent word on a pink sticker; a black strip of ad-speak in yellow runs under the title as the page scrolls. */
+.pk-era[data-era="leo-burnett"] .pk-era__title {
+  text-transform: uppercase;
+  font-weight: 900;
+  font-size: clamp(36px, 7vw, 112px);
+  /* Never mid-word (r3 #6): the long word sets the size, and a title is wrapped only between words. */
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+
+/* On its own page the title is sized to its column (a container, .pk-project__head), so the longest word always fits:
+   CAMPAIGNS is about 6.6em set at this weight, and the title can sit beside the docked scene without running under it. */
+.pk-era.pk-project[data-era="leo-burnett"] .pk-project__title {
+  font-size: clamp(28px, 12cqi, 112px);
+}
+
+/* The slant is on the inner line (.pk-era__t), so the title's reveal (a transform on the h3) leaves it alone. */
+.pk-era[data-era="leo-burnett"] .pk-era__t {
+  transform: skewX(calc(var(--w) * -9deg));
+  transform-origin: 0 100%;
+}
+
+.pk-era[data-era="leo-burnett"] .pk-era__title .a {
+  color: var(--pk-ink);
+  background: var(--acc2);
+  padding: 0 0.1em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* Its tracking stays here: it opens label-mono's, which as two utilities would be left to Tailwind's order. */
+.pk-adstrip {
+  letter-spacing: 0.12em;
+  opacity: var(--w);
+}
+
+.pk-adstrip::before {
+  content: attr(data-speak);
+  display: inline-block;
+}
+
+.pk-era[data-era="leo-burnett"] .pk-toy {
+  --on-acc: var(--pk-ground);
+}
+
+/* 08 Pkage: the type steps between Archivo's narrowest and widest on the beat, with a neon glow; the player's loop strip. */
+.pk-era[data-era="pkage"] .pk-era__title {
+  font-stretch: 125%;
+  text-shadow: 0 0 calc(var(--w) * 22px) color-mix(in srgb, var(--acc) 38%, transparent);
+}
+
+.pk-era[data-era="pkage"] .pk-toy {
+  --on-acc: #2a0026;
+}
+
+.pk-preload {
+  color: var(--acc2);
+}
+
+.pk-preload__bar {
+  background: linear-gradient(var(--acc2), var(--acc2)) 0 0 / calc(var(--p, 0) * 100%) 100% no-repeat,
+    color-mix(in srgb, var(--acc2) 18%, transparent);
+}
+
+/* 09 Novabase: a mid-2000s course player: Verdana labels, a bevelled grey button, module ticks, a certificate. */
+.pk-era[data-era="novabase"] :is(.pk-toy, .pk-toy__status, .pk-cert) {
+  font: 700 11px/1.4 Verdana, Geneva, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.pk-era[data-era="novabase"] .pk-toy {
+  --on-acc: #eef2f7;
+  min-height: 44px;
+  padding: 0 16px;
+  color: #10233f;
+  background: linear-gradient(#ffffff, #d5dbe4);
+  border: 1px solid;
+  border-color: #ffffff #8a9bb5 #8a9bb5 #ffffff;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px #4a5b78;
+}
+
+.pk-era[data-era="novabase"] .pk-toy i {
+  background: var(--acc);
+}
+
+.pk-course i {
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--pk-muted);
+  background: #ffffff;
+}
+
+.pk-course i[data-on] {
+  border-color: var(--acc);
+  background: var(--acc);
+}
+
+/* ---- the eras' motion: none of it under reduced motion, where every accent rests at its settled frame */
+@media (prefers-reduced-motion: no-preference) {
+  .pk-era[data-era="gamesys"] .pk-row::after {
+    animation: pk-bulbs calc(var(--pk-dur-3) * 2) steps(2) infinite;
+  }
+
+  .pk-era[data-era="nutri-ventures"] .pk-l {
+    animation: pk-wobble calc(var(--pk-dur-6) + var(--pk-dur-3)) var(--pk-ease-inout) infinite alternate;
+    animation-delay: calc(var(--i) * var(--pk-stagger) * -4);
+  }
+
+  .pk-era[data-era="pkage"] .pk-era__title .a {
+    animation: pk-beat calc(var(--pk-beat) * 2) steps(1, end) infinite;
+  }
+
+  .pk-ticket {
+    animation: pk-print var(--pk-dur-4) var(--pk-ease-out) both;
+  }
+
+  .pk-cert {
+    animation: pk-stamp var(--pk-dur-3) var(--pk-ease-snap) both;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /* The quest box ticks as its row reveals. */
+    .pk-era[data-era="square-enix"] .pk-row > article::before {
+      animation: pk-tick linear both;
+      animation-timeline: view();
+      animation-range: entry 60% cover 30%;
+    }
+
+    /* Ad-speak runs with the scroll. */
+    .pk-adstrip::before {
+      animation: pk-strip linear both;
+      animation-timeline: view();
+    }
+  }
+}
+
+@keyframes pk-bulbs {
+  to { background-position: 16px 0; }
+}
+
+@keyframes pk-wobble {
+  from { translate: 0 calc(var(--w) * -4px); rotate: calc(var(--w) * -3.5deg); }
+  to { translate: 0 calc(var(--w) * 4px); rotate: calc(var(--w) * 3.5deg); }
+}
+
+@keyframes pk-beat {
+  0% { font-stretch: 62%; }
+  50% { font-stretch: 125%; }
+}
+
+@keyframes pk-print {
+  from { translate: 0 -14px; opacity: 0; }
+}
+
+@keyframes pk-stamp {
+  from { scale: 1.6; opacity: 0; }
+}
+
+@keyframes pk-tick {
+  from { background-color: transparent; }
+}
+
+@keyframes pk-strip {
+  from { translate: 0 0; }
+  to { translate: -25% 0; }
+}

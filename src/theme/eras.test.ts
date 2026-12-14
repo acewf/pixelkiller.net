@@ -1,12 +1,11 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readStyles } from "@/test/styles";
 import { describe, expect, it } from "vitest";
 import { career } from "@/content/career";
 import { BASE, contrast, corridorGradient, ERAS, luminance, rampAt, type EraPalette } from "./eras";
 import { FIGURE_COLOURS } from "@/components/sections/craft/Figures";
 import { PRACTICE_CYCLE } from "@/components/sections/Practices";
 
-const css = readFileSync(join(__dirname, "../app/globals.css"), "utf8");
+const css = readStyles();
 
 /** The custom properties of the `[data-era="<id>"] { … }` token block. */
 function block(id: string): Record<string, string> {

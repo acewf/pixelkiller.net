@@ -8,15 +8,20 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-## Styling: CSS first (mandatory)
+## Styling: utilities first, then CSS (mandatory)
 
-Styling lives in `src/app/globals.css` and the theme utilities (`bg-ground`, `text-muted`, `border-hairline`…), never in
-inline `style`. ESLint enforces it at error (`eslint.config.mjs`, `STYLE_RULES`), and the git hooks in `.githooks/` run ESLint on
+Styling is Tailwind utilities on the element first (`bg-ground`, `text-muted`, `border-hairline`…), and CSS in
+`src/app/styles/<area>.css` (imported in order by `src/app/globals.css`) for what a utility cannot say exactly:
+descendant and child selectors, `::before`/`::after`, values driven by runtime custom properties, page-state scoping
+(`html[data-tier]`, `[data-era]` ancestors), keyframes and scroll timelines, and token blocks. Never inline `style`.
+The site's breakpoints are variants: `tab:` 720px, `wide:` 900px, `desk:` 1040px, and `max-tab:` / `max-wide:` /
+`max-desk:` below them; not `md:`/`lg:`. Remember that utilities sit in `@layer utilities` and lose to any unlayered
+rule in the area files that sets the same property on the same element. ESLint enforces it at error (`eslint.config.mjs`, `STYLE_RULES`), and the git hooks in `.githooks/` run ESLint on
 every commit and push (README, "Git hooks"); before reaching for a disable comment, assume the rule is right.
 
 - **Inline `style` sets custom properties only**, and only values computed from data at render: a position, an index, a
   share, a progress (`style={{ "--y": y(year) } as CSSProperties}`). The CSS decides what the property does. A plain
-  property (`background`, `width`, `color`) is a rule in globals.css or a utility class.
+  property (`background`, `width`, `color`) is a utility class or a rule in `src/app/styles/`.
 - **Colours are tokens, never inline.** An era's or a theme's colour is keyed in CSS on a `data-*` attribute:
   `data-era="<id>"` (the era's own tokens), `data-swatch="<id>"` (its `--dot` and `--tint`, for marks outside its
   section), `data-ramp` + `data-ramp-era` (its dawn and dusk gradients). `src/theme/eras.ts` stays the source, and
@@ -28,3 +33,7 @@ every commit and push (README, "Git hooks"); before reaching for a disable comme
   stylesheet and ignores `className`: style with `tw`, interpolating theme colours as arbitrary values
   (`` tw={`bg-[${swatch.ground}]`} ``). Its engine drops `gap-*` (use margins) and arbitrary `tracking-[…]`; only what it
   drops stays in `style`, bound to a named constant. Check a change by rendering `/og` before and after.
+- **A CSS refactor proves itself with `scripts/style-diff.mjs`**: build the change and its base, serve both, and diff
+  every element's computed style across viewports, tiers, reduced motion, print and forced hover/focus
+  (`node scripts/style-diff.mjs --base URL --head URL`, `--quick` while iterating). A move that should render the same
+  must print `no differences`.

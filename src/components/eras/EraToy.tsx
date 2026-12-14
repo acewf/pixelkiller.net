@@ -58,10 +58,11 @@ function Shell({ era, label, status, onPress, state, children }: ShellProps) {
   const ready = useHydrated();
   const name = site.career.chapters.find((c) => c.id === era)?.name;
   return (
-    <div className="pk-toy-row">
+    <div className="pk-toy-row mt-7 flex flex-wrap items-center gap-x-5 gap-y-3.5">
       <button
         type="button"
-        className="pk-toy"
+        // Disabled only until the page is hydrated: it looks the same, it just does not take the press yet.
+        className="pk-toy relative isolate inline-flex min-h-12 cursor-pointer items-center gap-3 overflow-hidden bg-[color-mix(in_srgb,var(--pk-ground)_70%,transparent)] px-[22px] tracking-[0.1em] text-ink uppercase disabled:cursor-default motion-safe:not-disabled:active:scale-[0.98]"
         id={`toy-${era}`}
         disabled={!ready}
         data-state={state}
@@ -71,7 +72,7 @@ function Shell({ era, label, status, onPress, state, children }: ShellProps) {
         <i aria-hidden="true" />
         <span>{label}</span>
       </button>
-      <p className="pk-toy__status label-mono" role="status" aria-live="polite" aria-atomic="true" id={`toy-${era}-status`}>
+      <p className="pk-toy__status label-mono min-h-[1.5em] text-muted" role="status" aria-live="polite" aria-atomic="true" id={`toy-${era}-status`}>
         <span className="sr-only">{name}: </span>
         {status}
       </p>
@@ -172,9 +173,9 @@ function Mobbit() {
   };
   return (
     <Shell era="mobbit" label={c.label} status={status} onPress={press}>
-      <ol className="pk-tickets" aria-hidden="true">
+      <ol className="flex items-end" aria-hidden="true">
         {pile.map((t) => (
-          <li key={t.n} className="pk-ticket">
+          <li key={t.n} className="pk-ticket -ml-1.5 grid gap-1 bg-[#f4f1e8] px-2.5 pt-2 pb-2.5 tracking-[0.06em] text-[#1d2426] first:ml-0">
             <b>{fill(c.ticket, { n: ticketNumber(t.n) })}</b>
             <span>{t.time}</span>
           </li>
@@ -215,8 +216,8 @@ function Pkage() {
   const status = playing ? c.playing : pressed ? c.paused : c.idle;
   return (
     <Shell era="pkage" label={playing ? c.alt : c.label} status={status} state={playing ? "playing" : undefined} onPress={press}>
-      <span className="pk-preload label-mono" aria-hidden="true" style={{ "--p": elapsed / LOOP_SECONDS } as CSSProperties}>
-        <span className="pk-preload__bar" />
+      <span className="pk-preload label-mono inline-grid w-40 gap-1.5" aria-hidden="true" style={{ "--p": elapsed / LOOP_SECONDS } as CSSProperties}>
+        <span className="pk-preload__bar h-1 motion-safe:transition-[background-size] motion-safe:duration-(--pk-dur-3) motion-safe:ease-(--pk-ease-out)" />
         <span className="pk-preload__text">{fill(c.track, { time: clock(elapsed), total: clock(LOOP_SECONDS) })}</span>
       </span>
     </Shell>
@@ -237,13 +238,13 @@ function Novabase() {
   const status = done === MODULES ? fill(c.complete, values) : restarted ? fill(c.restarted, values) : fill(c.progress, values);
   return (
     <Shell era="novabase" label={done === MODULES ? c.alt : c.label} status={status} state={done === MODULES ? "complete" : undefined} onPress={press}>
-      <span className="pk-course" aria-hidden="true">
+      <span className="pk-course inline-flex gap-[3px]" aria-hidden="true">
         {Array.from({ length: MODULES }, (_, i) => (
           <i key={i} data-on={i < done ? "" : undefined} />
         ))}
       </span>
       {done === MODULES && (
-        <span className="pk-cert label-mono" aria-hidden="true">
+        <span className="pk-cert label-mono rotate-[-6deg] border-2 border-accent px-2.5 py-1.5 text-accent" aria-hidden="true">
           {c.certificate}
         </span>
       )}

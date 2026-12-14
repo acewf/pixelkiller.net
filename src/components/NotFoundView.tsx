@@ -28,10 +28,10 @@ export function NotFoundView() {
           </p>
           <a
             href={notFound.cta.href}
-            className="pk-btn pk-btn--primary mt-7 inline-flex min-h-[52px] items-center gap-3.5 self-start rounded-[2px] bg-accent px-[22px] text-base font-[650] text-on-accent"
+            className="pk-btn pk-btn--primary relative isolate overflow-hidden transition-[color] duration-(--pk-dur-3) ease-(--pk-ease-out) focus-visible:text-on-accent data-hover:text-on-accent motion-safe:active:scale-[0.98] mt-7 inline-flex min-h-[52px] items-center gap-3.5 self-start rounded-[2px] bg-accent px-[22px] text-base font-[650] text-on-accent"
           >
             {notFound.cta.label}
-            <ArrowRight className="pk-arrow size-[18px]" />
+            <ArrowRight className="pk-arrow block motion-safe:transition-[translate] motion-safe:duration-(--pk-dur-3) motion-safe:ease-(--pk-ease-snap) size-[18px]" />
           </a>
         </section>
       </main>

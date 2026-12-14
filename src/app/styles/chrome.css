@@ -1,0 +1,411 @@
+/* The detail layer: grain, chrome, separators, header, links, buttons. Imported, in order, by src/app/globals.css. */
+
+/* ============================================================ detail layer ==
+   Everything below is decoration: aria-hidden, pointer-events none, and never
+   the only way to reach or read anything. Motion states are written so that the
+   no-JS, reduced-motion and unsupported-timeline cases all land on the settled
+   final frame. */
+
+/* -------------------------------------------------------------------- grain --
+   One tiled 180px noise layer (placed and stepped in components/chrome/Grain.tsx). */
+.pk-grain {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n' x='0' y='0' width='100%25' height='100%25'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='180' height='180' filter='url(%23n)'/></svg>");
+}
+
+@keyframes pk-grain {
+  0% { translate: 0 0; }
+  12.5% { translate: -60px 40px; }
+  25% { translate: 90px -70px; }
+  37.5% { translate: -30px -110px; }
+  50% { translate: 120px 60px; }
+  62.5% { translate: -100px 90px; }
+  75% { translate: 50px 120px; }
+  87.5% { translate: -80px -40px; }
+}
+
+/* ------------------------------------------------------------------- chrome --
+   Registration crosses, scroll ruler and readout. Below 720px only the corner
+   marks (and the readout slot) remain. */
+.pk-reg--tl { --i: 0; }
+.pk-reg--tr { --i: 1; }
+.pk-reg--bl { --i: 2; }
+.pk-reg--br { --i: 3; }
+
+/* The chrome's ink follows the ground under it (components/eras/ground.ts writes the three tones over the
+   light eras and their corridors; elsewhere they are the Signal ink). */
+.pk-reg--tl,
+.pk-reg--tr {
+  color: color-mix(in srgb, var(--chrome-top) 42%, transparent);
+}
+
+.pk-reg--bl,
+.pk-reg--br {
+  color: color-mix(in srgb, var(--chrome-bot) 42%, transparent);
+}
+
+.pk-reg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-reg path {
+    stroke-dashoffset: 1;
+    animation: pk-draw var(--pk-dur-3) var(--pk-ease-out) calc(var(--i) * var(--pk-stagger)) forwards;
+  }
+}
+
+@keyframes pk-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+.pk-ruler {
+  color: color-mix(in srgb, var(--chrome-mid) 42%, transparent);
+  background:
+    repeating-linear-gradient(to bottom, currentColor 0 1px, transparent 1px 12px) 0 0 / 6px 100% no-repeat,
+    repeating-linear-gradient(to bottom, currentColor 0 1px, transparent 1px 60px) 0 0 / 14px 100% no-repeat;
+}
+
+@keyframes pk-grow-y {
+  from { transform: scaleY(0); }
+  to { transform: none; }
+}
+
+@keyframes pk-ruler-travel {
+  to { translate: 0 calc(100cqh - 2px); }
+}
+
+/* The 404 has no cells to kill and no sound: no readout or toggle. */
+html:has([data-not-found]) .pk-hud {
+  display: none;
+}
+
+main:focus {
+  outline: none;
+}
+
+/* The readout and the sound toggle share one chip (components/chrome/Chrome.tsx): the ground at 85% (the plate
+   ground.ts writes over a light era or a ramp). */
+.pk-hud::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--ro-ground, var(--pk-ground)) 85%, transparent);
+  /* At 85% the copy under it still shows through as a ghost; the blur smears it into the plate. */
+  backdrop-filter: blur(6px);
+}
+
+/* Over a ramp or a light era (ground.ts has written the plate) the plate is solid: its ink was picked for 4.5:1 on the plate alone. */
+html[style*="--ro-ground"] .pk-hud::before {
+  background: var(--ro-ground);
+}
+
+.pk-readout {
+  color: var(--ro-ink, var(--pk-muted));
+}
+
+.pk-readout__cells::before,
+.pk-readout__killed::before,
+.pk-readout__era::before,
+.pk-readout__era-name::before,
+.pk-readout__build::before {
+  content: "·";
+  margin-right: 14px;
+}
+
+/* In Work the era takes the place of the cell and kill counts. */
+.pk-readout[data-in-era] :is(.pk-readout__cells, .pk-readout__killed),
+.pk-readout:not([data-in-era]) :is(.pk-readout__era, .pk-readout__era-name, .pk-readout__build) {
+  display: none;
+}
+
+/* The idle line is compact and in flow: every part is a fixed size and none can shrink. The hovered cell
+   and the loading count live in an overlay anchored at the right edge (clear of the corner cross), and while
+   it shows the idle parts keep their place but are hidden, so nothing ever moves. */
+.pk-readout {
+  --pk-glyph: calc(1ch + 0.1em);
+}
+
+.pk-readout > span {
+  flex: none;
+}
+
+.pk-readout__main {
+  /* `X 0412 Y 0233` is 13 glyphs. */
+  width: calc(13 * var(--pk-glyph));
+}
+
+.pk-readout[data-mode="cell"] .pk-readout__live,
+.pk-readout[data-loading] .pk-readout__live {
+  visibility: visible;
+}
+
+.pk-readout[data-mode="cell"] > :not(.pk-readout__live),
+.pk-readout[data-loading] > :not(.pk-readout__live) {
+  visibility: hidden;
+}
+
+/* Compact (r5 #7): outside the hero and Work's eras (ground.ts writes `data-hud`) the line would sit on the columns people read
+   (the Gantt, Craft, a project page's stack; Work too below 1280px), so it drops to the sound toggle alone (r7: the kill count goes too; it returns in Contact's finale line), and the chip shrinks to fit.
+   A hovered cell, the loading count and a notice still take the full overlay. */
+@media (min-width: 720px) {
+  html[data-hud="compact"] .pk-readout:not([data-mode], [data-loading]) :is(.pk-readout__main, .pk-readout__cells, .pk-readout__killed, .pk-readout__era, .pk-readout__era-name, .pk-readout__build) {
+    display: none;
+  }
+}
+
+/* Compact: the chip is the sound toggle alone and keeps its plate (above, hugging the 6px padding): body copy scrolls
+   under a fixed chip, and text over text is worse than a small plate over text. */
+
+/* The sound toggle: the one clickable thing in the chrome layer, at the end of the readout's line, in the
+   readout's ink. The `background` shorthand stays here: no utility resets the position the way it does. */
+.pk-snd {
+  background: none;
+  color: var(--ro-ink, var(--pk-muted));
+}
+
+/* A larger touch target than the 11px text: the hit area reaches 44px tall. */
+.pk-snd::after {
+  content: "";
+  position: absolute;
+  inset: -9px -4px;
+}
+
+.pk-snd[aria-pressed="true"] {
+  color: var(--ro-ink, var(--pk-ink));
+}
+
+.pk-snd:hover {
+  color: var(--ro-ink, var(--pk-ink));
+}
+
+.pk-snd:focus-visible {
+  outline: 1px solid var(--ro-ink, var(--pk-ink));
+}
+
+/* A short viewport (a desktop zoomed to 200% or more): the readout would sit on the headline, so only the sound toggle stays;
+   below 400px tall (zoom 400%) the header scrolls away with the page instead of taking 40% of the screen. */
+@media (max-height: 600px) {
+  .pk-readout {
+    display: none;
+  }
+}
+
+@media (max-height: 400px) {
+  .pk-header {
+    position: absolute;
+  }
+}
+
+@media (max-width: 719.98px) {
+  /* Corners and the kill count only (in Work, the era's number only): no separator in front of it. */
+  .pk-readout__killed::before,
+  .pk-readout__era::before {
+    content: none;
+  }
+}
+
+/* Scroll progress rides the ruler, and the bottom chrome steps aside for the
+   footer. Scroll-driven, so no JavaScript; without support the tick rests at
+   the top and the chrome stays put. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pk-ruler__tick {
+      animation: pk-ruler-travel linear both;
+      animation-timeline: scroll(root);
+    }
+
+    .pk-readout,
+    .pk-hud::before,
+    .pk-reg--bl,
+    .pk-reg--br {
+      animation: pk-fade linear reverse both;
+      animation-timeline: scroll(root);
+      animation-range: 95% 100%;
+    }
+  }
+}
+
+/* ---------------------------------------------------------- section separators --
+   A hairline above each section label. On entry it draws left to right while a
+   6px accent square rides its head, then returns and parks at the left end.
+   DrawIn marks below-the-fold separators data-draw="armed", then "in". Without
+   it the separator is simply drawn. */
+.pk-sep::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: var(--pk-hairline);
+  transform-origin: 0 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-sep[data-draw="armed"]::before {
+    transform: scaleX(0);
+  }
+
+  .pk-sep[data-draw="armed"] .pk-sep__sq {
+    opacity: 0;
+  }
+
+  .pk-sep[data-draw="in"]::before {
+    animation: pk-draw-x var(--pk-dur-4) var(--pk-ease-out) both;
+  }
+
+  .pk-sep[data-draw="in"] .pk-sep__sq {
+    animation: pk-ride calc(var(--pk-dur-4) + var(--pk-dur-3)) linear both;
+  }
+}
+
+@keyframes pk-draw-x {
+  from { transform: scaleX(0); }
+  to { transform: none; }
+}
+
+/* Out along the hairline with the line (ease-out), then back to the park. */
+@keyframes pk-ride {
+  0% { translate: 0 0; animation-timing-function: var(--pk-ease-out); }
+  63.6% { translate: calc(100cqw - 6px) 0; animation-timing-function: var(--pk-ease-inout); }
+  100% { translate: 0 0; }
+}
+
+/* ------------------------------------------------------------------- header --
+   Fixed. Gains a hairline and a veil once the page has scrolled 40px. Over Work's light eras and their
+   corridors the veil and the ink follow the ground (ground.ts writes --hdr-ground and --hdr-ink; the
+   veil skips the ramp tones on which neither ink reads). */
+.pk-header {
+  --pk-ground: var(--hdr-ground);
+  --pk-ink: var(--hdr-ink);
+  --pk-hairline: color-mix(in srgb, var(--hdr-ink) 10%, transparent);
+}
+
+.pk-header::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 1px;
+  background: var(--pk-hairline);
+  opacity: 0;
+  transition: opacity var(--pk-dur-3) var(--pk-ease-out);
+}
+
+.pk-header[data-scrolled] {
+  /* ground.ts writes the plate every frame of the scroll, so a transition here would only trail it (r5: the header sat
+     a muddy olive over Leo Burnett's yellow for most of the approach). The veil still fades out at the top. */
+  transition: none;
+}
+
+.pk-header[data-scrolled]::after {
+  opacity: 1;
+}
+
+.pk-nav-marker {
+  translate: var(--x, 0) 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-nav-marker[data-ready] {
+    transition:
+      translate var(--pk-dur-4) var(--pk-ease-inout),
+      opacity var(--pk-dur-3) var(--pk-ease-out);
+  }
+}
+
+/* -------------------------------------------------------------------- links --
+   Underline for nav, footer, contact and project links: draws on enter, leaves
+   to the right. Same recipe as `link-underline`, 1px for the mono labels. */
+.pk-link {
+  --pk-ul: 1px;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% var(--pk-ul);
+  background-repeat: no-repeat;
+  background-position: 100% calc(50% + 0.78em);
+  transition: color var(--pk-dur-3) var(--pk-ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-link {
+    transition:
+      background-size var(--pk-dur-3) var(--pk-ease-out),
+      color var(--pk-dur-3) var(--pk-ease-out);
+  }
+}
+
+@media (hover: hover) {
+  .pk-link:is(:hover, [data-pk-hover]) {
+    color: var(--pk-accent);
+    background-position: 0 calc(50% + 0.78em);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .pk-link:is(:hover, [data-pk-hover]) {
+    background-size: 100% var(--pk-ul);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .pk-btn[data-hover] .pk-arrow,
+  .pk-btn:focus-visible .pk-arrow {
+    translate: 8px 0;
+  }
+
+  .pk-link:is(:hover, [data-pk-hover]) .pk-arrow--ne,
+  .pk-row:is(:hover, [data-pk-hover]) .pk-arrow--ne {
+    translate: 6px -6px;
+  }
+}
+
+/* ------------------------------------------------------------------ buttons --
+   A fill wipes in from the edge the pointer entered (data-from, set by
+   PointerEdge; left without it). Press scales to 0.98. Reduced motion keeps the
+   fill but drops the wipe and the press. */
+.pk-btn {
+  --pk-wipe: var(--pk-accent);
+}
+
+.pk-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--pk-wipe);
+  clip-path: inset(0 100% 0 0);
+}
+
+.pk-btn[data-from="right"]::before { clip-path: inset(0 0 0 100%); }
+.pk-btn[data-from="top"]::before { clip-path: inset(0 0 100% 0); }
+.pk-btn[data-from="bottom"]::before { clip-path: inset(100% 0 0 0); }
+
+.pk-btn--primary {
+  --pk-wipe: var(--pk-ink);
+}
+
+/* The pointer state is the data-hover attribute PointerEdge sets after it has
+   picked the entry edge; :hover alone would start the wipe from the last edge. */
+.pk-btn[data-hover]::before,
+.pk-btn:focus-visible::before {
+  clip-path: inset(0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-btn {
+    /* ease-in on the colour, so the label turns only as the fill reaches it. */
+    transition:
+      color var(--pk-dur-3) var(--pk-ease-in),
+      scale var(--pk-dur-1) var(--pk-ease-out);
+  }
+
+  .pk-btn::before {
+    transition: clip-path var(--pk-dur-3) var(--pk-ease-out);
+  }
+
+  .pk-btn[data-reset]::before {
+    transition: none;
+  }
+}

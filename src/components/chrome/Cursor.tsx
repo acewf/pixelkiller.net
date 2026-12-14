@@ -123,7 +123,7 @@ export function Cursor() {
         labelEl.textContent = text ?? "";
         if (chip) {
           const line = document.createElement("span");
-          line.className = "pk-cursor__chip";
+          line.className = "pk-cursor__chip mx-[-5px] mt-[4px] mb-[-3px] block bg-[rgb(7_8_10/0.86)] py-[3px] pr-[5px] pl-[4px]";
           line.textContent = chip.text;
           line.style.setProperty("--chip", ERAS[chip.era].dot);
           labelEl.append(line);
@@ -242,15 +242,26 @@ export function Cursor() {
   }, []);
 
   return (
-    <div ref={root} aria-hidden="true" className="pk-cursor">
-      <span ref={dot} className="pk-cursor__dot" />
-      <span ref={box} className="pk-cursor__box">
-        <i className="pk-cursor__tick pk-cursor__tick--tl" />
-        <i className="pk-cursor__tick pk-cursor__tick--tr" />
-        <i className="pk-cursor__tick pk-cursor__tick--bl" />
-        <i className="pk-cursor__tick pk-cursor__tick--br" />
+    <div
+      ref={root}
+      aria-hidden="true"
+      className="pk-cursor pointer-events-none fixed inset-[0_auto_auto_0] z-[120] hidden text-ink opacity-0 transition-[opacity] duration-(--pk-dur-2) ease-(--pk-ease-out) data-visible:not-data-[mode=native]:opacity-100"
+    >
+      <span ref={dot} className="pk-cursor__dot absolute top-[-2px] left-[-2px] h-[4px] w-[4px] rounded-[50%] will-change-transform" />
+      <span
+        ref={box}
+        className="pk-cursor__box absolute top-0 left-0 h-0 w-0 transition-[color] duration-(--pk-dur-2) ease-(--pk-ease-out) will-change-transform"
+      >
+        <i className="pk-cursor__tick pk-cursor__tick--tl absolute top-0 left-0 h-[5px] w-[5px]" />
+        <i className="pk-cursor__tick pk-cursor__tick--tr absolute top-0 left-0 h-[5px] w-[5px]" />
+        <i className="pk-cursor__tick pk-cursor__tick--bl absolute top-0 left-0 h-[5px] w-[5px]" />
+        <i className="pk-cursor__tick pk-cursor__tick--br absolute top-0 left-0 h-[5px] w-[5px]" />
       </span>
-      <span ref={label} hidden className="pk-cursor__label" />
+      <span
+        ref={label}
+        hidden
+        className="pk-cursor__label absolute top-0 left-0 px-[5px] py-[3px] font-mono text-[10px] leading-none tracking-[0.1em] whitespace-nowrap uppercase will-change-transform"
+      />
     </div>
   );
 }
