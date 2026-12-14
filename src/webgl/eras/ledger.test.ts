@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chainLength, CONFIRM_SECONDS, confirmed, startConfirm, stepConfirm, type Confirm } from "./ledger";
+import { chainLength, CHECK, CONFIRM_SECONDS, confirmed, startConfirm, stepConfirm, tickPops, type Confirm } from "./ledger";
 
 const idle: Confirm = { confirming: false, ring: 0, ok: 0, hold: 0, blocks: 0 };
 
@@ -30,6 +30,23 @@ describe("Ledger's confirm on the device", () => {
     let c = confirmed(idle);
     for (let i = 0; i < 20; i++) c = stepConfirm(c, 0.25, true);
     expect(c.ok).toBe(1);
+  });
+
+  it("spells the tick in four caps of the keys, popping one after another, all lit within half a second", () => {
+    // On screen the keys are a diamond: a cap's x is column + row, its y row - column. A check: one step down and
+    // right to its foot, then two up and right; never the orange key (column 0, row 2).
+    const screen = CHECK.map(([c, r]) => [c + r, r - c]);
+    expect(screen.map(([x]) => x)).toEqual([0, 1, 2, 3]);
+    expect(screen.map(([, y]) => y)).toEqual([0, 1, 0, -1]);
+    expect(CHECK).not.toContainEqual([0, 2]);
+    expect(tickPops(0)).toEqual([0, 0, 0, 0]);
+    const at = (t: number) => tickPops(t);
+    // In order: each cap starts after the one before it.
+    const start = CHECK.map((_, i) => Array.from({ length: 1000 }, (_, k) => k / 1000).find((t) => at(t)[i] > 0.01)!);
+    for (let i = 1; i < start.length; i++) expect(start[i]).toBeGreaterThan(start[i - 1]);
+    // They snap a little past full, then sit at full.
+    expect(Math.max(...Array.from({ length: 500 }, (_, k) => at(k / 1000)[0]))).toBeGreaterThan(1);
+    expect(at(0.5)).toEqual([1, 1, 1, 1]);
   });
 
   it("grows the chain by scroll and by confirmations, up to ten blocks", () => {
