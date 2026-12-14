@@ -66,7 +66,8 @@ const vertexSource = (kit: TexturedKit) => /* glsl */ `#version 300 es
 precision highp float;
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aCell; layout(location=3) in vec4 aRnd;
 uniform sampler2D uTex;
-uniform vec2 uView, uGrid, uOrigin; uniform float uCell, uT, uPersp, uMip, uFlat, uDir; uniform int uMode; uniform vec3 uGround;
+uniform vec2 uView, uGrid, uOrigin; uniform float uCell, uT, uPersp, uMip, uFlat, uDir, uHoldFrom, uJitter; uniform int uMode; uniform vec3 uGround;
+uniform vec4 uHold;
 out vec2 vUv; out vec2 vLocal; out vec3 vCol; out float vShade, vAccent, vFront, vEdge;
 const int LIVE[23] = int[23](0,1,2,3,5,6,7,8,9,10,11,12,14,15,16,17,18,19,20,21,23,25,26);
 ${EASING}${VOXEL}
@@ -89,10 +90,15 @@ void main(){
     edge = smoothstep(0.0, 0.12, t);
   } else if (uMode == 1) {                // assemble the incoming page
     float d = ${ASSEMBLE_DELAY.toFixed(2)} + dist * 0.55 + aRnd.y * 0.12;
+    // The held rect (the arriving page's title) lands by uHoldFrom, then shivers by whole pixels until it settles.
+    bool held = uHold.z > 0.0 && all(greaterThanEqual(c, uHold.xy)) && all(lessThan(c, uHold.xy + uHold.zw));
+    if (held) d = min(d, max(0.0, uHoldFrom - 0.75));
     float t = clamp((T - d) / 0.75, 0.0, 1.0); float e = pkEaseSnap(t);
     vec3 start = uDir > 0.0 ? vec3((aRnd.xy * 2.0 - 1.0) * 240.0, -1500.0 - 900.0 * aRnd.z)
                             : vec3((aRnd.xy * 2.0 - 1.0) * 160.0, 300.0 + 420.0 * aRnd.z);       // back: falls in from the viewer
     off = start * (1.0 - e);
+    if (held && uJitter > 0.0 && t >= 1.0)
+      off.xy += floor(fract(sin(vec2(dot(aCell, vec2(12.9898, 78.233)), dot(aCell, vec2(39.35, 11.13))) + uJitter * vec2(1.7, 2.3)) * 43758.5453) * 5.0) - 2.0;
     ang = (1.0 - clamp(e, 0.0, 1.0)) * (2.0 + 4.0 * aRnd.w);
     scl = smoothstep(0.0, 0.18, t);
     edge = 1.0 - smoothstep(0.55, 1.0, t);
@@ -170,7 +176,7 @@ void main(){
   o = vec4(uTone, 1.0);
 }`;
 
-const UNIFORMS = ["uTex", "uView", "uGrid", "uOrigin", "uCell", "uT", "uPersp", "uMip", "uFlat", "uDir", "uMode", "uGround", "uAccent", "uInk", "uTone"] as const;
+const UNIFORMS = ["uTex", "uView", "uGrid", "uOrigin", "uCell", "uT", "uPersp", "uMip", "uFlat", "uDir", "uMode", "uGround", "uAccent", "uInk", "uTone", "uHold", "uHoldFrom", "uJitter"] as const;
 const DITHER_UNIFORMS = ["uView", "uCell", "uMix", "uDpr", "uTone", "uTex", "uGround"] as const;
 
 export interface PixelKillFrame {
@@ -193,6 +199,11 @@ export interface PixelKillFrame {
   opaque?: boolean;
   /** Draws over the frame already in the buffer, colour and depth: the assemble over the shatter, in one frame. */
   over?: boolean;
+  /**
+   * Assemble only: the voxels in `rect` (CSS pixels: x, y, width, height; the arriving page's title) have landed by
+   * progress `from`, and while `jitter` is not 0 they shiver by up to 2 whole pixels (a new `jitter` is a new shake).
+   */
+  hold?: { rect: readonly [number, number, number, number]; from: number; jitter: number };
 }
 
 export interface PixelKill {
@@ -347,6 +358,10 @@ export async function createPixelKill(
       gl.uniform3f(u.uAccent, ...accent);
       gl.uniform3f(u.uInk, ...ink);
       gl.uniform3f(u.uTone, ...frame.tone);
+      const hold = frame.mode === "assemble" ? frame.hold : undefined;
+      gl.uniform4f(u.uHold, ...(hold?.rect ?? ([0, 0, 0, 0] as const)));
+      gl.uniform1f(u.uHoldFrom, (hold?.from ?? 1) * SPAN.assemble);
+      gl.uniform1f(u.uJitter, hold?.jitter ?? 0);
       gl.bindVertexArray(vao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, count);
       gl.bindVertexArray(null);

@@ -74,6 +74,8 @@ const MAX_DPR_MOBILE = 1.5;
 const SNAPSHOT_TIMEOUT = 600;
 /** The incoming page's cube scene mounts as soon as the transition targets home; the snapshot waits this long for it, no longer. */
 const CUBE_WAIT = 500;
+/** A capture (the browser's Back) that no `close` has claimed by now is dropped. */
+const CAPTURE_WAIT = 1000;
 /** A run's paint loop that has drawn nothing for this long (ms) is taken over by animation frames. */
 const STALL = 60;
 /** The assemble never plays for less than this, whatever the snapshot ate of the time left. */
@@ -82,6 +84,26 @@ export const ASSEMBLE_FLOOR = 160;
 export const COVER_FLOOR = 240;
 /** The assemble ends this long (two frames) before the deadline, so its last frame is gone before input returns. */
 export const END_GAP = 34;
+
+/** The arriving page's title lands this long, plus `TITLE_SETTLE`, before the assemble ends, and shivers 2px meanwhile. */
+export const TITLE_HOLD = 120;
+/** ...then it is still for the last two frames, so the frame the canvas lets go on is the page. */
+export const TITLE_SETTLE = 34;
+/** A jitter step: a new shake every other frame. */
+const JITTER_STEP = 33;
+/** An assemble shorter than this has no time to hold its title. */
+const HOLD_MIN = 400;
+
+/**
+ * The title's hold in the assemble at `elapsed` ms of `duration`: the share of the assemble by which its voxels have landed,
+ * and a jitter seed while it shivers (0 before and after). Null when the assemble is too short to hold.
+ */
+export function titleHold(elapsed: number, duration: number): { from: number; jitter: number } | null {
+  if (duration < HOLD_MIN) return null;
+  const left = duration - elapsed;
+  const shaking = left > TITLE_SETTLE && left <= TITLE_SETTLE + TITLE_HOLD;
+  return { from: (duration - TITLE_HOLD - TITLE_SETTLE) / duration, jitter: shaking ? 1 + (Math.floor(elapsed / JITTER_STEP) % 997) : 0 };
+}
 
 /** The mip level whose texel averages one voxel cell (`cell` CSS pixels, `dpr` texture pixels per CSS pixel). */
 export function mipLevel(cell: number, dpr: number): number {
@@ -117,11 +139,19 @@ export function ditherShare(half: "cover" | "uncover", progress: number): number
  * (`data-drawn`), or have given up on one (`off`, `lost`), or `CUBE_WAIT` has passed: a home page that has only just
  * been rendered mounts its scenes right away (a transition is under way), and the snapshot would otherwise assemble
  * without them and have them appear afterwards. Resolves at once for a page with neither, or whose scenes are up.
+ *
+ * The era stage marks itself drawn when it mounts with Work off screen, which is where a home page that is coming back
+ * mounts (its scroll is put back after): with Work on screen by now, it is ready once it shows a frame (the director makes
+ * it visible then). Otherwise Back assembles the era's text on the bare ground and the scene pops in when the canvas lets go.
  */
 function cubeReady(): Promise<void> {
   return new Promise((resolve) => {
     const stages = [...document.querySelectorAll<HTMLElement>("canvas.pk-stage, canvas.pk-era-stage")];
-    const ready = () => stages.every((s) => s.dataset.drawn !== undefined || s.dataset.stage === "off" || s.dataset.stage === "lost");
+    const work = document.getElementById("work")?.getBoundingClientRect();
+    const workOnScreen = !!work && work.bottom > 0 && work.top < window.innerHeight;
+    const shown = (s: HTMLElement) => !s.classList.contains("pk-era-stage") || !workOnScreen || s.style.visibility === "visible";
+    const ready = () =>
+      stages.every((s) => (s.dataset.drawn !== undefined && shown(s)) || s.dataset.stage === "off" || s.dataset.stage === "lost");
     if (ready()) return resolve();
     const done = () => {
       window.clearTimeout(timer);
@@ -130,14 +160,18 @@ function cubeReady(): Promise<void> {
     };
     const watch = new MutationObserver(() => ready() && done());
     const timer = window.setTimeout(done, CUBE_WAIT);
-    for (const s of stages) watch.observe(s, { attributes: true, attributeFilter: ["data-drawn", "data-stage"] });
+    for (const s of stages) watch.observe(s, { attributes: true, attributeFilter: ["data-drawn", "data-stage", "style"] });
   });
 }
 
 /** Layers outside the page that are drawn over the canvas anyway (the chrome, the announcer) or are not the page. */
 const SKIP = "script, canvas, next-route-announcer, [aria-hidden='true'], [data-pk-keep]";
-/** Computed properties the clone's container takes from <body> (the type and the colour the page inherits). */
-const BODY_STYLE = ["color", "font-family", "font-size", "font-weight", "line-height", "letter-spacing", "font-feature-settings", "font-variation-settings", "text-rendering"] as const;
+/**
+ * Computed properties the clone's container takes from <body> (the type and the colour the page inherits). Not
+ * `line-height`: its computed value is resolved to pixels, and a copy that inherited `24px` instead of body's `1.5` set
+ * every smaller line taller (the copied rows stood several pixels low). The copy is inside <body>, so it inherits the ratio.
+ */
+const BODY_STYLE = ["color", "font-family", "font-size", "font-weight", "letter-spacing", "font-feature-settings", "font-variation-settings", "text-rendering"] as const;
 
 /**
  * Attributes the page's scripts (and its tests) look elements up by, and that no style depends on: the copy drops them,
@@ -166,6 +200,8 @@ interface Layer {
   duration: number;
   /** An assemble with no shatter under it starts where the first voxel shows, not in the dead time before it. */
   bare: boolean;
+  /** The assemble only: the arriving page's title on screen (CSS pixels: x, y, width, height), which lands early and holds. */
+  title?: readonly [number, number, number, number] | null;
 }
 
 /** A snapshot waiting for the paint that reports its clone. */
@@ -203,6 +239,49 @@ function boxLike(el: Element): HTMLElement {
     flex: "none",
   });
   return box;
+}
+
+const KEYFRAME_META = new Set(["offset", "computedOffset", "easing", "composite"]);
+const kebab = (prop: string) => prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+
+/**
+ * A copy is not scrolled, so the scroll-driven animations in it (the rows' rise and fade, the reveals) do not show where
+ * the visitor is: a copied row stood 24px low and faded, and the first frame of the shatter jumped. The elements they run
+ * on keep, inline, the values they show now, and drop their animations. `copy` is a fresh `cloneNode(true)` of `original`.
+ */
+function freezeScrollDriven(original: HTMLElement, copy: HTMLElement): void {
+  const scrollDriven = original
+    .getAnimations({ subtree: true })
+    .filter((a) => a.timeline && !(a.timeline instanceof DocumentTimeline) && a.effect instanceof KeyframeEffect);
+  if (!scrollDriven.length) return;
+  const index = new Map<Element, number>([original, ...original.querySelectorAll("*")].map((el, i) => [el, i]));
+  const copies = [copy, ...copy.querySelectorAll("*")];
+  for (const animation of scrollDriven) {
+    const effect = animation.effect as KeyframeEffect;
+    const at = effect.target && !effect.pseudoElement ? index.get(effect.target) : undefined;
+    const target = at === undefined ? null : (copies[at] as HTMLElement);
+    if (!target || !effect.target) continue;
+    const now = getComputedStyle(effect.target);
+    for (const frame of effect.getKeyframes()) {
+      for (const prop of Object.keys(frame)) if (!KEYFRAME_META.has(prop)) target.style.setProperty(kebab(prop), now.getPropertyValue(kebab(prop)));
+    }
+    target.style.setProperty("animation", "none", "important");
+  }
+}
+
+/** Marks the element the copy is aligned on, for the instant of a clone (see buildClone). */
+const ANCHOR = "data-pk-anchor";
+
+/** What a copy of the page is aligned on: the pressed row (the click's own target), else the first section on screen. */
+function anchorOf(viewportHeight: number): Element | null {
+  const onScreen = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return r.height > 0 && r.bottom > 0 && r.top < viewportHeight;
+  };
+  const pressed = [...document.querySelectorAll("[data-pk-press]")].find(onScreen);
+  if (pressed) return pressed;
+  const main = document.querySelector("main");
+  return main ? ([...main.children].find(onScreen) ?? null) : null;
 }
 
 /** A block that is entirely above or below the viewport and takes part in the flow, so an empty box of its height can stand in for it. */
@@ -253,11 +332,22 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
   let leadTimer = 0;
   /** `performance.now()` of the last frame drawn. */
   let drawn = 0;
+  /** The page the browser's Back is leaving, copied before the router swapped it: `close` plays its shatter. */
+  let captured: { o: CurtainOptions | null; uploaded: boolean } | null = null;
+  let captureTimer = 0;
 
   const palette = readScenePalette(root);
   const toneOf = (accent: boolean): Rgb => (accent ? palette.accent : palette.ink);
 
   const viewport = () => ({ width: Math.max(1, root.clientWidth), height: Math.max(1, root.clientHeight) });
+
+  /** The page's title where it is on screen, grown by half a voxel so its edge cells count; null when it is not on screen. */
+  const titleRect = (): Layer["title"] => {
+    const box = document.querySelector("main h1")?.getBoundingClientRect();
+    if (!box || !box.width || box.bottom <= 0 || box.top >= viewport().height) return null;
+    const m = (kill?.cell ?? 0) / 2;
+    return [box.left - m, box.top - m, box.width + 2 * m, box.height + 2 * m];
+  };
 
   /** Sizes the backing store to the viewport. Assigning a size clears the canvas, so an unchanged size is left alone. */
   const size = (): boolean => {
@@ -312,6 +402,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
   const deepCopy = (original: HTMLElement): HTMLElement => {
     if (original.matches(HAZARDS)) return boxLike(original);
     const copy = original.cloneNode(true) as HTMLElement;
+    freezeScrollDriven(original, copy);
     // Canvases (the cube) do not clone their pixels: copy them into the clone's canvases.
     const from = [...(original.matches("canvas") ? [original] : []), ...original.querySelectorAll("canvas")] as HTMLCanvasElement[];
     const to = [...(copy.matches("canvas") ? [copy] : []), ...copy.querySelectorAll("canvas")] as HTMLCanvasElement[];
@@ -332,10 +423,21 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
     return copy;
   };
 
-  /** A copy of the page for the instant of a snapshot: one viewport of it, scrolled to where the visitor is. */
-  const buildClone = (kind: Pending["kind"]): HTMLElement => {
+  /**
+   * A copy of the page for the instant of a snapshot: one viewport of it, scrolled to where the visitor is. `align`, called
+   * once the copy is in the canvas, lays it out and moves it so the anchor (the pressed row, else the first section on
+   * screen) sits where the real one does: the stand-ins for what is off screen do not always add up to the real flow, and a
+   * first frame that jumps reads as a glitch, not as the kill.
+   */
+  const buildClone = (kind: Pending["kind"]): { wrapper: HTMLElement; align(): void } => {
     const { width, height } = viewport();
     const body = document.body;
+    // A copy is never hovered: the hovered elements are marked for the copy's CSS (`[data-pk-hover]`, globals.css).
+    const hovered = [...document.querySelectorAll(":hover")];
+    for (const el of hovered) el.setAttribute("data-pk-hover", "");
+    const anchor = anchorOf(height);
+    const anchorTop = anchor?.getBoundingClientRect().top ?? 0;
+    anchor?.setAttribute(ANCHOR, "");
     const wrapper = document.createElement("div");
     wrapper.setAttribute("drawable", "");
     wrapper.setAttribute("aria-hidden", "true");
@@ -367,8 +469,19 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
         inner.append(shell);
       } else inner.append(deepCopy(original));
     }
+    for (const el of hovered) el.removeAttribute("data-pk-hover");
+    anchor?.removeAttribute(ANCHOR);
     wrapper.append(inner);
-    return wrapper;
+    const align = () => {
+      const copy = inner.querySelector(`[${ANCHOR}]`);
+      if (!copy) return;
+      copy.removeAttribute(ANCHOR);
+      const box = copy.getBoundingClientRect();
+      if (!box.height) return; // not laid out: nothing to measure against
+      const dy = box.top - wrapper.getBoundingClientRect().top - anchorTop;
+      if (Math.abs(dy) >= 0.5 && Math.abs(dy) < height) inner.style.top = `${-window.scrollY - dy}px`;
+    };
+    return { wrapper, align };
   };
 
   /**
@@ -382,10 +495,11 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
       pending?.settle(false);
       if (!kill || lost || disposed) return resolve(false);
       const t0 = performance.now();
-      const wrapper = buildClone(kind);
+      const { wrapper, align } = buildClone(kind);
       performance.measure("pk-hic-clone", { start: t0, end: performance.now() }); // what building the copy costs, apart from the paint
       if (canvas.dataset.state === "idle") canvas.dataset.state = "snapshot";
       canvas.append(wrapper);
+      align();
       if (size()) redraw(); // the viewport changed since the last snapshot: what is on screen is redrawn at the new size
       let timer = 0;
       const settle = (ok: boolean) => {
@@ -452,8 +566,16 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
     if (out) kill.draw({ ...frame(out), mode: "kill", progress: progressOf(out, now), opaque: true });
     else kill.fill();
     if (into) {
-      const progress = progressOf(into, now);
-      kill.draw({ ...frame(into), mode: "assemble", progress: into.bare ? ASSEMBLE_LEAD_IN + progress * (1 - ASSEMBLE_LEAD_IN) : progress, opaque: true, over: !!out });
+      const map = (p: number) => (into.bare ? ASSEMBLE_LEAD_IN + p * (1 - ASSEMBLE_LEAD_IN) : p);
+      const hold = into.title ? titleHold(Math.max(0, now - into.start), into.duration) : null;
+      kill.draw({
+        ...frame(into),
+        mode: "assemble",
+        progress: map(progressOf(into, now)),
+        hold: hold && into.title ? { rect: into.title, from: map(hold.from), jitter: hold.jitter } : undefined,
+        opaque: true,
+        over: !!out,
+      });
     }
   };
 
@@ -486,6 +608,8 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
   const abortAll = () => {
     coverId++;
     uncoverId++;
+    captured = null;
+    window.clearTimeout(captureTimer);
     window.clearTimeout(leadTimer);
     leadTimer = 0;
     pending?.settle(false);
@@ -594,6 +718,32 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
   canvas.addEventListener("webglcontextrestored", onRestored);
   window.addEventListener("resize", onResize);
 
+  /** The closed curtain, the ground as a still frame (the browser's Back with nothing captured). */
+  const closeToGround = (o: CurtainOptions) => {
+    abortAll();
+    kill?.fill();
+    parked = () => kill?.fill();
+    canvas.dataset.state = "closed";
+    canvas.dataset.mode = o.dither ? "dither" : "shatter";
+    canvas.dataset.dir = String(o.dir);
+  };
+
+  /** Plays the captured page's shatter from now, as a link's cover does once its snapshot is in. */
+  const shatterCaptured = (o: CurtainOptions) => {
+    captured = null;
+    window.clearTimeout(captureTimer);
+    const now = performance.now();
+    leaving = { o, slot: ensureSlots().out, start: now, duration: o.duration, bare: false };
+    parked = null;
+    canvas.dataset.state = "running";
+    canvas.dataset.mode = o.dither ? "dither" : "shatter";
+    canvas.dataset.dir = String(o.dir);
+    drawn = now;
+    render(now);
+    engage();
+    canvas.requestPaint();
+  };
+
   const driver: CurtainDriver = {
     // The page is hidden from the first frame, and the new one is drawn over the shatter: the controller pushes the route
     // as soon as `onHidden` fires, and times the halves to overlap.
@@ -655,7 +805,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
       void snapshot(ensureSlots().in, "arriving", () => {
         const now = performance.now();
         const span = assembleSpan(now, o);
-        arriving = { o, slot: ensureSlots().in, start: span.start, duration: span.duration, bare: !leaving };
+        arriving = { o, slot: ensureSlots().in, start: span.start, duration: span.duration, bare: !leaving, title: titleRect() };
         canvas.dataset.state = "running";
         if (!leaving) {
           canvas.dataset.mode = o.dither ? "dither" : "shatter";
@@ -668,14 +818,46 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
       });
       await done;
     },
+    capture() {
+      if (!kill || lost || disposed || leaving || arriving || pending) return false;
+      abortAll();
+      const cap: NonNullable<typeof captured> = { o: null, uploaded: false };
+      captured = cap;
+      captureTimer = window.setTimeout(() => captured === cap && !cap.o && cut(), CAPTURE_WAIT);
+      // Synchronous: the copy is of the page the visitor is leaving, whatever the router does after this task.
+      void snapshot(ensureSlots().out, "leaving", () => {
+        if (captured !== cap || !kill) return;
+        cap.uploaded = true;
+        if (cap.o) return shatterCaptured(cap.o);
+        // Not claimed yet: hold the page as the shatter's first frame (the grid at rest is the page).
+        const slot = ensureSlots().out;
+        const rest = () => {
+          if (!kill) return;
+          const { width, height } = viewport();
+          kill.draw({ mode: "kill", progress: 0, dir: -1, origin: [width / 2, height / 2], tone: palette.ink, texture: slot.texture, mip: mipLevel(kill.cell, dpr), opaque: true });
+        };
+        rest();
+        parked = rest;
+        canvas.dataset.state = "closed";
+      }).then((ok) => {
+        if (ok || captured !== cap) return;
+        captured = null;
+        window.clearTimeout(captureTimer);
+        if (cap.o) closeToGround(cap.o); // claimed, but the copy failed: the closed curtain, as before
+        else if (!active()) idle();
+      });
+      return true;
+    },
     close(o) {
       if (!kill || lost || disposed) return;
-      abortAll();
-      kill.fill();
-      parked = () => kill?.fill();
-      canvas.dataset.state = "closed";
-      canvas.dataset.mode = o.dither ? "dither" : "shatter";
-      canvas.dataset.dir = String(o.dir);
+      const cap = captured;
+      if (!cap) return closeToGround(o);
+      cap.o = o;
+      window.clearTimeout(captureTimer);
+      if (cap.uploaded) shatterCaptured(o);
+      // The copy is still on its way to the paint that uploads it, where it draws the shatter's first frame: the ground
+      // holds until then (the same paint, as a rule), so the new page is never seen before its scroll is put back.
+      else kill.fill();
     },
     reset() {
       epoch++;
