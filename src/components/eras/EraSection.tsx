@@ -40,8 +40,10 @@ export function EraSection({ ch, plate }: { ch: Chapter; plate?: ReactNode }) {
         )}
       </div>
       <div className="shell">
-        {/* From 900px the column keeps to the left: the right of the screen is the era stage's. */}
-        <div className="pk-era__col max-w-[min(640px,100%)] wide:max-w-[min(640px,52vw)]">
+        {/* From 900px the column keeps to the left: the right of the screen is the era stage's. From 1040px its right edge stops
+            32px short of where the props begin (about 48vw: the stage is fixed, measured at 1280, 1440 and 1920): 48vw less the
+            shell's left offset (its centring margin plus its padding, as `shell` in base.css). */}
+        <div className="pk-era__col max-w-[min(640px,100%)] wide:max-w-[min(640px,52vw)] desk:max-w-[min(640px,calc(48vw_-_32px_-_max(0px,(100vw_-_1360px)/2)_-_clamp(16px,4vw,48px)))] tab:pb-16">
           <EraHeader ch={ch} />
           <ol className="grid gap-14">
             {projects.map((p, i) => (

@@ -152,9 +152,10 @@ html[data-tier="css"] {
 }
 
 /* The separators are drawn, not typed, so a wrapped line never starts with a dot (it ends on one) and the text stays clean. */
-.pk-era__meta > span:not(:last-child)::after {
+/* The separator leads the segment it introduces and wraps with it, so no line ever ends on a dot. */
+.pk-era__meta > span:not(:first-child)::before {
   content: "·";
-  margin-inline-start: 0.9em;
+  margin-inline-end: 0.9em;
 }
 
 .pk-era__meta > span {
@@ -373,14 +374,10 @@ html[data-tier="css"] {
 }
 
 /* A short phone corridor (20svh) has no room for a 15svh fade: the digits would be cut to fragments, so it is 6svh
-   there, and the digit windows fade over a longer stretch than the desktop's. */
+   there. */
 @media (max-width: 719.98px) {
   .pk-odo {
     mask-image: linear-gradient(to bottom, #000 calc(100% - 6svh), transparent);
-  }
-
-  .pk-odo__d {
-    mask-image: linear-gradient(to bottom, transparent, #000 24%, #000 76%, transparent);
   }
 }
 
@@ -404,7 +401,14 @@ html[data-tier="css"] {
 /* Each digit rolls inside its own window: a soft mask at the top and bottom, so the digits passing through
    fade in and out of the cell and never cut at a hard edge. */
 .pk-odo__d {
-  mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 28%, #000 72%, transparent);
+}
+
+/* After the base rule (equal specificity: the later wins): a phone fades over a longer stretch still. */
+@media (max-width: 719.98px) {
+  .pk-odo__d {
+    mask-image: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
+  }
 }
 
 .pk-odo__strip {

@@ -9,10 +9,10 @@ export function ProjectFacts({ project: p }: { project: Project }) {
   return (
     <>
       <p className="mt-3.5 max-w-[60ch] text-[19px] leading-[1.5] text-pretty text-ink">{p.what}</p>
-      <dl className="mt-6 grid gap-x-10 gap-y-5 text-[16px] leading-[1.55] text-ink-soft min-[900px]:grid-cols-[120px_1fr]">
-        <dt className="label-mono text-muted">{work.labels.why}</dt>
+      <dl className="mt-6 max-wide:mt-8 grid gap-x-10 gap-y-5 text-[16px] leading-[1.55] text-ink-soft max-wide:gap-y-0 min-[900px]:grid-cols-[120px_1fr]">
+        <dt className="label-mono text-muted max-wide:mt-8 max-wide:mb-2 max-wide:first:mt-0">{work.labels.why}</dt>
         <dd className="max-w-[64ch]">{p.why}</dd>
-        <dt className="label-mono text-muted">{work.labels.how}</dt>
+        <dt className="label-mono text-muted max-wide:mt-8 max-wide:mb-2 max-wide:first:mt-0">{work.labels.how}</dt>
         <dd className="max-w-[64ch]">
           <ul className="grid gap-2">
             {p.how.map((h) => (
@@ -20,20 +20,23 @@ export function ProjectFacts({ project: p }: { project: Project }) {
             ))}
           </ul>
         </dd>
-        <dt className="label-mono text-muted">{work.labels.stack}</dt>
+        <dt className="label-mono text-muted max-wide:mt-8 max-wide:mb-2 max-wide:first:mt-0">{work.labels.stack}</dt>
         <dd>
-          {/* Items split by a hairline at their start, not a glyph at their end: wrapping can never leave a dangling dot. */}
-          <ul className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[13px] tracking-[0.04em]">
-            {p.stack.map((s) => (
-              <li key={s} className="border-l border-line/24 pl-3">
-                {s}
-              </li>
-            ))}
-          </ul>
+          {/* Items split by a hairline at their start, not a glyph at their end: wrapping can never leave a dangling dot. The list is pulled 13px
+          left under a clipping wrapper, so the rule of a line's first item (it has no neighbour to divide from) is cut off. */}
+          <div className="overflow-hidden">
+            <ul className="-ml-[13px] flex flex-wrap gap-x-3 gap-y-1 font-mono text-[13px] tracking-[0.04em]">
+              {p.stack.map((s) => (
+                <li key={s} className="border-l border-line/24 pl-3">
+                  {s}
+                </li>
+              ))}
+            </ul>
+          </div>
         </dd>
         {p.outcome && (
           <>
-            <dt className="label-mono text-muted">{work.labels.outcome}</dt>
+            <dt className="label-mono text-muted max-wide:mt-8 max-wide:mb-2 max-wide:first:mt-0">{work.labels.outcome}</dt>
             <dd className="max-w-[64ch] text-ink">{p.outcome}</dd>
           </>
         )}
