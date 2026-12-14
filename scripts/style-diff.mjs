@@ -72,10 +72,13 @@ const CONFIGS = args.quick
 /** In the page: a key and a `prop:value` list for every element and its drawn pseudo-elements. */
 function snapshot(rootSelector) {
   const out = {};
+  // Elements that never render (script, style, template…) are left out of the index: the RSC payload is split into
+  // a varying number of inline scripts, and counting them would shift every later sibling's key.
+  const SILENT = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "LINK", "META"]);
   const keyOf = (el) => {
     const parts = [];
     for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
-      const i = Array.prototype.indexOf.call(e.parentElement?.children ?? [], e);
+      const i = [...(e.parentElement?.children ?? [])].filter((c) => !SILENT.has(c.tagName)).indexOf(e);
       parts.push(`${e.tagName.toLowerCase()}${e.id ? "#" + e.id : ""}:${i}`);
     }
     return parts.reverse().join(">");
