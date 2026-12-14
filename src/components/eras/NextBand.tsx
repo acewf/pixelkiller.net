@@ -47,7 +47,7 @@ export function NextBand({ from, to }: { from: Project; to: Project }) {
           </span>
           <span className="pk-next__title">
             {to.title}
-            <ArrowRight className="pk-next__arrow pk-arrow" />
+            <ArrowRight className="pk-next__arrow pk-arrow block motion-safe:transition-[translate] motion-safe:duration-(--pk-dur-3) motion-safe:ease-(--pk-ease-snap)" />
           </span>
         </TransitionLink>
       </section>

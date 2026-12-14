@@ -61,5 +61,11 @@ export function NavEffects() {
     };
   }, []);
 
-  return <span ref={marker} aria-hidden="true" className="pk-nav-marker" />;
+  return (
+    <span
+      ref={marker}
+      aria-hidden="true"
+      className="pk-nav-marker pointer-events-none absolute bottom-[3px] left-0 size-[6px] bg-accent opacity-0 data-on:opacity-100 max-tab:hidden motion-safe:transition-[opacity] motion-safe:duration-(--pk-dur-3) motion-safe:ease-(--pk-ease-out)"
+    />
+  );
 }

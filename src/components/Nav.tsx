@@ -16,7 +16,8 @@ export function Nav() {
       >
         {site.skipLink}
       </a>
-      <header className="pk-header fixed inset-x-0 top-0 z-10">
+      {/* Gains a veil once the page has scrolled 40px (data-scrolled); its ground and ink follow ground.ts (.pk-header). */}
+      <header className="pk-header fixed inset-x-0 top-0 z-10 text-ink transition-[background-color] duration-(--pk-dur-3) ease-(--pk-ease-out) data-scrolled:bg-[color-mix(in_srgb,var(--pk-ground)_92%,transparent)] data-scrolled:backdrop-blur-[10px]">
         <div className="shell flex items-center justify-between gap-x-6 py-[18px]">
           <a href={nav.homeHref} aria-label={nav.homeLabel} className="inline-flex min-h-11 items-center gap-3 text-ink">
             <VoxelMark className="block h-[30px] w-[26px] flex-none" />

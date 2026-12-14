@@ -71,7 +71,7 @@ export default async function ProjectPanel({ params }: { params: Promise<Params>
                 back
                 className="pk-link label-mono mb-10 inline-flex min-h-11 items-center gap-2.5 text-muted"
               >
-                <ArrowRight className="pk-arrow size-3.5 -scale-x-100" />
+                <ArrowRight className="pk-arrow block motion-safe:transition-[translate] motion-safe:duration-(--pk-dur-3) motion-safe:ease-(--pk-ease-snap) size-3.5 -scale-x-100" />
                 {work.panel.back}
               </TransitionLink>
               <p className="pk-era__meta label-mono">
