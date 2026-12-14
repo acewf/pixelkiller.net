@@ -35,7 +35,7 @@ import { fillOrder, introAt, LAYER_GAP } from "../scene/intro";
 import { backAt, backWindow, FX, killAt, makeShards, SHARDS, shardCount, shardPose, SPEC_TOTAL, type KillFrame, type Shard } from "../scene/killFx";
 import { backClock, clearBack, environmentDipped, setEnvironmentDipped } from "../../motion/kill";
 import { createRng } from "../scene/random";
-import { FLOOR, HANDOFF } from "../scene/handoff";
+import { FLOOR, frameNow, HANDOFF, handedAt, heroScroll } from "../scene/handoff";
 import { NARROW } from "../eras/camera";
 
 const BOB = 0.09;
@@ -354,6 +354,9 @@ export function createCubeSceneRenderer(): SceneRenderer {
   };
 
   let scroll = 0;
+  /** The hero's height (px), and its progress as the last frame drew it: the scroll eased (scene/handoff), as the fold reads it. */
+  let heroH = 0;
+  let heroP = 0;
   let safe: readonly NdcRect[] = [];
   const safeFlat = new Float32Array(MAX_ZONES * 4);
   let framing: readonly NdcRect[] = [];
@@ -484,7 +487,9 @@ export function createCubeSceneRenderer(): SceneRenderer {
   /** The era stage is up: from the hand-off it draws the cube, and this canvas lets go of it. */
   let eraStage: HTMLElement | null = null;
   const handed = () => (eraStage ??= document.querySelector<HTMLElement>("canvas.pk-era-stage"))?.dataset.stage === "on";
-  const parked = () => paused || (!finale && (scroll >= 1 || (scroll >= HANDOFF && handed())));
+  // Parked once the scroll and the progress drawn are both past the hand-off (so a scroll back up wakes it at once, and
+  // it draws until the eased progress has handed the cube over), or past the hero.
+  const parked = () => paused || (!finale && ((scroll >= 1 && heroP >= HANDOFF) || (handedAt(Math.min(scroll, heroP)) && handed())));
   const wake = () => stage?.invalidate();
 
   return {
@@ -635,6 +640,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         sampler?.begin(quality);
         frames++;
         still = frame.still;
+        heroP = !still && heroH > 0 ? Math.min(1, heroScroll(window.scrollY, frameNow(), frames > 1 ? window.innerHeight : 0) / heroH) : scroll;
         const { width, height, dpr } = frame;
         const cssWidth = width / dpr;
         const mobile = cssWidth < MOBILE_WIDTH;
@@ -709,7 +715,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         rig.step(dt, still);
         rig.setIntro(iv.tilt);
         // The hand-off's progress: the light lets go, and the cube comes to rest in the era stage's camera.
-        const effectiveScroll = still || finale ? 0 : Math.min(1, scroll / HANDOFF);
+        const effectiveScroll = still || finale ? 0 : Math.min(1, heroP / HANDOFF);
         const rest = 1 - effectiveScroll;
         let cam: CameraState;
         if (finale) {
@@ -972,7 +978,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
       if (still && !parked()) wake();
     },
 
-    setScroll(progress) {
+    setScroll(progress, height = 0) {
+      heroH = height;
       const next = Math.min(1, Math.max(0, progress));
       if (next === scroll) return;
       const wasParked = parked();
@@ -989,13 +996,14 @@ export function createCubeSceneRenderer(): SceneRenderer {
       if (same(next, safe)) return;
       safe = next.slice(0, MAX_ZONES);
       fillZones();
-      if (still || parked()) wake();
+      // A parked loop has let go of the cube (nothing drawn here quiets under the type): a zone moving wakes nothing.
+      if (still) wake();
     },
 
     setFraming(zones) {
       framing = zones;
       framingVersion++;
-      wake();
+      if (still || !parked()) wake();
     },
 
     setFinale(rect) {

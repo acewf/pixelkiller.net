@@ -26,7 +26,7 @@ import type { StageFrame } from "../core/stage";
 import { UNIT_CUBE_STRIDE, unitCube } from "../glsl/voxel";
 import { buildCells, CELL_SCALE, DEAD_SCALE, PITCH } from "../scene/cells";
 import { cellColours } from "../scene/cellColours";
-import { FLOOR, HANDOFF, HERO_ZOOM, SETTLED, UNIT } from "../scene/handoff";
+import { FLOOR, frameNow, HANDOFF, handedAt, heroDpr, heroScroll, HERO_ZOOM, SETTLED, UNIT } from "../scene/handoff";
 import { cellDelay, type Extent, fall, landAt, letGoAt, lin, ss } from "./build";
 import { CAMERA_GLSL, type Camera, type View } from "./camera";
 import { SAFETY_GLSL, TILE } from "./floor";
@@ -108,7 +108,7 @@ out vec4 o;
 ${CAMERA_GLSL}
 ${SAFETY_GLSL}
 ${RAMP_GLSL}
-uniform float uH, uLight, uFogStart, uEp;
+uniform float uH, uLight, uFogStart, uEp, uCover;
 uniform vec2 uHero;
 uniform vec3 uCamH, uAccPos, uTint;
 const vec3 INK = ${v3(INK)}, ACC = ${v3(hexToRgb(BASE.accent))}, GROUND = ${v3(hexToRgb(BASE.ground))}, TILE = ${v3(TILE)};
@@ -117,7 +117,8 @@ void main(){
   vec2 dd = min(vUv, 1.0 - vUv), fw = fwidth(vUv);
   float e = min(dd.x, dd.y), ep = min(dd.x / fw.x, dd.y / fw.y) * uEp;
   float fill = smoothstep(0.45, 0.85, vU), m = smoothstep(0.55, 1.0, vU);
-  if (vWire > 0.5 && ep > 1.4 + fill * fill * 900.0) discard;
+  float cut = 1.4 + fill * fill * 900.0, cover = vWire > 0.5 ? 1.0 - smoothstep(cut - 0.7, cut + 0.7, ep) : 1.0;
+  if (cover < mix(0.5, 0.004, uCover)) discard;
   float L = mix(0.55, 1.0, uLight);
   float lam = max(dot(n, normalize(vec3(0.25, 0.8, 0.55))), 0.0);
   vec3 base = mix(INK * 0.93, vEra, 0.2 * step(0.5, n.y));
@@ -142,12 +143,12 @@ void main(){
   float hero = 0.6 * pkBand(uRes.y - fc.y, uHero) * step(uSafe.z, 0.0) * (1.0 - m);
   col = mix(col, ground, min(1.0, uH * 5.0) * max(mix(max(0.82 * ts, 0.93 * ut), 1.0 - (1.0 - uSafe.z * ts) * (1.0 - 0.9 * ut), m), hero));
   vec2 nd = fc / uRes * 2.0 - 1.0;
-  o = vec4(col * (1.0 - 0.22 * dot(nd * 0.62, nd * 0.62) * (1.0 - lite) * m), 1.0);
+  o = vec4(col * (1.0 - 0.22 * dot(nd * 0.62, nd * 0.62) * (1.0 - lite) * m), mix(1.0, cover, uCover));
 }`;
 
 const UNIFORMS = [
   "uCam", "uR", "uU", "uF", "uShift", "uRes", "uSafe", "uText", "uPx", "uBand", "uRamp",
-  "uH", "uLight", "uFogStart", "uEp", "uHero", "uCamH", "uAccPos", "uTint",
+  "uH", "uLight", "uFogStart", "uEp", "uCover", "uHero", "uCamH", "uAccPos", "uTint",
 ] as const;
 
 /** Where the page is, for the fold: what the floor and the camera take from it, and the fold's `h` (-1: not drawn). */
@@ -162,6 +163,10 @@ export interface FoldState {
   /** The base camera's zoom: standing back while it frames the whole cube. */
   zoom: number;
   h: number;
+  /** The eased scroll has not caught up with the page's yet: the stage draws on. */
+  easing: boolean;
+  /** The cube's canvas's pixel ratio (scene/handoff `heroDpr`): the stage's while it draws the cube. */
+  ratio: number;
 }
 
 /** What the fold is drawn with, from the director's frame. */
@@ -174,13 +179,18 @@ export interface FoldFrame {
   band: readonly [number, number, number, number];
   ramp: number;
   light: number;
+  /** The frame is multisampled: a wire's edge is its coverage (alpha to coverage), not a cut through every sample. */
+  cover: boolean;
 }
 
 export interface Fold {
   /** Reads the page: the hero's height and its run of text, Roles' top, and the last era's extent (its build's fall). */
   measure(sy: number, last: Extent): void;
-  /** The fold at scroll `sy`, viewport height `vh` and centre `c`; `still` under reduced motion (no fold, a cut). */
-  at(sy: number, vh: number, c: number, view: View, still: boolean): FoldState;
+  /**
+   * The fold at scroll `sy` and viewport height `vh`; `still` under reduced motion (no fold, a cut). The fold, the camera
+   * and the close follow the scroll eased (scene/handoff `heroScroll`), as the cube's canvas does, in step with it.
+   */
+  at(sy: number, vh: number, view: View, still: boolean): FoldState;
   draw(h: number, frame: FoldFrame): void;
   /** The fold's matter as the hook reads a hand-over's, while it is drawn. */
   pair(): { a: Vox[]; b: Vox[]; pairs: [number, number][]; h: number } | null;
@@ -221,6 +231,7 @@ export async function createFold(gl: WebGL2RenderingContext, signal?: AbortSigna
   let loaded = "";
   let pieces: ReturnType<typeof foldPieces> | null = null;
   let shown = -1;
+  let first = true;
   const accent = cells.find((c) => c.accent)!;
 
   return {
@@ -231,25 +242,35 @@ export async function createFold(gl: WebGL2RenderingContext, signal?: AbortSigna
       const text = [...(hero?.querySelectorAll("[data-hero-safe]") ?? [])].map((el) => el.getBoundingClientRect());
       heroText = text.length ? [text[0].top + sy, text[text.length - 1].bottom + sy] : [0, 0];
     },
-    at(sy, vh, c, view, still) {
-      // The same sum as CubeStage's progress and the cube's hand-off (scroll / HANDOFF >= 1), so both agree on a frame.
-      const hp = heroH > 0 ? sy / heroH : 1;
-      scrolled = sy;
+    at(raw, vh, view, still) {
+      const ratio = heroDpr(view.width);
+      scrolled = raw;
       if (still) {
         // A cut: the cube's canvas shows the cube until under a tenth of the hero is left, then the plan's tiles.
-        const gone = hp > 0.9 ? 1 : 0;
-        return { light: gone, vin0: gone, vin10: 1, par: 1, zoom: 1, h: (shown = -1) };
+        const gone = heroH <= 0 || raw / heroH > 0.9 ? 1 : 0;
+        return { light: gone, vin0: gone, vin10: 1, par: 1, zoom: 1, h: (shown = -1), easing: false, ratio };
       }
-      const handed = hp / HANDOFF >= 1;
-      const laid = lin(HANDOFF, SETTLED, hp);
-      // The close ends before Roles' top reaches the cube's foot (a little under the plan's anchor on screen).
-      const from = fall(last, 0, vh);
-      const close = lin(from, Math.max(from + 0.2 * vh, rolesTop + vh / 2 - (0.5 - view.shift[1] / 2) * vh - 0.15 * vh), c);
-      shown = handed && laid < 1 ? laid : close > 0 ? 1 - close : -1;
-      const zoom = HERO_ZOOM + (1 - HERO_ZOOM) * ss(0, 1, laid) * (1 - ss(0, 1, close));
-      return { light: ss(0, HANDOFF, hp), vin0: handed ? laid : 0, vin10: 1 - close, par: laid, zoom, h: shown };
+      // The fold at a scroll: the same sum as CubeStage's progress, and the cube's own test (`handedAt`).
+      const foldAt = (sy: number) => {
+        const hp = heroH > 0 ? sy / heroH : 1;
+        const handed = handedAt(hp);
+        const laid = lin(HANDOFF, SETTLED, hp);
+        // The close ends before Roles' top reaches the cube's foot (a little under the plan's anchor on screen).
+        const from = fall(last, 0, vh);
+        const close = lin(from, Math.max(from + 0.2 * vh, rolesTop + vh / 2 - (0.5 - view.shift[1] / 2) * vh - 0.15 * vh), sy + vh / 2);
+        const h = handed && laid < 1 ? laid : close > 0 ? 1 - close : -1;
+        const zoom = HERO_ZOOM + (1 - HERO_ZOOM) * ss(0, 1, laid) * (1 - ss(0, 1, close));
+        return { light: ss(0, HANDOFF, hp), vin0: handed ? laid : 0, vin10: 1 - close, par: laid, zoom, h };
+      };
+      // Drawn on the eased scroll, the cube's canvas's; it is still easing only while that draws a different fold.
+      const now = foldAt(heroScroll(raw, frameNow(), first ? 0 : vh));
+      const end = foldAt(raw);
+      first = false;
+      shown = now.h;
+      const easing = (Object.keys(now) as (keyof typeof now)[]).some((k) => now[k] !== end[k]);
+      return { ...now, easing, ratio };
     },
-    draw(h, { cam, view, f, safeX, text, band, ramp, light }) {
+    draw(h, { cam, view, f, safeX, text, band, ramp, light, cover }) {
       const narrow = f.width / f.dpr < 900;
       const killed = chromeState.get().killed;
       const key = `${narrow}:${[...killed].join(",")}`;
@@ -289,13 +310,16 @@ export async function createFold(gl: WebGL2RenderingContext, signal?: AbortSigna
       gl.uniform1f(at.uLight, light);
       gl.uniform1f(at.uFogStart, distance + 1);
       // The cube's canvas measures its edges in its own device pixels.
-      gl.uniform1f(at.uEp, Math.min(window.devicePixelRatio || 1, width / dpr < 720 ? 1.5 : 2) / dpr);
+      gl.uniform1f(at.uEp, heroDpr(width / dpr) / dpr);
+      gl.uniform1f(at.uCover, cover ? 1 : 0);
       gl.uniform3f(at.uCamH, cam.pos[0] * UNIT, cam.pos[1] * UNIT + FLOOR, cam.pos[2] * UNIT);
       gl.uniform3f(at.uAccPos, (accent.x - 1) * PITCH, (accent.y - 1) * PITCH - drop, (accent.z - 1) * PITCH);
       gl.uniform3f(at.uTint, 0, 0, 0);
+      if (cover) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.bindVertexArray(vao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, pieces.a.length);
       gl.bindVertexArray(null);
+      gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.depthFunc(gl.ALWAYS);
     },
     pair: () => (shown >= 0 && pieces ? { a: pieces.a, b: pieces.b, pairs: pieces.pairs, h: shown } : null),
