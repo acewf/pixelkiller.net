@@ -39,6 +39,15 @@ export const TRIAL_INTERVAL_MS = 24;
 /** A trial is kept only if the median interval falls to this share of what it was, or less. */
 export const TRIAL_GAIN = 0.8;
 /**
+ * An interval longer than this (ms) is a late frame: a dropped frame at 60 Hz, and still
+ * a clear stutter at 120 Hz (where a normal frame is 8.3 ms), so it is absolute, not a multiple of the cadence.
+ */
+export const LATE_FRAME_MS = 25;
+/** This share of late frames is visible stutter even when the median is perfect (a phone: 85% at 16.7, 15% at 33-50). */
+export const LATE_SHARE_LIMIT = 0.12;
+/** A trial is also kept when it cuts the late share to this fraction of what it was, or less (a third fewer). */
+export const TRIAL_LATE_GAIN = 2 / 3;
+/**
  * After a one-time load lands (an era's module linked, its model uploaded or cut), the ladder does not judge for this
  * long (ms): on a phone those hitches came in the windows that stepped a capable device down to Q1, and they are not
  * what the scene costs.
@@ -68,6 +77,9 @@ export function steadyCadence(intervalsMs: readonly number[]): boolean {
 
 export type Verdict = "down" | "trial" | "hold";
 
+const lateShare = (intervalsMs: readonly number[]) =>
+  intervalsMs.length === 0 ? 0 : intervalsMs.filter((v) => v > LATE_FRAME_MS).length / intervalsMs.length;
+
 const clamped = (samples: readonly LadderSample[]) => samples.map((s) => Math.min(s.interval, GAP_CLAMP) * 1000);
 
 /**
@@ -87,10 +99,12 @@ export function decide(samples: readonly LadderSample[]): Verdict {
   if (steadyCadence(intervals)) {
     // The cadence itself says nothing about cost; only the main thread can be judged outright.
     if (mean(samples.map((s) => s.cpu)) > COST_LIMIT_MS) return "down";
-    return typical > TRIAL_INTERVAL_MS ? "trial" : "hold";
+    // The median hides jank on a steady cadence: enough late frames earn a trial too.
+    return typical > TRIAL_INTERVAL_MS || lateShare(intervals) >= LATE_SHARE_LIMIT ? "trial" : "hold";
   }
   // Unsteady: judge by the mean, so heavy jank (a quarter of the frames at 33 ms) is not hidden by the median.
-  return average > INTERVAL_LIMIT_MS ? "down" : "hold";
+  if (average > INTERVAL_LIMIT_MS) return "down";
+  return lateShare(intervals) >= LATE_SHARE_LIMIT ? "trial" : "hold";
 }
 
 export interface Ladder {
@@ -108,7 +122,7 @@ export interface Ladder {
 
 export function createLadder(): Ladder {
   let window: LadderSample[] = [];
-  let trial: { before: number } | null = null;
+  let trial: { before: number; late: number } | null = null;
   let exhausted = false;
   return {
     get trialing() {
@@ -123,11 +137,13 @@ export function createLadder(): Ladder {
       if (window.length < LADDER_FRAMES) return "hold";
       const samples = window;
       window = [];
-      const average = median(clamped(samples));
+      const intervals = clamped(samples);
+      const average = median(intervals);
+      const late = lateShare(intervals);
       if (trial) {
-        const { before } = trial;
+        const { before, late: lateBefore } = trial;
         trial = null;
-        if (average > before * TRIAL_GAIN) {
+        if (average > before * TRIAL_GAIN && late > lateBefore * TRIAL_LATE_GAIN) {
           exhausted = true;
           return "up";
         }
@@ -136,7 +152,7 @@ export function createLadder(): Ladder {
       if (!canStepDown) return "hold";
       if (verdict === "trial") {
         if (exhausted) return "hold";
-        trial = { before: average };
+        trial = { before: average, late };
         return "down";
       }
       return verdict;
