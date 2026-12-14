@@ -10,46 +10,14 @@
 #craft-fig-real-pixels { --fa: #ff5b37; --fb: #e43229; }
 #craft-fig-gates { --fa: #ff5b37; --fb: #5cf2b8; }
 
-.pk-fig {
-  /* --fa is the figure's own colour (the site orange, or an era's accent), --fb its second; set per row in Figures.tsx. */
-  width: 100%;
-  max-width: 600px;
-  margin: 0;
-}
-
+/* --fa is the figure's own colour (the site orange, or an era's accent), --fb its second; set per row above. */
 .pk-fig__frame {
-  position: relative;
-  aspect-ratio: 8 / 5;
-  container-type: inline-size;
-  overflow: hidden;
-  border: 1px solid var(--pk-hairline);
   border-top: 2px solid var(--fa);
   background:
     linear-gradient(var(--pk-hairline) 1px, transparent 1px) 0 0 / 24px 24px,
     linear-gradient(90deg, var(--pk-hairline) 1px, transparent 1px) 0 0 / 24px 24px,
     radial-gradient(ellipse at 50% 55%, color-mix(in srgb, var(--fa) 16%, transparent), transparent 70%),
     var(--pk-inset);
-  touch-action: pan-y;
-  user-select: none;
-  -webkit-user-select: none;
-  font: 500 clamp(11px, 2.4cqw, 13px)/1.2 var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--pk-ink-quiet);
-}
-
-.pk-fig__status {
-  margin-top: 12px;
-  min-height: 3em;
-  font: 400 12px/1.5 var(--font-mono);
-  color: var(--pk-ink-quiet);
-  text-wrap: pretty;
-}
-
-.pk-fig__tag {
-  position: absolute;
-  z-index: 2;
-  white-space: nowrap;
 }
 
 .pk-fig__tag b {
@@ -57,19 +25,7 @@
   color: var(--pk-ink);
 }
 
-.pk-fig__tag--tl { top: 12px; left: 14px; }
-.pk-fig__tag--tr { top: 12px; right: 14px; }
-.pk-fig__tag--bl { bottom: 12px; left: 14px; }
-.pk-fig__tag--br { bottom: 12px; right: 14px; }
-
 /* The cube: solid cells in the mark's three tones, the newest project's in the accent, hollow ones as wire. */
-.pk-fig__cube {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
 .pk-fig__cell polygon {
   stroke: var(--pk-inset);
   stroke-width: 1;
@@ -89,28 +45,6 @@
 }
 
 /* The loader: three floor plans of nine, the three jobs, and the 0 to cap track with the minimum marked. */
-.pk-fig__intro {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-rows: 1fr auto auto;
-  align-items: center;
-  gap: 12px;
-  padding: 40px 20px 16px;
-}
-
-.pk-fig__plan {
-  display: flex;
-  justify-content: center;
-  gap: clamp(14px, 4cqw, 28px);
-}
-
-.pk-fig__layer {
-  display: grid;
-  grid-template-columns: repeat(3, clamp(17px, 5.4cqw, 34px));
-  gap: clamp(4px, 1cqw, 7px);
-}
-
 .pk-fig__layer i,
 .pk-fig__steps i {
   display: block;
@@ -128,13 +62,6 @@
 [data-loaded] .pk-fig__layer:first-child i:first-child[data-on] {
   border-color: var(--fa);
   background: var(--fa);
-}
-
-.pk-fig__jobs {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px 14px;
 }
 
 .pk-fig__jobs li::before,
@@ -159,70 +86,19 @@
   background: var(--fb);
 }
 
-.pk-fig__track {
-  position: relative;
-  height: 30px;
-  border-top: 1px solid color-mix(in srgb, var(--pk-ink) 40%, transparent);
-}
-
 .pk-fig__fill {
-  position: absolute;
-  top: -2px;
-  left: 0;
-  width: 100%;
-  height: 3px;
   background: var(--fa);
   transform: scaleX(var(--t));
-  transform-origin: left;
 }
 
-.pk-fig__minmark {
-  position: absolute;
-  top: -5px;
-  left: calc(var(--min) * 100%);
-  width: 1px;
-  height: 9px;
-  background: var(--pk-ink);
-}
-
-.pk-fig__mintext,
-.pk-fig__captext {
-  position: absolute;
-  top: 10px;
-}
-
-.pk-fig__mintext { left: calc(var(--min) * 100%); translate: -50% 0; }
-.pk-fig__captext { right: 0; }
+.pk-fig__minmark,
+.pk-fig__mintext { left: calc(var(--min) * 100%); }
 [data-capped] .pk-fig__captext { color: var(--fa); }
 
 /* The kill: a dummy tile, its hollow outline once killed, and the voxels it breaks into. */
-.pk-fig__kill {
-  position: absolute;
-  inset: 0;
-  cursor: pointer;
-}
-
-.pk-fig__tile,
-.pk-fig__hollow {
-  position: absolute;
-  inset: 26% 17% 18%;
-}
-
 .pk-fig__tile {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: clamp(12px, 3cqw, 18px) clamp(14px, 3.4cqw, 20px);
-  overflow: hidden;
-  box-sizing: border-box;
   border: 1px solid var(--fa);
   background: linear-gradient(135deg, color-mix(in srgb, var(--fa) 22%, var(--pk-raised)), var(--pk-raised) 70%);
-}
-
-.pk-fig__tilecell {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .pk-fig__tilecell i {
@@ -231,15 +107,7 @@
   background: var(--fb);
 }
 
-.pk-fig__tiletitle {
-  font: 700 clamp(20px, 5.6cqw, 32px)/1.05 var(--font-display);
-  letter-spacing: -0.01em;
-  text-transform: none;
-  color: var(--pk-ink);
-}
-
 .pk-fig__hollow {
-  display: none;
   border: 1px dashed var(--fa);
   /* The scar the kill leaves: the tile's outline, cracked. */
   background:
@@ -252,11 +120,6 @@
 [data-stage][data-dead] > .pk-fig__tile,
 [data-stage][data-shattering] > .pk-fig__tile { visibility: hidden; }
 
-.pk-fig__shards {
-  position: absolute;
-  pointer-events: none;
-}
-
 .pk-fig__shards > i {
   position: absolute;
   overflow: hidden;
@@ -268,37 +131,9 @@
 }
 
 /* The frame times: two bars on one axis, to scale. */
-.pk-fig__bars {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: clamp(14px, 3.4cqw, 22px);
-  padding: 40px 20px 10px;
-}
-
-.pk-fig__barrow {
-  display: grid;
-  gap: 6px;
-}
-
-.pk-fig__barlabel {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .pk-fig__barlabel b {
   font-weight: 500;
   color: var(--pk-ink);
-}
-
-.pk-fig__bar {
-  display: block;
-  height: clamp(12px, 3.4cqw, 20px);
-  background: color-mix(in srgb, var(--pk-ink) 10%, transparent);
-  position: relative;
 }
 
 .pk-fig__bar::before {
@@ -312,13 +147,6 @@
 .pk-fig__bar--fast::before { background: var(--fa); }
 .pk-fig__bar--slow::before { background: var(--fb); }
 
-.pk-fig__axis {
-  position: relative;
-  height: 14px;
-  margin-top: -4px;
-  border-top: 1px solid color-mix(in srgb, var(--pk-ink) 40%, transparent);
-}
-
 .pk-fig__axis span {
   position: absolute;
   top: 4px;
@@ -331,22 +159,6 @@
 }
 
 /* The gates: three plan cells, the four checks under the build, and the stamp. */
-.pk-fig__gates {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: clamp(18px, 4cqw, 28px);
-  padding: 36px 20px 16px;
-}
-
-.pk-fig__steps {
-  display: flex;
-  align-items: flex-start;
-  gap: clamp(30px, 8cqw, 52px);
-}
-
 .pk-fig__steps li {
   position: relative;
   display: grid;
@@ -382,21 +194,7 @@
   background: var(--fa);
 }
 
-.pk-fig__checks {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px 14px;
-}
-
-.pk-fig__stamp {
-  padding: 3px 6px;
-  border: 1px solid currentColor;
-  visibility: hidden;
-}
-
 .pk-fig__stamp[data-on] {
-  visibility: visible;
   color: var(--fa);
 }
 
@@ -415,30 +213,10 @@
   }
 }
 
-/* The row's button: the old "Try" line, now the figure's control, bordered in the accent. */
+/* The row's button (Craft.tsx): fills with the accent on hover and focus, once the figures' script has enabled it.
+   The shorthand, not bg-transparent: it resets the background's other longhands too. */
 .pk-try {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  padding: 0 16px;
-  font: 500 12px/1 var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--pk-accent);
   background: transparent;
-  border: 1px solid var(--pk-accent);
-  cursor: pointer;
-}
-
-.pk-try__key {
-  padding-right: 12px;
-  border-right: 1px solid currentColor;
-}
-
-/* Disabled only until the figures' script runs: it looks the same, it just does not take the press yet. */
-.pk-try:disabled {
-  cursor: default;
 }
 
 .pk-try:not(:disabled):is(:hover, :focus-visible) {
@@ -454,6 +232,3 @@
   }
 }
 
-.pk-roles-intro--print {
-  display: none;
-}

@@ -191,7 +191,7 @@ function killFig(fig: Fig) {
     const w = tile.offsetWidth;
     const h = tile.offsetHeight;
     const layer = document.createElement("div");
-    layer.className = "pk-fig__shards";
+    layer.className = "pk-fig__shards pointer-events-none absolute";
     Object.assign(layer.style, { left: `${tile.offsetLeft}px`, top: `${tile.offsetTop}px`, width: `${w}px`, height: `${h}px` });
     const pieces: { el: HTMLElement; x: number; y: number }[] = [];
     for (let r = 0; r < ROWS; r++) {

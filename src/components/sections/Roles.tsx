@@ -48,7 +48,7 @@ export function Roles() {
         </h2>
         <p className="max-w-[60ch] text-[19px] leading-[1.5] text-pretty text-ink-soft">
           <span className="pk-roles-intro--screen">{roles.intro}</span>
-          <span className="pk-roles-intro--print">{roles.introPrint}</span>
+          <span className="pk-roles-intro--print hidden">{roles.introPrint}</span>
         </p>
         <RolesSync className="pk-roles-grid mt-[clamp(40px,5vw,64px)] desk:grid desk:grid-cols-[minmax(0,600px)_minmax(0,1fr)] desk:gap-x-[clamp(40px,5vw,80px)]">
           <ol className="pk-roles max-w-[720px]">
