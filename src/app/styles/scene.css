@@ -3,8 +3,9 @@
 /* --------------------------------------------------------------- work rows --
    Accent hairline sweeps the top border, the title shifts 14px, the arrow moves
    and the index square fills. Colour-only under reduced motion. */
-.pk-row {
-  position: relative;
+/* The square's box is in EraSection.tsx; its ground stays a shorthand, which resets every background longhand. */
+.pk-sq {
+  background: transparent;
 }
 
 .pk-row::before {
@@ -16,17 +17,6 @@
   transform: scaleX(0);
   transform-origin: 100% 50%;
   pointer-events: none;
-}
-
-.pk-sq {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 8px;
-  vertical-align: 0.08em;
-  border: 1px solid var(--pk-accent);
-  background: transparent;
-  transition: background-color var(--pk-dur-1) var(--pk-ease-out);
 }
 
 @media (hover: hover) {
@@ -45,10 +35,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .pk-row::before {
     transition: transform var(--pk-dur-4) var(--pk-ease-out);
-  }
-
-  .pk-row-title {
-    transition: translate var(--pk-dur-3) var(--pk-ease-out);
   }
 }
 
@@ -93,10 +79,6 @@ html .pk-era .pk-row[data-pk-press] {
    The css tier's hero: the mark's isometric cube on a perspective grid plane,
    with an ellipse shadow and an accent glow. Present in the markup of every
    tier, shown only where <html data-tier="css">; the WebGL tiers draw their own. */
-.css-hero {
-  display: none;
-}
-
 html:is([data-tier="css"], [data-gl="off"]) .css-hero {
   display: block;
   position: absolute;
@@ -108,49 +90,21 @@ html:is([data-tier="css"], [data-gl="off"]) .css-hero {
 }
 
 .css-hero__stage {
-  position: absolute;
-  left: 72%;
-  top: 45%;
   width: var(--cube-w);
   height: var(--cube-h);
-  translate: -50% -50%;
 }
 
-/* Below 900px the css tier's cube stands in the hero's slot (.pk-slot--hero), as the scene's does: 96px down, centred. */
+/* Below 900px the css tier's cube stands in the hero's slot, as the scene's does: 96px down, centred (Hero.tsx). */
 @media (max-width: 899.98px) {
   html:is([data-tier="css"], [data-gl="off"]) .css-hero {
     --cube-h: calc(var(--pk-hero-slot) * 0.72);
     --cube-w: calc(var(--cube-h) * 0.8710);
   }
-
-  .css-hero__stage {
-    left: 50%;
-    top: calc(96px + var(--pk-hero-slot) / 2);
-  }
-}
-
-.css-hero__glow {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 240%;
-  height: 240%;
-  translate: -50% -50%;
-  background: radial-gradient(
-    closest-side,
-    color-mix(in srgb, var(--pk-accent) 17%, transparent),
-    color-mix(in srgb, var(--pk-accent) 5%, transparent) 55%,
-    transparent
-  );
 }
 
 .css-hero__floor {
-  position: absolute;
-  left: 50%;
-  top: 94%;
   width: calc(var(--cube-h) * 5.6);
   height: calc(var(--cube-h) * 5.6);
-  translate: -50% -50%;
   transform: perspective(calc(var(--cube-h) * 4.5)) rotateX(74deg);
   /* Cell pitch matches the cube's cells; a heavier line every third. */
   --pitch: calc(var(--cube-h) / 6);
@@ -168,57 +122,15 @@ html:is([data-tier="css"], [data-gl="off"]) .css-hero {
   mask-image: radial-gradient(closest-side, #000 0%, rgb(0 0 0 / 0.5) 34%, transparent 96%);
 }
 
-.css-hero__pool {
-  position: absolute;
-  left: 50%;
-  top: 94%;
-  width: 150%;
-  height: 34%;
-  translate: -50% -50%;
-  background: radial-gradient(
-    closest-side,
-    color-mix(in srgb, var(--pk-accent) 30%, transparent),
-    color-mix(in srgb, var(--pk-accent) 8%, transparent) 60%,
-    transparent
-  );
-}
-
-.css-hero__shadow {
-  position: absolute;
-  left: 50%;
-  top: 95%;
-  width: 118%;
-  height: 20%;
-  translate: -50% -50%;
-  background: radial-gradient(closest-side, rgb(0 0 0 / 0.82), rgb(0 0 0 / 0.4) 60%, transparent);
-}
-
-.css-hero__cube {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
 /* Two layers for the pointer parallax (set from --px and --py, -1..1, by CubeStage's
    css hero): the grid plane and its light move 4px, the cube and plan 8px. */
-.css-hero__grid,
-.css-hero__front {
-  position: absolute;
-  inset: 0;
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .css-hero__grid {
     translate: calc(var(--px, 0) * 4px) calc(var(--py, 0) * 4px);
-    transition: translate var(--pk-dur-3) var(--pk-ease-out);
   }
 
   .css-hero__front {
     translate: calc(var(--px, 0) * 8px) calc(var(--py, 0) * 8px);
-    transition: translate var(--pk-dur-3) var(--pk-ease-out);
   }
 }
 
@@ -227,16 +139,8 @@ html:is([data-tier="css"], [data-gl="off"]) .css-hero {
    filling, "play" while cross-fading, "done" after; without it (no script) the
    cube is simply there. */
 .css-hero__plan {
-  display: none;
-  position: absolute;
-  left: 50%;
-  top: 50%;
   width: calc(var(--cube-w) * 0.62);
-  translate: -50% -50%;
-  grid-template-columns: repeat(3, 1fr);
   gap: calc(var(--cube-w) * 0.05);
-  opacity: 0;
-  transition: opacity var(--pk-dur-4) var(--pk-ease-out);
 }
 
 .css-hero__plan > span {
@@ -331,36 +235,9 @@ html:is([data-tier="css"], [data-gl="off"])[data-intro="load"] .css-hero__cube {
    says where the cube is (--idx, --idy); the css tier's hero leaves it over its plan. Gone as the last cell lands. It is
    the hero's, so a page opened further down never shows it. */
 .pk-intro-count {
-  position: absolute;
-  /* Until the scene says, where the cube stands over the era stage's plan (scene/camera.ts). */
-  left: 71%;
-  top: 53svh;
-  z-index: 1;
-  margin: 0;
   /* Beside the cube, never over a cell: right-aligned to a line clear of its left edge, centred on its height. The scene's
      own place for it is an offset (`--idx`, `--idy`, CubeStage), so it moves without a layout shift. */
   translate: calc(-100% - clamp(120px, 12vw, 190px) + var(--idx, 0px)) calc(-50% + var(--idy, 0px));
-  text-align: right;
-  font-family: var(--font-mono);
-  font-size: clamp(56px, 6.7vw, 96px);
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  color: var(--pk-ink);
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-}
-
-/* The total rides small at the count's shoulder, so the count fits the cube's column beside the headline. */
-.pk-intro-count__of {
-  margin-left: 0.12em;
-  vertical-align: 0.62em;
-  font-size: 0.26em;
-  letter-spacing: 0.08em;
-  color: var(--pk-muted);
 }
 
 html[data-intro="load"] .pk-intro-count {
@@ -381,8 +258,6 @@ html[data-intro="play"] .pk-intro-count {
 /* Under the cube on a phone, at the foot of the hero's slot, where the type that follows has not risen yet. */
 @media (max-width: 899.98px) {
   .pk-intro-count {
-    left: 50%;
-    top: calc(96px + var(--pk-hero-slot) / 2);
     translate: calc(-50% + var(--idx, 0px)) calc(-50% + var(--pk-hero-slot) * 0.5 + var(--idy, 0px));
   }
 }
@@ -452,15 +327,7 @@ html:is([data-tier="css"], [data-gl="off"]) .pk-intro-count {
   stroke-dasharray: 0.34 0.1 0.12 0.1;
 }
 
-/* Contact's box for the cube: the WebGL tiers draw it on the hero's canvas, the css tier shows the SVG. */
-.pk-finale {
-  flex: none;
-  width: clamp(200px, 22vw, 320px);
-  aspect-ratio: 0.871;
-  margin-inline: auto;
-  pointer-events: none;
-}
-
+/* Contact's box for the cube (FinaleCube): the WebGL tiers draw it on the hero's canvas, the css tier shows the SVG. */
 .pk-finale > svg {
   display: none;
   width: 100%;
@@ -472,45 +339,8 @@ html:is([data-tier="css"], [data-gl="off"]) .pk-finale > svg {
   display: block;
 }
 
-.pk-finale-wrap {
-  flex: none;
-  display: grid;
-  justify-items: center;
-  gap: 14px;
-  margin-inline: auto;
-}
-
 .pk-finale-wrap .pk-finale {
   margin-inline: 0;
-}
-
-.pk-finale__note {
-  display: grid;
-  gap: 4px;
-  max-width: 28ch;
-  text-align: center;
-  text-wrap: balance;
-  color: var(--pk-muted);
-}
-
-.pk-finale__count {
-  min-height: 1lh;
-  color: var(--pk-ink, currentColor);
-}
-
-@media (min-width: 900px) {
-  .pk-finale {
-    margin-inline: 0;
-  }
-
-  .pk-finale-wrap {
-    margin-inline: 0;
-    justify-items: start;
-  }
-
-  .pk-finale__note {
-    text-align: start;
-  }
 }
 
 /* ------------------------------------------------------------------- slots --
@@ -524,22 +354,7 @@ html:is([data-tier="css"], [data-gl="off"]) .pk-finale > svg {
   --pk-era-slot: clamp(300px, 64svh, 640px);
 }
 
-.pk-slot {
-  display: contents;
-}
-
-.pk-slot--hero,
-.pk-slot--close {
-  display: none;
-}
-
 @media (max-width: 899.98px) {
-  .pk-slot {
-    display: grid;
-    place-items: center;
-    pointer-events: none;
-  }
-
   .pk-era > .pk-slot {
     height: var(--pk-era-slot);
   }
@@ -554,17 +369,6 @@ html:is([data-tier="css"], [data-gl="off"]) .pk-finale > svg {
     padding-top: 96px;
   }
 
-  .pk-slot--hero {
-    width: var(--pk-hero-slot);
-    aspect-ratio: 1;
-    margin: 0 auto 28px;
-  }
-
-  .pk-slot--close {
-    height: var(--pk-hero-slot);
-    margin-block: 24px;
-  }
-
   html:is([data-tier="css"], [data-gl="off"]) .pk-slot--close {
     display: none;
   }
@@ -577,17 +381,7 @@ html:is([data-tier="css"], [data-gl="off"]) .pk-finale > svg {
    out (#28). So the hero is see-through where the scene runs: its ground and its
    fade to Work are the css hero's only. It never takes a click or a touch;
    CubeStage listens on the window instead. It appears at once: the scene's own
-   intro (loader, tilt, light) is the entrance. */
-.pk-stage {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  display: block;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
+   intro (loader, tilt, light) is the entrance. The canvas's own box is in CubeStage.tsx. */
 html:is([data-tier="css"], [data-gl="off"]) .pk-stage {
   display: none;
 }
@@ -616,11 +410,6 @@ html[data-cell-drag] * {
 /* ---------------------------------------------------------------- plan view --
    The cube as three 3x3 floor plans, one per era layer. Each filled square
    links to its Work row and lights with the cube's cell, and the other way round. */
-.pk-plan {
-  flex: 0 1 auto;
-  color: var(--pk-muted);
-}
-
 /* The plans leave over the hero's first 20svh of scroll, before the cube opens, so their labels never cross it. */
 @supports (animation-timeline: scroll()) {
   @media (prefers-reduced-motion: no-preference) {
@@ -636,38 +425,8 @@ html[data-cell-drag] * {
   to { opacity: 0; }
 }
 
-.pk-plan__layers {
-  display: flex;
-  gap: 28px;
-}
-
-.pk-plan__layer {
-  display: grid;
-  gap: 10px;
-}
-
-.pk-plan__era {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.pk-plan__grid {
-  display: grid;
-  grid-template-columns: repeat(3, 24px);
-}
-
-/* The cell is the 24px target itself (WCAG 2.5.8); the 16px square is its ::before, inset 4px. The grid has no
-   gap, so neighbouring targets meet and no other element sits over them. */
-.pk-plan__cell {
-  position: relative;
-  display: block;
-  width: 24px;
-  height: 24px;
-}
-
+/* The cell is the 24px target itself (WCAG 2.5.8, PlanView.tsx); the 16px square is its ::before, inset 4px. The grid has
+   no gap, so neighbouring targets meet and no other element sits over them. */
 .pk-plan__cell::before {
   content: "";
   position: absolute;
@@ -706,10 +465,6 @@ html[data-cell-drag] * {
   background: color-mix(in srgb, var(--pk-ink) 62%, transparent);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4 0 6.5 5 5 8 8.5 10.5 8 14M6.5 5 10.5 3.5 14 4.5M8.5 10.5 12 12' fill='none' stroke='%23000' stroke-width='1.1'/%3E%3C/svg%3E")
     center / 100% 100% no-repeat;
-}
-
-.pk-plan__cell--reserved {
-  visibility: hidden;
 }
 
 .pk-plan__cell--project:focus-visible::before,
@@ -766,23 +521,8 @@ html[data-cell-drag] * {
    component sets <html data-cursor="on">, which is what hides the native cursor.
    Over text and fields it sets data-cursor-native and the native cursor comes
    back. pointer-events none, so it can never take a click. */
-.pk-cursor {
-  display: none;
-  position: fixed;
-  inset: 0 auto auto 0;
-  z-index: 120;
-  pointer-events: none;
-  color: var(--pk-ink);
-  opacity: 0;
-  transition: opacity var(--pk-dur-2) var(--pk-ease-out);
-}
-
 html[data-cursor="on"] .pk-cursor {
   display: block;
-}
-
-.pk-cursor[data-visible]:not([data-mode="native"]) {
-  opacity: 1;
 }
 
 @media (pointer: fine) and (hover: hover) {
@@ -806,34 +546,15 @@ html[data-cursor="on"] .pk-cursor {
 }
 
 .pk-cursor__dot {
-  position: absolute;
-  left: -2px;
-  top: -2px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
   background: var(--cur-face);
-  will-change: transform;
 }
 
 .pk-cursor__box {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 0;
-  height: 0;
   --w: 10px;
   --h: 10px;
-  will-change: transform;
-  transition: color var(--pk-dur-2) var(--pk-ease-out);
 }
 
 .pk-cursor__tick {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 5px;
-  height: 5px;
   border: 0 solid var(--cur-face);
 }
 
@@ -862,29 +583,14 @@ html[data-cursor="on"] .pk-cursor {
 }
 
 .pk-cursor__label {
-  position: absolute;
-  left: 0;
-  top: 0;
-  padding: 3px 5px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 1;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  white-space: nowrap;
   color: var(--cur-face);
   background: var(--cur-halo);
-  will-change: transform;
 }
 
 /* The era the hovered cell's colour stands for (#28), under the action: a mono chip in the era's colour. */
 .pk-cursor__chip {
-  display: block;
-  margin: 4px -5px -3px;
-  padding: 3px 5px 3px 4px;
   border-left: 2px solid var(--chip);
   color: var(--chip);
-  background: rgb(7 8 10 / 0.86);
 }
 
 @media (prefers-reduced-motion: reduce), (pointer: coarse), (hover: none) {
@@ -896,20 +602,8 @@ html[data-cursor="on"] .pk-cursor {
 /* ------------------------------------------------------------- transitions --
    The overlay stage's canvas (the pixel-kill curtain) and the css tier's wipe. Both sit over
    the page and under the grain and the chrome, never take a click, and exist only while a
-   transition runs; between transitions the canvas is display: none. */
-.pk-curtain {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.pk-curtain[data-state="idle"] {
-  display: none;
-}
-
+   transition runs; between transitions the canvas is display: none. Their boxes are on the elements (overlayStage.ts,
+   htmlStage.ts, cssWipe.ts). */
 /* The copies of the page the html-in-canvas stage lays out inside its canvas for a snapshot. A clone starts every
    animation again, so each copy is put where the real page is:
    - `pk-snap`, the page that leaves: the end state of the time-based animations and transitions (scroll-driven ones
@@ -945,18 +639,6 @@ html[data-cursor="on"] .pk-cursor {
 /* A link that is scrolled to (a click, a focus) clears the fixed header. */
 [data-transition-link] {
   scroll-margin-block: 96px;
-}
-
-.pk-wipe {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  pointer-events: none;
-  background: var(--pk-accent);
-}
-
-.pk-wipe[hidden] {
-  display: none;
 }
 
 /* Focus lands on a heading after a transition; it is a landing point, not a control. */

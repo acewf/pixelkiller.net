@@ -18,14 +18,14 @@ export function FinaleNote() {
   const n = useSyncExternalStore(subscribe, count, server);
   if (n <= 0) {
     return (
-      <p className="pk-finale__note label-mono">
+      <p className="pk-finale__note label-mono grid max-w-[28ch] gap-[4px] text-center text-balance text-muted wide:text-start">
         <span>{scoreNone}</span>
       </p>
     );
   }
   return (
-    <p className="pk-finale__note label-mono">
-      <span className="pk-finale__count" aria-live="polite">{`${String(n).padStart(2, "0")} ${scoreKilled}`}</span>
+    <p className="pk-finale__note label-mono grid max-w-[28ch] gap-[4px] text-center text-balance text-muted wide:text-start">
+      <span className="min-h-lh text-ink" aria-live="polite">{`${String(n).padStart(2, "0")} ${scoreKilled}`}</span>
       <span>{scoreNote}</span>
     </p>
   );

@@ -50,7 +50,7 @@ export async function Work() {
         </Fragment>
       ))}
       {/* Below 900 px the plan folds back into the cube here, before Roles (eras/fold's close). */}
-      <div className="pk-slot pk-slot--close" data-slot="close" aria-hidden="true" />
+      <div className="pk-slot pk-slot--close hidden max-wide:grid max-wide:place-items-center max-wide:pointer-events-none max-wide:h-(--pk-hero-slot) max-wide:my-[24px]" data-slot="close" aria-hidden="true" />
       <EraRail />
     </section>
   );

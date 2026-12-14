@@ -51,7 +51,7 @@ export function Contact() {
               ))}
             </ul>
           </div>
-          <div className="pk-finale-wrap">
+          <div className="pk-finale-wrap mx-auto grid flex-none justify-items-center gap-[14px] wide:mx-0 wide:justify-items-start">
             <FinaleCube />
             <FinaleNote />
           </div>
