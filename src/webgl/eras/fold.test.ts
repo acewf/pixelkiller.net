@@ -5,6 +5,7 @@ import { poseCamera, projectToNdc } from "../scene/camera";
 import { FLOOR, HANDOFF, HERO_ZOOM, SETTLED, UNIT } from "../scene/handoff";
 import { cellDelay, landAt, letGoAt, present } from "./build";
 import { BASE_POSE, makeCamera, project, viewFor } from "./camera";
+import { cellColours, planStrips } from "../scene/cellColours";
 import { foldPieces } from "./fold";
 import { foldMatterAt, inOneCell } from "./matter";
 import { POOL } from "./voxels";
@@ -52,6 +53,19 @@ describe("the hero's fold", () => {
       });
     }
   }
+});
+
+describe("the plan keeps the cube's colours", () => {
+  it("cuts each square into its column's strips, as the fold lays them, each in its cell's era colour", () => {
+    const { a, strips } = foldPieces(false);
+    const plan = planStrips();
+    const colours = cellColours();
+    for (let s = 0; s < 9; s++) {
+      const laid = strips.filter((_, i) => cellOf(a[i].p) === `${(s % 3) - 1},${Math.floor(s / 3) - 1}`).sort((p, q) => p.off - q.off);
+      expect(laid.map((p) => colours[p.index])).toEqual(plan[s]);
+    }
+    expect(plan.flat().filter(Boolean)).toHaveLength(12);
+  });
 });
 
 describe("one world for the cube and the eras", () => {

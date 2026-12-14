@@ -8,8 +8,12 @@
  *   into its plan square, in the wave the hand-overs use (from the orange cell out): it drops onto the floor, its cells
  *   part into strips across the square (the bottom cell at the back), and the strips press flat into the square's tile.
  *   Hollow and dead cells fill in on the way down; the orange column takes the accent. Each cell keeps its era's tint
- *   and edge (scene/cellColours.ts) down to the floor and gives them up as it presses flat, so it lands the plain tile. A column lands in the frame its
- *   square's tile appears on the floor (the bare floor's object, gated by `pkPresent` at `vin = h`).
+ *   and edge (scene/cellColours.ts) down to the floor and, pressed flat, keeps a quieter tint and its edge on its strip
+ *   of the tile (`PLAN`), so the plan is the cube's index too. A column lands in the frame its square's tile appears on
+ *   the floor (the bare floor's object, `PLAN`, gated by `pkPresent` at `vin = h`).
+ * - **The plan's colour.** The bare floor's tiles are tinted only around the cube (`uPlan`, from the director): from
+ *   the hero until Undrd's hand-over nears, and from the last era's hand-over back into the close. Under the eras, and
+ *   as any piece leaves or lands on a tile, the plan is neutral, so it never fights an era's palette.
  * - **The close.** After the last era hands its pieces back to the bare floor, the same fold runs backwards before
  *   Roles: the tiles rise back into the cube, which stands over the plan, the career folded into one cube again, as
  *   Roles' index (the same jobs, one line each) scrolls over it.
@@ -18,17 +22,19 @@
  * is made by one cell of its column (a cell splits into the pieces of its strip), so `matterAt` counts the fold as it
  * counts a hand-over (`foldPieces`, the hook and fold.test.ts).
  */
-import { career } from "@/content/career";
+import { career, CENTRE } from "@/content/career";
 import { BASE, hexToRgb } from "@/theme/eras";
 import { chromeState } from "@/components/chrome/chromeState";
 import { linkProgram, uniformLocations } from "../core/program";
 import type { StageFrame } from "../core/stage";
 import { UNIT_CUBE_STRIDE, unitCube } from "../glsl/voxel";
 import { buildCells, CELL_SCALE, DEAD_SCALE, PITCH } from "../scene/cells";
-import { cellColours } from "../scene/cellColours";
+import { cellColours, planStrips, REST_TINT } from "../scene/cellColours";
 import { FLOOR, frameNow, HANDOFF, handedAt, heroDpr, heroScroll, HERO_ZOOM, SETTLED, UNIT } from "../scene/handoff";
+import { FACE_TONE } from "../glsl/voxel";
 import { cellDelay, type Extent, fall, landAt, letGoAt, lin, ss } from "./build";
 import { CAMERA_GLSL, type Camera, type View } from "./camera";
+import type { EraGlsl } from "./types";
 import { SAFETY_GLSL, TILE } from "./floor";
 import { RAMP_GLSL } from "./ramps";
 import type { Vox } from "./types";
@@ -39,7 +45,7 @@ const cells = buildCells(career).filter((c) => !c.reserved);
 const colours = cellColours();
 /** The cube's bottom face over the floor (era units): how far a column drops. */
 const DROP = (-FLOOR - PITCH - CELL_SCALE / 2) / UNIT;
-/** A plan square's tile (floor.ts GENERIC): its side and its height. */
+/** A plan square's tile (`PLAN`): its side and its height. */
 const TILE_SIDE = 0.84;
 const FLOATS = 16;
 
@@ -78,7 +84,7 @@ layout(location=5) in vec4 iC;
 layout(location=6) in vec4 iD;
 ${CAMERA_GLSL}
 uniform float uH;
-out vec3 vN, vW, vEra; out vec2 vUv; out float vWire, vEm, vAcc, vU;
+out vec3 vN, vW, vEra; out vec2 vUv; out float vWire, vEm, vU;
 void main(){
   if (uH >= iC.y) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float u = clamp((uH - iC.x) / (iC.y - iC.x), 0.0, 1.0);
@@ -86,32 +92,79 @@ void main(){
   vec3 p = vec3(iA.x, mix(iA.y - ${DROP.toFixed(4)} * a, 0.02, c), mix(iA.z, iA.z + iB.x, b));
   vec3 s = vec3(mix(iA.w, ${TILE_SIDE}, b), mix(iA.w, 0.04, c), mix(iA.w, iB.y, b));
   vW = p + aPos * s;
-  vN = aNor; vUv = aUv; vWire = iC.z; vEm = iC.w; vAcc = iD.x; vEra = iD.yzw; vU = u;
+  vN = aNor; vUv = aUv; vWire = iC.z; vEm = iC.w; vEra = iD.yzw; vU = u;
   gl_Position = pkClip(vW);
 }`;
 
 const v3 = (rgb: readonly number[]) => `vec3(${rgb.map((x) => x.toFixed(4)).join(", ")})`;
 const INK = hexToRgb(BASE.ink);
+const tiles = planStrips(colours);
 
 /**
- * At rest, a cell is lit as the cube's canvas lights it (renderers/cubeScene's cells, in the cube's units: the key
- * light, ambient occlusion, rim, the accent cell's light and the fog, the era's tint and edge), so the hand-off cannot be seen; laid flat, it is
- * the floor's tile (floor.ts GENERIC: the top's tone and lit rim, two tones on the walls) with the floor's text safety
+ * A plan tile's colour at plan point `pt` (floor.ts's tile: the top's tone and lit rim, or a wall's `side` tone), with
+ * the era of the cell whose strip it is at `plan` (0..1): a 30% tint and a lit edge in the era's colour round the strip.
+ * The orange square stays the accent, a hollow cell's strip the plain tile. Needs `ACC` declared before it.
+ */
+const PLAN_GLSL = /* glsl */ `
+const vec3 PK_TILE = ${v3(TILE)};
+const vec3 PK_ERA[27] = vec3[27](${tiles.flatMap((s) => [0, 1, 2].map((k) => v3(s[k] ?? [0, 0, 0]))).join(", ")});
+vec3 pkTile(vec2 pt, float top, float side, float plan){
+  vec2 c = clamp(floor(pt + 1.5), 0.0, 2.0), f = pt + 1.5 - c;
+  float w = ${TILE_SIDE} / float(PK_LEN), z = clamp(f.y - 0.08, 0.0, 0.839), k = floor(z / w);
+  vec3 e = PK_ERA[int(c.y * 9.0 + c.x * 3.0 + k)];
+  float acc = step(c.x, 0.5) * step(1.5, c.y), has = step(0.01, e.r + e.g + e.b) * plan * (1.0 - acc);
+  z -= k * w;
+  float tm = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), em = min(min(f.x, 1.0 - f.x) - 0.08, min(z, w - z));
+  vec3 t = mix(mix(PK_TILE, ACC, acc), e, 0.3 * has);
+  vec3 col = top > 0.5 ? mix(t * 0.98, t * 1.45 + 0.05, 0.32 * (1.0 - smoothstep(0.08, 0.11, tm))) : t * side;
+  return mix(col, e * 0.9, has * top * 0.85 * (1.0 - smoothstep(0.012, 0.03, em)));
+}
+`.replace("float(PK_LEN)", `(c == vec2(${CENTRE[0]}.0, ${CENTRE[2]}.0) ? 2.0 : 3.0)`);
+
+/**
+ * The bare floor's object (the director's generic program: before Undrd, after Novabase, and an era's until its module
+ * lands): the plan's nine squares as thin raised tiles, each gated cell by cell, so the pieces that fly from them and
+ * land on them are matter, not paint. Their colours are `pkTile`'s, tinted by `uPlan`.
+ */
+export const PLAN: EraGlsl = {
+  head: `uniform float uPlan;${PLAN_GLSL}`,
+  seep: "",
+  object: /* glsl */ `
+    float hT = 0.04 * step(0.0005, rest);
+    vec2 pt = pkPlaneAt(rf, hT), tf = fract(pt + 1.5);
+    float tm = min(min(tf.x, 1.0 - tf.x), min(tf.y, 1.0 - tf.y));
+    if (hT > 0.0 && tm > 0.08 && max(abs(pt.x), abs(pt.y)) < 1.5 && pkPresent(pt, uVin, uVout) > 0.5) {
+      col = mix(col, pkTile(pt, 1.0, 1.0, uPlan), deco);
+      zHit = dot(vec3(pt.x, hT, pt.y) - uCam, uF);
+    } else if (hT > 0.0 && m > 0.08 && inPlan > 0.5 && pkPresent(p, uVin, uVout) > 0.5) {
+      vec2 tw = abs(fract(pt + 1.5) - 0.5);
+      col = mix(col, pkTile(p, 0.0, tw.x > tw.y ? 0.69 : 0.45, uPlan), deco);
+    }
+`,
+  alive: "",
+};
+
+/**
+ * At rest, a cell is lit as the cube's canvas lights it (renderers/cubeScene's cells, in the cube's units: the voxels'
+ * tones by face, ambient occlusion, rim, the accent cell's light and the fog, the era's tint and edge), so the hand-off
+ * cannot be seen; laid flat, it is the floor's tile (`pkTile`, tinted as the floor's is) with the floor's text safety
  * and vignette, so its landing cannot be seen either. Between, it quiets under text as the voxels do, coming in from
  * none at the hand-off; on phones, also part way under the hero's type (`uHero`) as that scrolls over it, gone again
  * by its landing (the floor does not quiet under the hero).
  */
 const FRAGMENT = /* glsl */ `#version 300 es
 precision highp float;
-in vec3 vN, vW, vEra; in vec2 vUv; in float vWire, vEm, vAcc, vU;
+in vec3 vN, vW, vEra; in vec2 vUv; in float vWire, vEm, vU;
 out vec4 o;
 ${CAMERA_GLSL}
 ${SAFETY_GLSL}
 ${RAMP_GLSL}
-uniform float uH, uLight, uFogStart, uEp, uCover;
+${FACE_TONE}
+uniform float uH, uLight, uFogStart, uEp, uCover, uPlan;
 uniform vec2 uHero;
 uniform vec3 uCamH, uAccPos, uTint;
-const vec3 INK = ${v3(INK)}, ACC = ${v3(hexToRgb(BASE.accent))}, GROUND = ${v3(hexToRgb(BASE.ground))}, TILE = ${v3(TILE)};
+const vec3 INK = ${v3(INK)}, ACC = ${v3(hexToRgb(BASE.accent))}, GROUND = ${v3(hexToRgb(BASE.ground))};
+${PLAN_GLSL}
 void main(){
   vec3 n = normalize(vN), w = vec3(vW.x, vW.y + ${(FLOOR / UNIT).toFixed(4)}, vW.z) * ${UNIT};
   vec2 dd = min(vUv, 1.0 - vUv), fw = fwidth(vUv);
@@ -120,9 +173,9 @@ void main(){
   float cut = 1.4 + fill * fill * 900.0, cover = vWire > 0.5 ? 1.0 - smoothstep(cut - 0.7, cut + 0.7, ep) : 1.0;
   if (cover < mix(0.5, 0.004, uCover)) discard;
   float L = mix(0.55, 1.0, uLight);
-  float lam = max(dot(n, normalize(vec3(0.25, 0.8, 0.55))), 0.0);
-  vec3 base = mix(INK * 0.93, vEra, 0.2 * step(0.5, n.y));
-  vec3 col = base * (0.15 + 0.85 * lam) * mix(0.72, 1.0, smoothstep(-1.7, 1.7, w.y)) * (0.86 + 0.14 * smoothstep(0.0, 0.16, e)) * L;
+  float tone = pkFaceTone(n), lam = (tone - 0.15) / 0.85;
+  vec3 base = mix(INK * 0.93, vEra, ${REST_TINT});
+  vec3 col = base * tone * mix(0.72, 1.0, smoothstep(-1.7, 1.7, w.y)) * (0.86 + 0.14 * smoothstep(0.0, 0.16, e)) * L;
   col += INK * pow(1.0 - max(dot(n, normalize(uCamH - w)), 0.0), 3.0) * 0.16 * L;
   col += base * max(-n.y, 0.0) * 0.10;
   vec3 toA = uAccPos - w;
@@ -132,10 +185,7 @@ void main(){
   col = mix(col, vEra * (0.75 + 0.25 * lam) * L, (1.0 - smoothstep(1.2, 2.6, ep)) * 0.9 * (1.0 - vEm));
   if (vWire > 0.5) col = mix(INK * 0.34, col, fill);
   col = mix(col, GROUND, 1.0 - exp(-max(length(uCamH - w) - uFogStart, 0.0) * 0.06));
-  vec3 tile = mix(TILE, ACC, vAcc);
-  vec2 tf = fract(vW.xz + 1.5);
-  float tm = min(min(tf.x, 1.0 - tf.x), min(tf.y, 1.0 - tf.y));
-  col = mix(col, n.y > 0.5 ? mix(tile * 0.98, tile * 1.45 + 0.05, 0.32 * (1.0 - smoothstep(0.08, 0.11, tm))) : tile * (abs(n.x) > abs(n.z) ? 0.69 : 0.45), m);
+  col = mix(col, pkTile(vW.xz, step(0.5, n.y), abs(n.x) > abs(n.z) ? 0.69 : 0.45, uPlan), m);
   vec2 fc = gl_FragCoord.xy;
   float lite, ts = pkTextSide(fc), ut = pkUnderText(fc);
   vec3 ground = pkGroundAt(fc, 0.0, lite) + uTint * (1.0 - lite);
@@ -148,7 +198,7 @@ void main(){
 
 const UNIFORMS = [
   "uCam", "uR", "uU", "uF", "uShift", "uRes", "uSafe", "uText", "uPx", "uBand", "uRamp",
-  "uH", "uLight", "uFogStart", "uEp", "uCover", "uHero", "uCamH", "uAccPos", "uTint",
+  "uH", "uLight", "uFogStart", "uEp", "uCover", "uHero", "uCamH", "uAccPos", "uTint", "uPlan",
 ] as const;
 
 /** Where the page is, for the fold: what the floor and the camera take from it, and the fold's `h` (-1: not drawn). */
@@ -181,6 +231,8 @@ export interface FoldFrame {
   light: number;
   /** The frame is multisampled: a wire's edge is its coverage (alpha to coverage), not a cut through every sample. */
   cover: boolean;
+  /** How much of its era's colour the plan keeps (`PLAN`'s `uPlan`, the bare floor's): a landed strip matches its tile. */
+  plan: number;
 }
 
 export interface Fold {
@@ -270,7 +322,7 @@ export async function createFold(gl: WebGL2RenderingContext, signal?: AbortSigna
       const easing = (Object.keys(now) as (keyof typeof now)[]).some((k) => now[k] !== end[k]);
       return { ...now, easing, ratio };
     },
-    draw(h, { cam, view, f, safeX, text, band, ramp, light, cover }) {
+    draw(h, { cam, view, f, safeX, text, band, ramp, light, cover, plan }) {
       const narrow = f.width / f.dpr < 900;
       const killed = chromeState.get().killed;
       const key = `${narrow}:${[...killed].join(",")}`;
@@ -281,8 +333,7 @@ export async function createFold(gl: WebGL2RenderingContext, signal?: AbortSigna
           const s = pieces!.strips[i];
           const d = cellDelay(v.p[0], v.p[2]);
           const cell = cells.find((c) => c.index === s.index)!;
-          const orange = cell.x === accent.x && cell.z === accent.z;
-          data.set([...v.p, v.s[0], s.off, s.width, 0, 0, letGoAt(d), landAt(d), v.part === "wire" ? 1 : 0, cell === accent && v.part === "cell" ? 1 : 0, orange ? 1 : 0, ...(colours[cell.index] ?? INK.map((x) => x * 0.93))], i * FLOATS);
+          data.set([...v.p, v.s[0], s.off, s.width, 0, 0, letGoAt(d), landAt(d), v.part === "wire" ? 1 : 0, cell === accent && v.part === "cell" ? 1 : 0, 0, ...(colours[cell.index] ?? INK.map((x) => x * 0.93))], i * FLOATS);
         });
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
@@ -312,6 +363,7 @@ export async function createFold(gl: WebGL2RenderingContext, signal?: AbortSigna
       // The cube's canvas measures its edges in its own device pixels.
       gl.uniform1f(at.uEp, heroDpr(width / dpr) / dpr);
       gl.uniform1f(at.uCover, cover ? 1 : 0);
+      gl.uniform1f(at.uPlan, plan);
       gl.uniform3f(at.uCamH, cam.pos[0] * UNIT, cam.pos[1] * UNIT + FLOOR, cam.pos[2] * UNIT);
       gl.uniform3f(at.uAccPos, (accent.x - 1) * PITCH, (accent.y - 1) * PITCH - drop, (accent.z - 1) * PITCH);
       gl.uniform3f(at.uTint, 0, 0, 0);
