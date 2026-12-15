@@ -364,6 +364,9 @@ export function createCubeSceneRenderer(): SceneRenderer {
   let framing: readonly NdcRect[] = [];
   let framingVersion = 0;
   const ladder = createLadder();
+  /** The page's scroll position at this frame, and at the last one the ladder saw. */
+  let pageY = 0;
+  let ladderY = 0;
   let timer: ReturnType<typeof createGpuTimer> = null;
   let paused = false;
   let pickable = true;
@@ -652,7 +655,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         sampler?.begin(quality);
         frames++;
         still = frame.still;
-        heroP = !still && heroH > 0 ? Math.min(1, heroScroll(window.scrollY, frameNow(), frames > 1 ? window.innerHeight : 0) / heroH) : scroll;
+        heroP = !still && heroH > 0 ? Math.min(1, heroScroll((pageY = window.scrollY), frameNow(), frames > 1 ? window.innerHeight : 0) / heroH) : scroll;
         const { width, height, dpr } = frame;
         const cssWidth = width / dpr;
         const mobile = cssWidth < MOBILE_WIDTH;
@@ -985,16 +988,15 @@ export function createCubeSceneRenderer(): SceneRenderer {
         // The intro is not judged: its first frames pay for shader start-up.
         if (playIntro) loader.complete("frame");
         if (!still && !pinned && !introRunning && (quality > 0 || ladder.trialing) && gap > 0) {
-          const verdict = ladder.push({ interval: gap, cpu: performance.now() - drawStart, gpu: gpuDone.latest }, quality > 0);
-          if (verdict === "down" && quality > 0) {
-            quality = (quality - 1) as QualityLevel;
-            sessionQuality = quality;
-          } else if (verdict === "up" && quality < 2) {
-            // A trial step-down that did not help: the cadence is the device's, not the scene's.
-            quality = (quality + 1) as QualityLevel;
-            sessionQuality = quality;
-          }
+          // `moved`: the hero scrolling away is the page's cost as much as the cube's (core/ladder, scroll activity).
+          const verdict = ladder.push({ interval: gap, cpu: performance.now() - drawStart, gpu: gpuDone.latest, moved: pageY !== ladderY }, quality > 0);
+          if (verdict === "down" && quality > 0) quality = (quality - 1) as QualityLevel;
+          // A trial step-down that did not help: the cadence is the device's, not the scene's.
+          else if (verdict === "up" && quality < 2) quality = (quality + 1) as QualityLevel;
+          // The session keeps a level only once it is settled: a scene made mid-trial would never put the step back.
+          if (!ladder.trialing) sessionQuality = quality;
         } else ladder.reset(); // A frame not judged starts the window over: no late-frame streak across it.
+        ladderY = pageY;
 
         if (!still && parked()) {
           sampler?.rest();

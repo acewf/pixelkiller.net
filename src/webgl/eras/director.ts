@@ -1145,8 +1145,11 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         // A frame not judged starts the window over, so a late-frame streak never spans a gap the ladder did not see.
         if (performance.now() >= quietUntil && !f.still && !pinned && !heroRatio && (quality > 0 || ladder.trialing) && gap > 0) {
           const verdict = ladder.push({ interval: gap, cpu: performance.now() - t0, gpu: gpu.latest, moved }, quality > 0);
-          if (verdict === "down" && quality > 0) quality = sessionQuality = (quality - 1) as QualityLevel;
-          else if (verdict === "up" && quality < 2) quality = sessionQuality = (quality + 1) as QualityLevel;
+          if (verdict === "down" && quality > 0) quality = (quality - 1) as QualityLevel;
+          else if (verdict === "up" && quality < 2) quality = (quality + 1) as QualityLevel;
+          // The session keeps a level only once it is settled: a trial's step is this ladder's to judge, and a stage
+          // made meanwhile (Back, a restored context) starts a fresh ladder that would never put it back.
+          if (!ladder.trialing) sessionQuality = quality;
         } else ladder.reset();
         // Under reduced motion the stage draws only when asked: keep asking while the cross-fade runs.
         if (f.still && more) created.invalidate();
