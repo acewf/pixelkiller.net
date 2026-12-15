@@ -90,6 +90,10 @@ const POINTER_FOLLOW = 0.12;
 const NEAR = 1.5;
 /** Builds are reported to the chrome to this step. */
 const BUILD_STEP = 100;
+/** The elements of an era's header that take its build as `--w`, scrubbed (eras.css, at `@property --w`). */
+const W_MARKS = ".pk-era__title, .pk-era__chip, .pk-adstrip, .pk-toy";
+/** The build from which an era's rows show their accents (`data-built`): half way, where its object starts to land. */
+const BUILT_AT = 0.5;
 /** A docked light era's band: the whole canvas lies past its dawn and before its dusk, on its own ground. */
 const FULL_BAND = [-2, -1, 1e6, 1e6 + 1] as const;
 
@@ -140,8 +144,12 @@ interface Slot {
   props: EraProps | null;
   /** Its model, for an era that has one. */
   model: ModelState | null;
-  /** The last `--w` written on the section. */
+  /** The header's elements that take the build as `--w` (eras.css): the title, the chip, the ad strip, the toy. */
+  marks: HTMLElement[];
+  /** The last `--w` written on them. */
   written: string;
+  /** The rows' state as last written (`data-built`), null before the first frame. */
+  built: boolean | null;
 }
 
 type Lod = "hi" | "lo";
@@ -237,7 +245,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         seep: null,
         props: null,
         model: null,
+        marks: [...(env.sections[i]?.querySelectorAll<HTMLElement>(W_MARKS) ?? [])],
         written: "",
+        built: null,
       }));
       const datumColours = eraColours(null);
       /** The docked era, and its place among the light eras (-1 for a dark one). */
@@ -1001,18 +1011,26 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         });
         shownProps = [];
 
-        // --w on each section (1 under reduced motion: every type accent in full), and the builds for the readout.
-        // Only on the sections on screen: some accents change a title's width, and a section re-laid out off screen
-        // above would move what the visitor is reading (a deep link lands, and stays, where it landed).
-        // Docked, the page's own `--w` (1) stands, and the chrome reports no builds. To two places: a finer step restyles
-        // the section on nearly every frame of a build for no change that can be seen.
+        // --w for each era's type accents (1 under reduced motion: every accent in full), and the builds for the readout.
+        // Never on the section: an inline style there restyles everything in it, on every frame of a build. The header's
+        // own elements take it scrubbed, to two places (a finer step changes nothing that can be seen), and the rows take
+        // it as a state that changes once (`data-built`, eased in CSS).
+        // The header only while its section is on screen: some accents change a title's width, and a section re-laid
+        // out off screen above would move what the visitor is reading (a deep link lands, and stays, where it landed).
+        // The rows' state changes no size, so it is kept everywhere. Docked, the page's own `--w` (1) stands, and the
+        // chrome reports no builds.
         slots.forEach((s, i) => {
-          if (fixed) return;
+          if (fixed || !s.marks.length) return;
+          const built = wNow[i] >= BUILT_AT;
+          if (built !== s.built) {
+            s.built = built;
+            s.el.dataset.built = built ? "1" : "0";
+          }
           const v = wNow[i].toFixed(2);
           const onScreen = s.ext.bot > sy - 0.1 * vh && s.ext.top < sy + 1.1 * vh;
           if (onScreen && v !== s.written) {
             s.written = v;
-            s.el.style.setProperty("--w", v);
+            for (const el of s.marks) el.style.setProperty("--w", v);
           }
         });
         if (!fixed) chromeState.setBuilds(wNow.map((w) => Math.round(w * BUILD_STEP) / BUILD_STEP));
@@ -1119,7 +1137,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         window.clearTimeout(settled);
         for (const s of slots) {
           s.props?.dispose();
-          s.el.style.removeProperty("--w");
+          for (const el of s.marks) el.style.removeProperty("--w");
+          if (s.built !== null) delete s.el.dataset.built;
         }
         markLight(-1);
         chromeState.setBuilds(null);

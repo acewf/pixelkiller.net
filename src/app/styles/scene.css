@@ -551,8 +551,8 @@ html[data-cursor="on"] .pk-cursor {
 }
 
 .pk-cursor__box {
-  --w: 10px;
-  --h: 10px;
+  --bw: 10px;
+  --bh: 10px;
 }
 
 .pk-cursor__tick {
@@ -560,25 +560,25 @@ html[data-cursor="on"] .pk-cursor {
 }
 
 .pk-cursor__tick--tl {
-  translate: calc(var(--w) / -2) calc(var(--h) / -2);
+  translate: calc(var(--bw) / -2) calc(var(--bh) / -2);
   border-top-width: 2px;
   border-left-width: 2px;
 }
 
 .pk-cursor__tick--tr {
-  translate: calc(var(--w) / 2 - 5px) calc(var(--h) / -2);
+  translate: calc(var(--bw) / 2 - 5px) calc(var(--bh) / -2);
   border-top-width: 2px;
   border-right-width: 2px;
 }
 
 .pk-cursor__tick--bl {
-  translate: calc(var(--w) / -2) calc(var(--h) / 2 - 5px);
+  translate: calc(var(--bw) / -2) calc(var(--bh) / 2 - 5px);
   border-bottom-width: 2px;
   border-left-width: 2px;
 }
 
 .pk-cursor__tick--br {
-  translate: calc(var(--w) / 2 - 5px) calc(var(--h) / 2 - 5px);
+  translate: calc(var(--bw) / 2 - 5px) calc(var(--bh) / 2 - 5px);
   border-bottom-width: 2px;
   border-right-width: 2px;
 }

@@ -94,8 +94,8 @@ export function Cursor() {
         stepSpring(sh, t.h, dt, SNAPPY),
         stepSpring(sr, t.r, dt, SNAPPY),
       ].some(Boolean);
-      boxEl.style.setProperty("--w", `${sw.value.toFixed(2)}px`);
-      boxEl.style.setProperty("--h", `${sh.value.toFixed(2)}px`);
+      boxEl.style.setProperty("--bw", `${sw.value.toFixed(2)}px`);
+      boxEl.style.setProperty("--bh", `${sh.value.toFixed(2)}px`);
       boxEl.style.transform = `translate3d(${sx.value.toFixed(2)}px, ${sy.value.toFixed(2)}px, 0) rotate(${sr.value.toFixed(2)}deg)`;
       labelEl.style.transform = `translate3d(${(sx.value + 14).toFixed(2)}px, ${(sy.value + 14).toFixed(2)}px, 0)`;
       // Stops once the springs settle, even on a link; scroll and resize wake it (a bracketed link can move).
