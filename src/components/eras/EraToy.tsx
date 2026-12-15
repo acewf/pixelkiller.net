@@ -1,19 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ChapterId } from "@/content/career";
 import { site } from "@/content/site";
 import { dur } from "@/motion/tokens";
 import {
   announceToy,
   CREDITS_START,
-  clock,
-  CLOCK_TICK_MS,
   CREDITS_WIN,
   fill,
   group,
   LEDGER_BLOCK,
-  LOOP_SECONDS,
   MODULES,
   MODULES_DONE,
   nextLesson,
@@ -197,33 +194,6 @@ function LeoBurnett() {
   return <Shell era="leo-burnett" label={c.label} status={car ? c.car : pressed ? c.trainer : c.idle} state={car ? "car" : "trainer"} onPress={press} />;
 }
 
-function Pkage() {
-  const c = copy.pkage;
-  const [playing, setPlaying] = useState(false);
-  const [pressed, setPressed] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
-  // The loop's clock, a second at a time on the wall clock, while it plays (its text is aria-hidden: no announcements).
-  useEffect(() => {
-    if (!playing) return;
-    const id = setInterval(() => setElapsed((s) => (s + 1) % LOOP_SECONDS), CLOCK_TICK_MS);
-    return () => clearInterval(id);
-  }, [playing]);
-  const press = () => {
-    setPlaying(!playing);
-    setPressed(true);
-    announceToy({ era: "pkage", action: playing ? "pause" : "play" });
-  };
-  const status = playing ? c.playing : pressed ? c.paused : c.idle;
-  return (
-    <Shell era="pkage" label={playing ? c.alt : c.label} status={status} state={playing ? "playing" : undefined} onPress={press}>
-      <span className="pk-preload label-mono inline-grid w-40 gap-1.5" aria-hidden="true" style={{ "--p": elapsed / LOOP_SECONDS } as CSSProperties}>
-        <span className="pk-preload__bar h-1 motion-safe:transition-[background-size] motion-safe:duration-(--pk-dur-3) motion-safe:ease-(--pk-ease-out)" />
-        <span className="pk-preload__text">{fill(c.track, { time: clock(elapsed), total: clock(LOOP_SECONDS) })}</span>
-      </span>
-    </Shell>
-  );
-}
-
 function Novabase() {
   const c = copy.novabase;
   const [done, setDone] = useState(MODULES_DONE);
@@ -252,7 +222,8 @@ function Novabase() {
   );
 }
 
-const TOYS: Record<ChapterId, () => ReactNode> = {
+/** The eras with a toy: one each where the copy has one (`site.work.eras.toys`); Pkage has none. */
+const TOYS: Partial<Record<ChapterId, () => ReactNode>> = {
   undrd: Undrd,
   ledger: Ledger,
   "square-enix": SquareEnix,
@@ -260,7 +231,6 @@ const TOYS: Record<ChapterId, () => ReactNode> = {
   "nutri-ventures": NutriVentures,
   mobbit: Mobbit,
   "leo-burnett": LeoBurnett,
-  pkage: Pkage,
   novabase: Novabase,
 };
 
@@ -268,9 +238,9 @@ const TOYS: Record<ChapterId, () => ReactNode> = {
  * One era's toy: a real button, disabled in the server's markup and enabled on hydration (same box, so
  * nothing moves), and a `role="status"` line that says what it did. Its DOM result works in every tier
  * with no stage; each press also fires `pk:era-toy` for the era stage. Timers run on the wall clock, and
- * under reduced motion the result shows at once.
+ * under reduced motion the result shows at once. An era with no toy renders nothing.
  */
 export function EraToy({ era }: { era: ChapterId }) {
   const Toy = TOYS[era];
-  return <Toy />;
+  return Toy ? <Toy /> : null;
 }

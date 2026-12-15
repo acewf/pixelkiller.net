@@ -312,23 +312,10 @@
   --on-acc: var(--pk-ground);
 }
 
-/* 08 Pkage: the type steps between Archivo's narrowest and widest on the beat, with a neon glow; the player's loop strip. */
+/* 08 Pkage: the type steps between Archivo's narrowest and widest on the beat, with a neon glow. */
 .pk-era[data-era="pkage"] .pk-era__title {
   font-stretch: 125%;
   text-shadow: 0 0 calc(var(--w) * 22px) color-mix(in srgb, var(--acc) 38%, transparent);
-}
-
-.pk-era[data-era="pkage"] .pk-toy {
-  --on-acc: #2a0026;
-}
-
-.pk-preload {
-  color: var(--acc2);
-}
-
-.pk-preload__bar {
-  background: linear-gradient(var(--acc2), var(--acc2)) 0 0 / calc(var(--p, 0) * 100%) 100% no-repeat,
-    color-mix(in srgb, var(--acc2) 18%, transparent);
 }
 
 /* 09 Novabase: a mid-2000s course player: Verdana labels, a bevelled grey button, module ticks, a certificate. */

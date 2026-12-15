@@ -616,14 +616,14 @@ test.describe("era stage", () => {
         expect((await stateOf<Table>(page, "leo-burnett")).product).toBe("trainer");
       });
 
-      test("Pkage: the cubes turn to their artists through the section and face front at every let-go and landing; Play turns them all", async ({ page }) => {
+      test("Pkage: the cubes turn to their artists through the section and face front at every let-go and landing", async ({ page }) => {
         test.setTimeout(90_000);
         await boot(page);
         const vh = size.viewport.height;
         const k = (await extents(page))[ERA.pkage];
         await scrollTo(page, k.top);
         await expect.poll(async () => (await hook(page))!.loaded).toContain("pkage");
-        type Deck = { playing: boolean; shown: number[]; loop: number; pads: number[] };
+        type Deck = { shown: number[]; pads: number[] };
         // Through the section the cubes turn one after another, and turn back before the next era.
         await scrollTo(page, k.top + 0.7 * (k.bot - k.top) - vh / 2);
         await expect.poll(async () => Math.min(...(await stateOf<Deck>(page, "pkage")).shown), { timeout: 4000 }).toBe(1);
@@ -632,18 +632,12 @@ test.describe("era stage", () => {
             await scrollTo(page, await handOver(page, j, at));
             expect(Math.max(...(await stateOf<Deck>(page, "pkage")).shown), `hand-over ${j} at ${at}`).toBe(0);
           }
-        // Play: the player runs, and every cube turns to its artist, one after another.
+        // Back at the section's top, every cube faces front again.
         await scrollTo(page, k.top);
-        await page.locator("#toy-pkage").evaluate((el) => (el as HTMLButtonElement).click());
-        await expect.poll(async () => (await stateOf<Deck>(page, "pkage")).playing).toBe(true);
-        await expect.poll(async () => Math.min(...(await stateOf<Deck>(page, "pkage")).shown), { timeout: 6000 }).toBe(1);
-        expect((await stateOf<Deck>(page, "pkage")).loop).toBeGreaterThan(0);
-        await page.locator("#toy-pkage").evaluate((el) => (el as HTMLButtonElement).click());
-        // Paused, they turn back to what the scroll shows: the top cube, the last to turn by scroll, faces front here.
-        await expect.poll(async () => (await stateOf<Deck>(page, "pkage")).shown[13], { timeout: 6000 }).toBe(0);
+        await expect.poll(async () => Math.max(...(await stateOf<Deck>(page, "pkage")).shown), { timeout: 6000 }).toBe(0);
       });
 
-      test("Pkage: no pad flashes more than three times in any second, at the peak and after Play (WCAG 2.3.1)", async ({ page }) => {
+      test("Pkage: no pad flashes more than three times in any second, at the peak (WCAG 2.3.1)", async ({ page }) => {
         test.setTimeout(60_000);
         await boot(page);
         const k = (await extents(page))[ERA.pkage];
@@ -684,10 +678,8 @@ test.describe("era stage", () => {
         const peak = await capture();
         expect(peak.length).toBeGreaterThan(20);
         expect(worst(peak)).toBeLessThanOrEqual(3);
-        await page.locator("#toy-pkage").evaluate((el) => (el as HTMLButtonElement).click());
-        const played = await capture();
-        expect(worst(played)).toBeLessThanOrEqual(3);
-        expect(Math.max(...played.map((f) => f.pads[4]))).toBeGreaterThan(0.5);
+        // The beat runs: the kick lights the centre pad well above its rest.
+        expect(Math.max(...peak.map((f) => f.pads[4]))).toBeGreaterThan(0.3);
       });
 
       test("Novabase: the tiles complete by scroll, Next lesson completes one more, and the chart is drawn once it is built", async ({ page }) => {

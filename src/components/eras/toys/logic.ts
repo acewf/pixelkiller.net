@@ -1,6 +1,6 @@
 /**
  * The toys' rules, as pure functions: what each press does to the DOM half of a toy (its status line,
- * the Mobbit ticket pile, the Pkage preloader, the Novabase counter). The era stage reads the same
+ * the Mobbit ticket pile, the Novabase counter). The era stage reads the same
  * results later through the `pk:era-toy` event.
  */
 import type { ChapterId } from "@/content/career";
@@ -39,17 +39,6 @@ export function takeTicket(pile: readonly Ticket[], taken: number, time: string)
   const ticket = { n: FIRST_TICKET + taken, time };
   return { pile: [...pile, ticket].slice(-PILE), ticket, ahead: ticket.n - SERVING - 1 };
 }
-
-/* ---- Pkage: the player runs one loop of this many seconds, then starts it again. */
-export const LOOP_SECONDS = 48;
-/** The loop's clock ticks once a second: a clock, not a motion duration. */
-export const CLOCK_TICK_MS = 1000;
-
-/** `75` → `1:15`. */
-export const clock = (seconds: number): string => {
-  const s = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-};
 
 /* ---- Novabase: a course of twelve modules; three are done when the page loads. */
 export const MODULES = 12;

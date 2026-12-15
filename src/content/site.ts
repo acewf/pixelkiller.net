@@ -50,7 +50,7 @@ export interface CraftDemo {
 
 export type { CraftFactKey };
 
-/** Each era's toy: a button label (and its other label, where it toggles) and the lines its status shows. */
+/** Each era's toy (Pkage has none): a button label (and its other label, where it toggles) and the lines its status shows. */
 export interface ToyCopy {
   undrd: { label: string; alt: string; idle: string; held: string };
   ledger: { label: string; busy: string; idle: string; confirming: string; confirmed: string; chip: string };
@@ -59,7 +59,6 @@ export interface ToyCopy {
   "nutri-ventures": { label: string; idle: string; jumped: string };
   mobbit: { label: string; idle: string; taken: string; ticket: string };
   "leo-burnett": { label: string; idle: string; car: string; trainer: string };
-  pkage: { label: string; alt: string; idle: string; playing: string; paused: string; track: string };
   novabase: { label: string; alt: string; progress: string; complete: string; restarted: string; certificate: string };
 }
 
@@ -139,7 +138,7 @@ export interface SiteContent {
         quest: { up: string };
         mobbit: { board: string };
         leo: { table: string; stickers: [string, string] };
-        pkage: { deck: string; playing: string };
+        pkage: { deck: string };
         novabase: { course: string };
       };
     };
@@ -306,7 +305,7 @@ export const site: SiteContent = {
         quest: { up: "Level up" },
         mobbit: { board: "Desk 3 · <b>Now serving A {n}</b>" },
         leo: { table: "Take {n} · <b>Table {deg}°</b>", stickers: ["New!", "Now!"] },
-        pkage: { deck: "Deck A · <b>124 BPM</b>", playing: "Now playing · <b>Artist {n}</b>" },
+        pkage: { deck: "Deck A · <b>124 BPM</b>" },
         novabase: { course: "Module {n} of {total} · <b>{p}%</b>" },
       },
       toys: {
@@ -330,14 +329,6 @@ export const site: SiteContent = {
         "nutri-ventures": { label: "Make them jump", idle: "Five of nine are awake", jumped: "They jumped. Jump {n}." },
         mobbit: { label: "Take a ticket", idle: "Now serving {ticket}", taken: "Your number is {ticket}. {ahead} ahead of you.", ticket: "A {n}" },
         "leo-burnett": { label: "Next product", idle: "Now showing: the trainer.", car: "Now showing: the car.", trainer: "Now showing: the trainer." },
-        pkage: {
-          label: "Play",
-          alt: "Pause",
-          idle: "Player stopped. 124 BPM.",
-          playing: "Playing at 124 BPM. The artists turn round.",
-          paused: "Paused. 124 BPM.",
-          track: "Loop 01 · {time} / {total}",
-        },
         novabase: {
           label: "Next lesson",
           alt: "Start again",

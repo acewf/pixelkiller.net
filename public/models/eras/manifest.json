@@ -210,7 +210,7 @@
       "source": "scripts/models/freecad/era_pkage.py (FreeCAD 1.1, built by npm run models)",
       "author": "Pixelkiller (original work for this site)",
       "licence": "Own work: no third-party assets",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "parts": [
         "artist 01",
         "artist 02",
@@ -225,25 +225,23 @@
         "artist 11",
         "artist 12",
         "artist 13",
-        "artist 14",
-        "player",
-        "progress"
+        "artist 14"
       ],
       "files": {
         "hi": {
           "file": "pkage.glb",
-          "triangles": 5396,
-          "bytes": 229680,
-          "gzip": 30864
+          "triangles": 4408,
+          "bytes": 195480,
+          "gzip": 20300
         },
         "lo": {
           "file": "pkage.lo.glb",
-          "triangles": 3256,
-          "bytes": 183072,
-          "gzip": 21751
+          "triangles": 2728,
+          "bytes": 158020,
+          "gzip": 15628
         }
       },
-      "lodRatio": 0.603
+      "lodRatio": 0.619
     },
     "novabase": {
       "source": "scripts/models/freecad/era_novabase.py (FreeCAD 1.1, built by npm run models)",
