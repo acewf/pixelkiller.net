@@ -99,9 +99,9 @@ describe("contrast (WCAG 2.x)", () => {
       gamesys: [16.6, 9.1],
       "nutri-ventures": [14.6, 7.2],
       mobbit: [16.1, 9.3],
-      "leo-burnett": [15.5, 9.6],
+      "leo-burnett": [8.7, 5.4],
       pkage: [15.9, 8.9],
-      novabase: [14.0, 6.1],
+      novabase: [12.2, 5.3],
     };
     for (const [id, [ink, muted]] of Object.entries(table)) {
       const e = ERAS[id as keyof typeof ERAS];

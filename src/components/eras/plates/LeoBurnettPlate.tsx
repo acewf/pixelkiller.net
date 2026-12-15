@@ -121,7 +121,7 @@ const TICK = (2 * Math.PI * TICK_R) / 16;
 /** The stickers: the burst's colour, its mark's, where and how large. */
 const STICKERS = [
   [PINK, "#0b0b0b", 74, -116, 0.56],
-  ["#0b0b0b", "#ffe600", -132, -52, 0.48],
+  ["#0b0b0b", "#d9a400", -132, -52, 0.48],
 ] as const;
 
 /**

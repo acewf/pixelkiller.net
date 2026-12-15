@@ -113,19 +113,20 @@ export const ERAS: Record<ChapterId, EraPalette> = {
     flight: ["#ffb000", "#ff8a7a", "#4a4030", "#ffd36b"],
   },
   "leo-burnett": {
-    tint: "#ffe600",
+    // A deep gold, not the old lemon #ffe600 (2026-12-15: the owner found the lemon too bright over a whole section).
+    tint: "#d9a400",
     ink: "#0b0b0b",
     muted: "#3b3700",
     acc: "#0b0b0b",
     acc2: "#ff3d8b",
-    textAccent: "#b00048",
+    textAccent: "#7d0035",
     dot: "#ff3d8b",
     glow: [1, 0.239, 0.545],
     flight: ["#ff3d8b", "#0b0b0b", "#f4f4f4", "#2a2a2a"],
-    light: { inkSoft: "#262300", inkQuiet: "#262300", faint: "#3b3700", line: "#0b0b0b", onAccent: "#ffe600" },
+    light: { inkSoft: "#262300", inkQuiet: "#262300", faint: "#3b3700", line: "#0b0b0b", onAccent: "#d9a400" },
     ramps: {
-      dawn: [[0, "#07080a"], [0.3, "#241b00"], [0.5, "#6e5a00"], [0.68, "#b89d00"], [0.84, "#f0d400"], [1, "#ffe600"]],
-      dusk: [[0, "#07080a"], [0.3, "#2a0026"], [0.52, "#8f1a5a"], [0.7, "#ff3d8b"], [0.86, "#ffa87a"], [1, "#ffe600"]],
+      dawn: [[0, "#07080a"], [0.3, "#241700"], [0.5, "#5e4300"], [0.68, "#9a7200"], [0.84, "#c89400"], [1, "#d9a400"]],
+      dusk: [[0, "#07080a"], [0.3, "#2a0026"], [0.52, "#8f1a5a"], [0.7, "#e0407a"], [0.86, "#e8804a"], [1, "#d9a400"]],
     },
   },
   pkage: {
@@ -140,7 +141,8 @@ export const ERAS: Record<ChapterId, EraPalette> = {
     flight: ["#ff2ea6", "#c6ff00", "#ff7cc6", "#ffffff"],
   },
   novabase: {
-    tint: "#eef2f7",
+    // A soft grey-blue paper, not the old #eef2f7 (2026-12-15: the owner found the near-white hard on the eyes).
+    tint: "#dde3eb",
     ink: "#10233f",
     muted: "#4a5b78",
     acc: "#0b4fb8",
@@ -149,10 +151,10 @@ export const ERAS: Record<ChapterId, EraPalette> = {
     dot: "#5b7fb8",
     glow: [0.043, 0.31, 0.722],
     flight: ["#0b4fb8", "#c99a2e", "#8a9bb5", "#ffffff"],
-    light: { inkSoft: "#23385a", inkQuiet: "#23385a", faint: "#4a5b78", line: "#10233f", onAccent: "#eef2f7" },
+    light: { inkSoft: "#23385a", inkQuiet: "#23385a", faint: "#4a5b78", line: "#10233f", onAccent: "#dde3eb" },
     ramps: {
-      dawn: [[0, "#07080a"], [0.3, "#0d1a33"], [0.5, "#1f3d6e"], [0.68, "#5b7fb8"], [0.84, "#a9c0e0"], [1, "#eef2f7"]],
-      dusk: [[0, "#07080a"], [0.3, "#11152a"], [0.52, "#2a3558"], [0.7, "#6a7fa6"], [0.86, "#b8c6dc"], [1, "#eef2f7"]],
+      dawn: [[0, "#07080a"], [0.3, "#0d1a33"], [0.5, "#1f3d6e"], [0.68, "#5b7fb8"], [0.84, "#a9c0e0"], [1, "#dde3eb"]],
+      dusk: [[0, "#07080a"], [0.3, "#11152a"], [0.52, "#2a3558"], [0.7, "#6a7fa6"], [0.86, "#b8c6dc"], [1, "#dde3eb"]],
     },
   },
 };

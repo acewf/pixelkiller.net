@@ -267,7 +267,7 @@
   font-size: 15px;
 }
 
-/* 07 Leo Burnett: a billboard (spec #28, 4.10; ground #ffe600): giant black capitals with a faux slant, the accent word on a pink sticker; a black strip of ad-speak in yellow runs under the title as the page scrolls. */
+/* 07 Leo Burnett: a billboard (spec #28, 4.10; ground #d9a400, a deep gold): giant black capitals with a faux slant, the accent word on a pink sticker; a black strip of ad-speak in yellow runs under the title as the page scrolls. */
 .pk-era[data-era="leo-burnett"] .pk-era__title {
   text-transform: uppercase;
   font-weight: 900;

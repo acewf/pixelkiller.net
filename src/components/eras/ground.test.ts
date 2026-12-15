@@ -97,7 +97,7 @@ describe("what the watch writes", () => {
 
   it("writes the readout's plate and ink over a light era", () => {
     const v = chromeVars(chromeInks(layout("novabase"), 5000, H, H - 23));
-    expect(v["--ro-ground"]).toBe("rgb(238 242 247)");
+    expect(v["--ro-ground"]).toBe("rgb(221 227 235)");
     expect(v["--ro-ink"]).toBe(ERAS.novabase.ink);
   });
 });
