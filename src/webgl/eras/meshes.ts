@@ -114,7 +114,7 @@ export function loadCuts(spec: EraModel): Promise<[EraPiece[][], EraPiece[][]]> 
   if (!spec.cut.length) return Promise.resolve([[], []]);
   let read = baked.get(spec.name);
   if (!read) {
-    read = fetch(`/models/eras/${spec.name}.cuts.json`)
+    read = fetch(`/models/eras/${spec.name}.cuts.json`, { priority: "low" }) // ahead of its era, as its model (glb.ts)
       .then((r) => (r.ok ? (r.json() as Promise<BakedCuts>) : Promise.reject(new Error(`cuts: ${spec.name} ${r.status}`))))
       .then((b) => decodeCuts(b, spec));
     baked.set(spec.name, read);

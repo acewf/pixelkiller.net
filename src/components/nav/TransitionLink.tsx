@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useSyncExternalStore, type ComponentProps } from "react";
 import { keepTier, transition } from "./transition";
 
@@ -12,6 +13,12 @@ type Props = Omit<ComponentProps<typeof Link>, "href" | "onNavigate"> & {
   ret?: string;
   /** Plays the transition reversed (a link back out of a panel). */
   back?: boolean;
+  /**
+   * Prefetches the route only once the visitor shows intent (a pointer over it, a touch, focus), not as it scrolls into
+   * view: for links on screen at load, whose prefetches would compete with the page's own requests (the plan view's 12).
+   * The transition prefetches on the click as well (transition.ts).
+   */
+  prefetchOnIntent?: boolean;
 };
 
 const noSubscription = () => () => {};
@@ -25,17 +32,20 @@ const noSubscription = () => () => {};
  * it is an ordinary anchor. On a page pinned with `?tier=`, the href gains it after mount so the
  * router prefetches the right tier.
  */
-export function TransitionLink({ href, slug, back, ret, ...rest }: Props) {
+export function TransitionLink({ href, slug, back, ret, prefetchOnIntent, ...rest }: Props) {
+  const router = useRouter();
   // The server and the first client render use `href`; after hydration the pinned tier is added.
   const target = useSyncExternalStore(
     noSubscription,
     () => keepTier(href),
     () => href,
   );
+  const intent = () => router.prefetch(target);
   return (
     <Link
       href={target}
       {...rest}
+      {...(prefetchOnIntent && { prefetch: false, onPointerEnter: intent, onTouchStart: intent, onFocus: intent })}
       data-transition-link=""
       data-return={ret}
       onNavigate={(event) => {

@@ -1,4 +1,4 @@
-import { holdCurtain } from "@/components/nav/curtain";
+import { holdCurtainAfterScene } from "@/components/nav/curtain";
 
 /**
  * The hic tier's module, loaded only by pages that run it. The literal below is
@@ -10,7 +10,7 @@ import { holdCurtain } from "@/components/nav/curtain";
 export function activate(): () => void {
   performance.mark("pk-tier-module:hic");
   document.documentElement.dataset.enhancer = "hic";
-  const release = holdCurtain(() => import("@/webgl/core/htmlStage").then((m) => m.mountHtmlStage()));
+  const release = holdCurtainAfterScene(() => import("@/webgl/core/htmlStage").then((m) => m.mountHtmlStage()));
   return () => {
     release();
     delete document.documentElement.dataset.enhancer;

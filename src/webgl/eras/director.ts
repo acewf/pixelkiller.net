@@ -39,7 +39,7 @@ import { LIGHT_ERAS, NO_BAND } from "./ramps";
 import { ERA_MODULES, eraColours, eraTint } from "./registry";
 import type { GlbPart } from "../assets/glb";
 import type { MeshPass, MeshSet } from "./meshes";
-import type { EraColours, EraFrame, EraGlsl, EraModule, EraPiece, EraProps, EraVoxels, Vox } from "./types";
+import type { EraColours, EraFrame, EraGlsl, EraModel, EraModule, EraPiece, EraProps, EraVoxels, Vox } from "./types";
 import { datumVoxels, fillPair, pairUp, poolSeeds, poolSize, STRIDE } from "./voxels";
 
 /** The chunk's marker: the css tier must never download it (e2e/tiers and e2e/eras check). */
@@ -95,6 +95,19 @@ const FULL_BAND = [-2, -1, 1e6, 1e6 + 1] as const;
 
 /** The quality this session has settled at: the ladder only steps down. */
 let sessionQuality: QualityLevel = 2;
+/**
+ * Whether eras may be built yet. At load the first era is within `NEAR` of the hero, so its programs would link and its
+ * model upload while the hero's cube starts (the stage mounts first), competing with it for the GPU and the main thread.
+ * The build waits for the cube's first frame and an idle moment (`ERA_DEFER` if the cube never draws), or for the
+ * visitor's first move (a scroll, a wheel, a touch, a key), whichever comes first. Its module and its model's bytes are
+ * fetched on approach as before (at low priority), so a visitor who scrolls straight to it waits a few frames, not the
+ * network: the era is whole before its hand-over shows it. A page opened down the page (a fragment, a restored scroll) or
+ * docked builds at once. Open for the document.
+ */
+let erasOpen = false;
+/** How long the eras' builds wait for the cube's first frame (ms), then for an idle moment. */
+const ERA_DEFER = 3000;
+const INTENT = ["scroll", "wheel", "touchstart", "keydown"] as const;
 
 /** What the director needs from the page. */
 export interface EraEnv {
@@ -395,14 +408,56 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       if (!workVisible) env.onDrawn();
 
       // ---------------------------------------------------------------- era modules
+      // An era is fetched as it comes near (its module, and its model's bytes), and built (its programs linked, its model
+      // uploaded) once the gate is open (`erasOpen`): the cube up and the page idle, or the visitor's first move.
+      if (fixed || window.scrollY > 0) erasOpen = true;
+      let letIn = () => {};
+      const gate = erasOpen ? Promise.resolve() : new Promise<void>((resolve) => (letIn = resolve));
+      let deferTimer = 0;
+      let deferIdle = 0;
+      // The hero's cube: once it has drawn its first frame, what a build would compete with is done.
+      const cube = document.querySelector<HTMLElement>("canvas.pk-stage");
+      const cubeDrawn = new MutationObserver(() => cube?.dataset.drawn !== undefined && settle());
+      const closeGate = () => {
+        for (const type of INTENT) window.removeEventListener(type, openGate, { capture: true });
+        cubeDrawn.disconnect();
+        window.clearTimeout(deferTimer);
+        if (deferIdle && window.cancelIdleCallback) window.cancelIdleCallback(deferIdle);
+      };
+      function openGate() {
+        closeGate();
+        erasOpen = true;
+        letIn();
+      }
+      /** The page has settled: the gate opens at the next idle moment. */
+      function settle() {
+        if (deferIdle || erasOpen) return;
+        cubeDrawn.disconnect();
+        window.clearTimeout(deferTimer);
+        if (window.requestIdleCallback) deferIdle = window.requestIdleCallback(openGate, { timeout: 1500 });
+        else openGate();
+      }
+      if (!erasOpen) {
+        for (const type of INTENT) window.addEventListener(type, openGate, { capture: true, passive: true });
+        if (cube?.dataset.drawn !== undefined) settle();
+        else {
+          if (cube) cubeDrawn.observe(cube, { attributes: true, attributeFilter: ["data-drawn"] });
+          deferTimer = window.setTimeout(settle, ERA_DEFER);
+        }
+      }
       const request = (slot: Slot) => {
         slot.requested = true;
         const load = ERA_MODULES[slot.id];
         if (!load) return;
+        void models(); // the model reader, fetched beside the module
         load()
           .then(async (factory) => {
             if (disposed) return;
             const mod = factory();
+            if (mod.model) prefetchModel(mod.model, lodAt(quality));
+            await gate;
+            if (disposed) return;
+            if (mod.model) void meshPass(); // links beside the era's own programs, so the model is in with them
             const [full, seep] = await Promise.all([
               floorProgram(gl, mod.glsl, true, mod.uniforms, `era ${mod.id}`, signal),
               floorProgram(gl, mod.glsl, false, mod.uniforms, `era ${mod.id}`, signal),
@@ -437,6 +492,15 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       let meshing: Promise<MeshPass | null> | null = null;
       let meshes: MeshPass | null = null;
       const meshPass = () => (meshing ??= models().then((m) => m.createMeshPass(gl, signal)).then((p) => (meshes = p)));
+      const modelUrl = (spec: EraModel, lod: Lod) => `/models/eras/${spec.name}${lod === "lo" ? ".lo" : ""}.glb`;
+      /**
+       * An era's model's bytes and baked cuts, fetched and read with its module (meshes.ts keeps them), not after its programs
+       * and the mesh pass have linked: `loadModel` finds them in.
+       */
+      const prefetchModel = (spec: EraModel, lod: Lod) =>
+        void models()
+          .then((m) => Promise.all([m.loadGlb(modelUrl(spec, lod)), m.loadCuts(spec)]))
+          .catch(() => {}); // loadModel fetches them again, and reports what fails
       const soon = (run: () => void) => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 600 }) : window.setTimeout(run));
       // Where an era's baked pieces cannot be fetched, its model is cut here, off the frame (`loadModel`).
       // A docked stage (a project page) is mounted mid-kill, and cutting its model is one long task (about 400 ms): forced in
@@ -482,7 +546,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         void Promise.all([models(), meshPass()])
           .then(async ([m, pass]) => {
             const [parts, baked] = await Promise.all([
-              m.loadGlb(`/models/eras/${spec.name}${lod === "lo" ? ".lo" : ""}.glb`),
+              m.loadGlb(modelUrl(spec, lod)),
               m.loadCuts(spec).catch((error: unknown) => {
                 console.warn(`[webgl] era ${slot.id} cuts: cutting the model here`, error);
                 return null;
@@ -1101,6 +1165,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       }
 
       teardown = () => {
+        closeGate();
         visibility.disconnect();
         resized.disconnect();
         window.removeEventListener("scroll", onScroll);

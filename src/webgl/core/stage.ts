@@ -31,9 +31,9 @@ export interface Stage {
   /** Changes the device-pixel-ratio cap (the quality ladder lowers it) and redraws. */
   setMaxDpr(maxDpr: number): void;
   /**
-   * Multisampling for a canvas made without it (the era stage at Q2): from the next frame on, `redraw` draws into a
-   * buffer with this many samples (capped at the GPU's, and at 4) and resolves it into the canvas, so the canvas (and a
-   * kept buffer's snapshot) holds the frame as before. 0 or 1: none.
+   * Multisampling for a canvas made without it (the era stage at Q2): once the GPU has accepted the buffer (a few frames
+   * after the first call), `redraw` draws into a buffer with this many samples (capped at the GPU's, and at 4) and
+   * resolves it into the canvas, so the canvas (and a kept buffer's snapshot) holds the frame as before. 0 or 1: none.
    */
   setSamples(samples: number): void;
   /** The samples `redraw` draws with this frame (0: none of the stage's own; the canvas's antialias is the context's). */
@@ -140,6 +140,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {
   let still = motion.matches;
   let visible = false; // until the IntersectionObserver reports
   let dirty = true;
+  /** The last draw returned false: no frames until something invalidates. */
+  let parked = false;
   let lost = false;
   let disposed = false;
   let raf = 0;
@@ -168,13 +170,33 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {
   /** The GPU refused (an incomplete buffer, or a resolve that errs): the session draws without, never asking again. */
   let refused = false;
   let msaa: { fb: WebGLFramebuffer; color: WebGLRenderbuffer; depth: WebGLRenderbuffer; w: number; h: number; n: number } | null = null;
+  /**
+   * The GPU's verdict on the buffer is asked without waiting for it. Completeness and errors are synchronous round trips
+   * to the GPU process that queue behind everything sent before them: asked on the frame that allocated the buffer, in
+   * the load window, they made it a 90 to 100 ms frame. So each allocation (and the first resolve) sets a fence, and the
+   * check runs at the start of the first frame that finds the GPU past it (`checkMsaa`). Until a buffer has passed once
+   * (`verified`), frames draw straight into the canvas: none lands in a buffer the GPU may refuse.
+   */
+  let pending: { sync: WebGLSync; check: "complete" | "resolve" } | null = null;
+  let verified = false;
+  /** The first resolve is checked once: a browser that refuses it draws without from the next check on. */
+  let resolveChecked = false;
+  const fence = (check: "complete" | "resolve") => {
+    if (pending) gl.deleteSync(pending.sync);
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    pending = sync ? { sync, check } : null;
+  };
   const freeMsaa = () => {
-    if (msaa && !gl.isContextLost()) {
-      gl.deleteFramebuffer(msaa.fb);
-      gl.deleteRenderbuffer(msaa.color);
-      gl.deleteRenderbuffer(msaa.depth);
+    if (!gl.isContextLost()) {
+      if (msaa) {
+        gl.deleteFramebuffer(msaa.fb);
+        gl.deleteRenderbuffer(msaa.color);
+        gl.deleteRenderbuffer(msaa.depth);
+      }
+      if (pending) gl.deleteSync(pending.sync);
     }
     msaa = null;
+    pending = null;
     samples = 0;
   };
   const sizeMsaa = () => {
@@ -194,15 +216,40 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {
     gl.bindFramebuffer(gl.FRAMEBUFFER, msaa.fb);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, msaa.color);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, msaa.depth);
-    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    fence("complete");
+  };
+  /** Runs a fenced check once the GPU is past its fence (a few frames at most): true while one is still pending. */
+  const checkMsaa = (): boolean => {
+    if (!pending) return false;
+    if (gl.getSyncParameter(pending.sync, gl.SYNC_STATUS) !== gl.SIGNALED) return true;
+    const { check } = pending;
+    gl.deleteSync(pending.sync);
+    pending = null;
+    if (!msaa) return false;
+    let ok: boolean;
+    if (check === "complete") {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, msaa.fb);
+      ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      // The first pass switches the frames over to it: draw this one again, multisampled.
+      if (ok && !verified) {
+        verified = true;
+        dirty = true;
+      }
+    } else {
+      resolveChecked = true;
+      ok = gl.getError() === gl.NO_ERROR;
+    }
     if (!ok) {
       refused = true;
       freeMsaa();
+      dirty = true;
     }
+    return false;
   };
   const redraw = <T,>(run: () => T): T => {
-    if (!msaa) return run();
+    if (!msaa || !verified) return run();
     gl.bindFramebuffer(gl.FRAMEBUFFER, msaa.fb);
     const result = run();
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msaa.fb);
@@ -211,24 +258,28 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {
     // Its samples are not needed after the resolve (every frame covers the whole buffer): a tiler need not keep them.
     gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!resolveChecked && !pending) fence("resolve");
     return result;
   };
-  /** The first resolve is checked once: a browser that refuses it draws without from the next frame. */
-  let resolveChecked = false;
 
   const tick = () => {
     raf = 0;
     if (!draw || !visible || lost || disposed) return;
+    const checking = checkMsaa();
     const { dpr, width, height } = backingSize();
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
       dirty = true;
     }
-    if (still && !dirty) return;
+    // A still or parked loop that ticks only for a pending check draws nothing until it passes (or something changes).
+    if ((still || parked) && !dirty) {
+      if (checking) schedule();
+      return;
+    }
     dirty = false;
     sizeMsaa();
-    samples = msaa?.n ?? 0;
+    samples = verified ? (msaa?.n ?? 0) : 0;
     const now = performance.now();
     const result = draw({
       time: still ? 0 : (now - startedAt) / 1000,
@@ -238,16 +289,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {
       dpr,
       still,
     });
-    if (msaa && !resolveChecked) {
-      resolveChecked = true;
-      if (gl.getError() !== gl.NO_ERROR) {
-        refused = true;
-        freeMsaa();
-        dirty = true;
-        schedule();
-      }
-    }
-    if (!still && result !== false) schedule();
+    parked = result === false;
+    if ((!still && !parked) || pending) schedule();
   };
 
   // Frames are requested only while there is something to draw: on screen, and
