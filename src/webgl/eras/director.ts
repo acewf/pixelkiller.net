@@ -1047,12 +1047,12 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         // Not while the hero's cube is drawn: those frames run at the cube's ratio, which the ladder does not set, and a
         // step down mid-fold would change the resolution under the hand-off.
         // Nor just after a module, a model or a cut has landed: a one-time load's hitch is not what the scene costs.
-        if (performance.now() < quietUntil) ladder.reset();
-        else if (!f.still && !pinned && !heroRatio && (quality > 0 || ladder.trialing) && gap > 0) {
+        // A frame not judged starts the window over, so a late-frame streak never spans a gap the ladder did not see.
+        if (performance.now() >= quietUntil && !f.still && !pinned && !heroRatio && (quality > 0 || ladder.trialing) && gap > 0) {
           const verdict = ladder.push({ interval: gap, cpu: performance.now() - t0, gpu: gpu.latest }, quality > 0);
           if (verdict === "down" && quality > 0) quality = sessionQuality = (quality - 1) as QualityLevel;
           else if (verdict === "up" && quality < 2) quality = sessionQuality = (quality + 1) as QualityLevel;
-        }
+        } else ladder.reset();
         // Under reduced motion the stage draws only when asked: keep asking while the cross-fade runs.
         if (f.still && more) created.invalidate();
         return more ? undefined : false;

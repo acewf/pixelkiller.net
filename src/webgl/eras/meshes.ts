@@ -82,10 +82,14 @@ export const PIECE_FIELDS = 11;
 export function decodeCuts(baked: BakedCuts, spec: EraModel): [EraPiece[][], EraPiece[][]] {
   const gate = gateOf(spec);
   if (baked.model !== spec.name) throw new Error(`cuts: ${baked.model} is not ${spec.name}`);
-  const byCut = baked.cuts.map((groups) => {
+  if (baked.cuts?.length !== 2) throw new Error(`cuts: ${spec.name} has ${baked.cuts?.length ?? 0} cuts, not 2`);
+  const byCut = baked.cuts.map((groups, c) => {
     if (groups.length !== spec.cut.length) throw new Error(`cuts: ${spec.name} has ${groups.length} groups, not ${spec.cut.length}`);
-    return groups.map((flat) => {
+    return groups.map((flat, g) => {
       if (flat.length % PIECE_FIELDS) throw new Error(`cuts: ${spec.name} has a broken group`);
+      // A stale or partial file (the spec's counts changed since the bake) is not this model's cut.
+      const want = spec.cut[g].count[c];
+      if (flat.length / PIECE_FIELDS !== want) throw new Error(`cuts: ${spec.name} group ${g} has ${flat.length / PIECE_FIELDS} pieces, not ${want}`);
       const out: EraPiece[] = [];
       for (let i = 0; i < flat.length; i += PIECE_FIELDS) {
         const part = baked.parts[flat[i + 9]];

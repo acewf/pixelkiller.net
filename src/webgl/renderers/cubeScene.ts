@@ -994,7 +994,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
             quality = (quality + 1) as QualityLevel;
             sessionQuality = quality;
           }
-        }
+        } else ladder.reset(); // A frame not judged starts the window over: no late-frame streak across it.
 
         if (!still && parked()) {
           sampler?.rest();

@@ -119,4 +119,21 @@ describe("the era models' baked cuts", () => {
     expect(() => decodeCuts({ ...baked, cuts: [[[1, 2, 3]], baked.cuts[1]] }, spec)).toThrow();
     expect(() => decodeCuts({ ...baked, parts: [] }, spec)).toThrow();
   });
+
+  it("reads a stale or partial file as an error: a cut missing, or a group short of (or over) its count", () => {
+    const spec = undrd;
+    const baked = JSON.parse(readFileSync(`${dir}/${spec.name}.cuts.json`, "utf8")) as BakedCuts;
+    const [wide, narrow] = baked.cuts;
+    expect(() => decodeCuts({ ...baked, cuts: [wide] as unknown as BakedCuts["cuts"] }, spec)).toThrow(/cuts, not 2/);
+    expect(() => decodeCuts({ ...baked, cuts: [wide, narrow, narrow] as unknown as BakedCuts["cuts"] }, spec)).toThrow(/cuts, not 2/);
+    expect(() => decodeCuts({ ...baked, cuts: undefined as unknown as BakedCuts["cuts"] }, spec)).toThrow(/cuts, not 2/);
+    // One piece dropped from the first group: a whole number of pieces, but not the spec's count.
+    const short = [wide[0].slice(0, -PIECE_FIELDS), ...wide.slice(1)];
+    expect(() => decodeCuts({ ...baked, cuts: [short, narrow] }, spec)).toThrow(/pieces, not/);
+    const over = [[...narrow[0], ...narrow[0].slice(0, PIECE_FIELDS)], ...narrow.slice(1)];
+    expect(() => decodeCuts({ ...baked, cuts: [wide, over] }, spec)).toThrow(/pieces, not/);
+    // The spec's count changed since the bake.
+    const recounted = spec.cut.map((g, i) => (i ? g : { ...g, count: [g.count[0] + 1, g.count[1]] as const }));
+    expect(() => decodeCuts(baked, { ...spec, cut: recounted })).toThrow(/pieces, not/);
+  });
 });
