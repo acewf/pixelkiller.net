@@ -254,6 +254,37 @@ test.describe("toys by tap", () => {
   }
 });
 
+// Below 900 px the toy leads its era's text: a row that grew on a press pushed the meta line and the title down (r2).
+test.describe("toy rows keep their height", () => {
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 820, height: 1180 },
+  ]) {
+    test(`at ${viewport.width}, no press of any toy changes its row's height, busy, settled or complete`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize(viewport);
+      await page.goto(path());
+      await settled(page);
+      for (const ch of toyed) {
+        const toy = page.locator(`#toy-${ch.id}`);
+        const height = () => page.locator(`#era-${ch.id} .pk-toy-row`).evaluate((el) => (el as HTMLElement).offsetHeight);
+        await toy.scrollIntoViewIfNeeded();
+        await expect(toy).toBeEnabled();
+        const rest = await height();
+        const seen: number[] = [];
+        // Novabase round its course: to complete (the certificate) and back to none.
+        for (let i = 0; i < (ch.id === "novabase" ? 10 : 4); i++) {
+          await toy.evaluate((el) => (el as HTMLButtonElement).click());
+          seen.push(await height());
+          await expect(toy).not.toHaveAttribute("data-state", /confirming|spinning/, { timeout: 4000 });
+          seen.push(await height());
+        }
+        expect(seen, `${ch.id}: row ${rest} px at rest`).toEqual(seen.map(() => rest));
+      }
+    });
+  }
+});
+
 test.describe("keyboard", () => {
   test("from the Work heading, Tab reaches the nine eras, then each era's toy (where it has one) and every project link, in order", async ({ page, browserName }) => {
     await page.goto(path());

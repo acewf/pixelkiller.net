@@ -50,7 +50,11 @@ interface ShellProps {
   children?: ReactNode;
 }
 
-/** The toy row: one real button and the status line that announces what it did. */
+/**
+ * The toy row: one real button and the status line that announces what it did. Below 900 px the status takes its own
+ * line under the button: beside it, a short status sat on the button's line and a longer one wrapped beneath, so a
+ * press moved everything under the row.
+ */
 function Shell({ era, label, status, onPress, state, children }: ShellProps) {
   const ready = useHydrated();
   const name = site.career.chapters.find((c) => c.id === era)?.name;
@@ -69,7 +73,7 @@ function Shell({ era, label, status, onPress, state, children }: ShellProps) {
         <i aria-hidden="true" />
         <span>{label}</span>
       </button>
-      <p className="pk-toy__status label-mono min-h-[1.5em] text-muted" role="status" aria-live="polite" aria-atomic="true" id={`toy-${era}-status`}>
+      <p className="pk-toy__status label-mono min-h-[1.5em] text-muted max-wide:basis-full" role="status" aria-live="polite" aria-atomic="true" id={`toy-${era}-status`}>
         <span className="sr-only">{name}: </span>
         {status}
       </p>
@@ -170,11 +174,17 @@ function Mobbit() {
   };
   return (
     <Shell era="mobbit" label={c.label} status={status} onPress={press}>
-      <ol className="flex items-end" aria-hidden="true">
-        {pile.map((t) => (
-          <li key={t.n} className="pk-ticket -ml-1.5 grid gap-1 bg-[#f4f1e8] px-2.5 pt-2 pb-2.5 tracking-[0.06em] text-[#1d2426] first:ml-0">
-            <b>{fill(c.ticket, { n: ticketNumber(t.n) })}</b>
-            <span>{t.time}</span>
+      {/* The pile has its own line, a ticket tall before the first is taken (an unseen one holds it), so taking a
+          ticket moves nothing under the row. */}
+      <ol className="flex basis-full items-end" aria-hidden="true">
+        {(pile.length ? pile : [null]).map((t) => (
+          <li
+            key={t?.n ?? "none"}
+            className="pk-ticket -ml-1.5 grid gap-1 bg-[#f4f1e8] px-2.5 pt-2 pb-2.5 tracking-[0.06em] text-[#1d2426] first:ml-0 data-[none]:invisible"
+            data-none={t ? undefined : ""}
+          >
+            <b>{fill(c.ticket, { n: ticketNumber(t?.n ?? SERVING) })}</b>
+            <span>{t?.time ?? "00:00"}</span>
           </li>
         ))}
       </ol>
@@ -208,16 +218,22 @@ function Novabase() {
   const status = done === MODULES ? fill(c.complete, values) : restarted ? fill(c.restarted, values) : fill(c.progress, values);
   return (
     <Shell era="novabase" label={done === MODULES ? c.alt : c.label} status={status} state={done === MODULES ? "complete" : undefined} onPress={press}>
-      <span className="pk-course inline-flex gap-[3px]" aria-hidden="true">
-        {Array.from({ length: MODULES }, (_, i) => (
-          <i key={i} data-on={i < done ? "" : undefined} />
-        ))}
-      </span>
-      {done === MODULES && (
-        <span className="pk-cert label-mono rotate-[-6deg] border-2 border-accent px-2.5 py-1.5 text-accent" aria-hidden="true">
+      {/* The course and its certificate have their own line, the certificate's room kept (unseen) until the course is
+          complete, so completing it moves nothing under the row; it mounts again as it shows, for its stamp. */}
+      <span className="flex basis-full items-center gap-x-5" aria-hidden="true">
+        <span className="pk-course inline-flex gap-[3px]">
+          {Array.from({ length: MODULES }, (_, i) => (
+            <i key={i} data-on={i < done ? "" : undefined} />
+          ))}
+        </span>
+        <span
+          key={done === MODULES ? "on" : "off"}
+          className="pk-cert label-mono rotate-[-6deg] border-2 border-accent px-2.5 py-1.5 text-accent data-[none]:invisible"
+          data-none={done === MODULES ? undefined : ""}
+        >
           {c.certificate}
         </span>
-      )}
+      </span>
     </Shell>
   );
 }
