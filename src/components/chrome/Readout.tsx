@@ -50,7 +50,7 @@ export function Readout() {
     const write = (text: string) => {
       liveEl.textContent = text;
     };
-    const render = (s: ChromeSnapshot) => {
+    const draw = (s: ChromeSnapshot) => {
       // A notice answers an action, so it shows over the cell and the idle line until it is cleared.
       if (s.notice) {
         if (noticed !== s.notice) {
@@ -104,6 +104,13 @@ export function Readout() {
       }
       if (s.loading === null) delete rootEl.dataset.loading;
       else rootEl.dataset.loading = "";
+    };
+    // The chip carries `data-live` while the overlay shows (a cell, a notice, the loading count): it stays in view then,
+    // even where it otherwise steps aside (chrome.css, at the end of the page).
+    const chip = rootEl.parentElement;
+    const render = (s: ChromeSnapshot) => {
+      draw(s);
+      chip?.toggleAttribute("data-live", rootEl.dataset.mode !== undefined || rootEl.dataset.loading !== undefined);
     };
 
     // The pointer position, at most once a frame.

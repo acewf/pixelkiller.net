@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BASE, contrast, ERAS, hexToRgb } from "@/theme/eras";
-import { chromeInks, chromeVars, groundAt, HEADER, hudEnd, hudFull, MIN_CONTRAST, VEIL, type Band } from "./ground";
+import { chromeInks, chromeVars, groundAt, HEADER, hudEnd, hudFull, MIN_CONTRAST, VEIL, watchGround, type Band } from "./ground";
 
 /** A page like the home page at 1440×900: dark eras, a dawn, a light era, a dusk, more dark eras. */
 const H = 900;
@@ -62,6 +62,16 @@ describe("the chrome's ink over the light eras and their corridors", () => {
     expect(c.readout).toBeNull();
   });
 
+  it("says when the header's veil is over a band, from any of its samples (below 900px the chip sits on that veil)", () => {
+    const bands = layout("novabase");
+    expect(chromeInks(bands, 0, H, H - 23).headerOnBand).toBe(false);
+    expect(chromeInks(bands, 5000, H, H - 23).headerOnBand).toBe(true);
+    // The dawn starts at 4000: only the header's bottom sample (80px) is on it, while the chip's centre (71px) is not.
+    const edge = chromeInks(bands, 4000 - HEADER, 844, 71);
+    expect(edge.headerOnBand).toBe(true);
+    expect(edge.readout).toBeNull();
+  });
+
   it("turns to the era's ink over a light era", () => {
     const c = chromeInks(layout("novabase"), 5000, H, H - 23);
     expect([c.top, c.mid, c.bot, c.header.ink]).toEqual([ERAS.novabase.ink, ERAS.novabase.ink, ERAS.novabase.ink, ERAS.novabase.ink]);
@@ -110,5 +120,116 @@ describe("the chip at the end of the page", () => {
     expect(hudEnd(10000, 9904)).toBe(true);
     expect(hudEnd(10000, 11000)).toBe(true);
     expect(hudEnd(null, 11000)).toBe(false);
+  });
+});
+
+/** A page reduced to what `watchGround` reads: a light era under the whole viewport, the chip, its readout, one target. */
+function fakePage() {
+  const frames: FrameRequestCallback[] = [];
+  const observers: { cb: () => void; on: Set<unknown> }[] = [];
+  const el = (rect = { top: 0, height: 0 }) => {
+    const attrs = new Set<string>();
+    const props = new Map<string, string>();
+    return {
+      rect,
+      attrs,
+      props,
+      dataset: {} as Record<string, string>,
+      closest: () => null,
+      getBoundingClientRect: () => ({ top: rect.top, bottom: rect.top + rect.height, height: rect.height }),
+      toggleAttribute: (name: string, force: boolean) => (force ? attrs.add(name) : attrs.delete(name), force),
+      removeAttribute: (name: string) => attrs.delete(name),
+      style: {
+        getPropertyValue: (name: string) => props.get(name) ?? "",
+        setProperty: (name: string, value: string) => props.set(name, value),
+        removeProperty: (name: string) => props.delete(name),
+      },
+    };
+  };
+  const era = el({ top: -1000, height: 6000 });
+  era.dataset.era = "novabase";
+  const hud = el();
+  const readout = el({ top: 877, height: 11 });
+  const target = el();
+  const root = el();
+  vi.stubGlobal("window", { scrollY: 1000, innerWidth: 1440, innerHeight: H, addEventListener() {}, removeEventListener() {} });
+  vi.stubGlobal("document", {
+    body: el(),
+    getElementById: () => null,
+    querySelector: (s: string) => (s === ".pk-hud" ? hud : s === ".pk-readout" ? readout : null),
+    querySelectorAll: (s: string) => (s === "[data-chrome-ink]" ? [target] : s.startsWith("section") ? [era] : []),
+  });
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      on = new Set<unknown>();
+      constructor(cb: () => void) {
+        observers.push({ cb, on: this.on });
+      }
+      observe(t: unknown) {
+        this.on.add(t);
+      }
+      unobserve(t: unknown) {
+        this.on.delete(t);
+      }
+      disconnect() {
+        this.on.clear();
+      }
+    },
+  );
+  /** Runs the frames asked for so far. */
+  const tick = () => frames.splice(0).forEach((cb) => cb(0));
+  const resize = (t: unknown) => observers.filter((o) => o.on.has(t)).forEach((o) => o.cb());
+  return { frames, tick, resize, hud, readout, target, root: root as unknown as HTMLElement };
+}
+
+describe("the watch", () => {
+  let page: ReturnType<typeof fakePage>;
+  beforeEach(() => {
+    page = fakePage();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("draws again on the next frame after the chip changes size with `data-hud`, from its new centre", () => {
+    const read = vi.spyOn(page.readout, "getBoundingClientRect");
+    const stop = watchGround(page.root);
+    expect(page.root.dataset.hud).toBe("compact");
+    expect(read).toHaveBeenCalledTimes(1);
+    // The flip asked for a frame: nothing else (no scroll, no resize) may be needed for the chip to be put right.
+    expect(page.frames).toHaveLength(1);
+    page.tick();
+    expect(read).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("reads the readout's centre again when the readout changes size (a mode, the loading count)", () => {
+    const stop = watchGround(page.root);
+    page.tick();
+    const read = vi.spyOn(page.readout, "getBoundingClientRect");
+    page.resize(page.readout);
+    expect(page.frames).toHaveLength(1);
+    page.tick();
+    expect(read).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("puts the chrome back for the watch that is left when another stops (two overlap on a route change)", () => {
+    const leaving = watchGround(page.root);
+    const staying = watchGround(page.root);
+    page.tick();
+    expect(page.target.props.get("--ro-ink")).toBe(ERAS.novabase.ink);
+    expect(page.hud.attrs.has("data-plate")).toBe(true);
+    leaving();
+    // The watch that left cleared what both wrote; the one that stays draws it again on the next frame.
+    expect(page.target.props.has("--ro-ink")).toBe(false);
+    page.tick();
+    expect(page.target.props.get("--ro-ink")).toBe(ERAS.novabase.ink);
+    expect(page.hud.attrs.has("data-plate")).toBe(true);
+    expect(page.root.dataset.hud).toBe("compact");
+    staying();
   });
 });
