@@ -474,4 +474,36 @@ test.describe("phones: each scene in its slot (#28 m1)", () => {
       expect(at.seen, `${ch.id}: share of the scene on screen`).toBeGreaterThanOrEqual(0.85);
     }
   });
+
+  test("a toy shows only while its scene's slot is on screen, and goes as the slot starts to leave", async ({ page }) => {
+    await page.goto(path());
+    await settled(page);
+    const header = await page.evaluate(() => document.querySelector("header")!.getBoundingClientRect().bottom);
+    for (const ch of toyed) {
+      /** Scrolls so the slot's top stands `dy` px below the header, less `under` of its height gone under it, then reads the toy as a thumb would find it. */
+      const at = async (dy: number, under = 0) => {
+        await page.evaluate(
+          ([id, y, under]) => {
+            const slot = document.querySelector<HTMLElement>(`[data-slot="${id}"]`)!;
+            scrollTo(0, slot.getBoundingClientRect().top + scrollY - y + under * slot.offsetHeight);
+          },
+          [ch.id, header + dy, under] as const,
+        );
+        return () =>
+          page.evaluate((id) => {
+            const button = document.getElementById(`toy-${id}`)!;
+            const r = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return { visibility: getComputedStyle(button).visibility, pressable: !!hit && button.contains(hit) };
+          }, ch.id);
+      };
+      // Wholly on screen under the header: the toy is there and takes the press.
+      const read = await at(8);
+      await expect.poll(read, { message: `${ch.id}: slot on screen` }).toEqual({ visibility: "visible", pressable: true });
+      // A fifth of the slot gone under the header: the toy has gone with it.
+      await expect.poll(await at(0, 0.2), { message: `${ch.id}: slot leaving` }).toEqual({ visibility: "hidden", pressable: false });
+      // And back.
+      await expect.poll(await at(8), { message: `${ch.id}: slot back` }).toEqual({ visibility: "visible", pressable: true });
+    }
+  });
 });
