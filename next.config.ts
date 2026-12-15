@@ -8,9 +8,16 @@ const nextConfig: NextConfig = {
   // nginx compresses (gzip and brotli, deploy/nginx.conf.example); Next compressing too would
   // double the work and hide brotli. Docs: node_modules/next/dist/docs/app/api-reference/config/next-config-js/compress.md
   compress: false,
-  // Needed because the root layout sits under [tier]: unmatched URLs bypass it.
-  // See src/app/global-not-found.tsx.
-  experimental: { globalNotFound: true },
+  experimental: {
+    // Needed because the root layout sits under [tier]: unmatched URLs bypass it.
+    // See src/app/global-not-found.tsx.
+    globalNotFound: true,
+    // The stylesheet arrives in the document's <style>, not a render-blocking <link> fetched after it: a first visit
+    // paints a round trip sooner (Lighthouse mobile FCP 1205 -> ~960 ms), for ~30 KB more brotli on every document.
+    // Client navigations to prerendered pages still use <link>. Docs:
+    // node_modules/next/dist/docs/app/api-reference/config/next-config-js/inlineCss.md
+    inlineCss: true,
+  },
   // The old portfolio lived at /projects. That history is now the Work section,
   // so inbound links land there instead of on a 404.
   async redirects() {
