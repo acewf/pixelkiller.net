@@ -163,6 +163,19 @@ describe("late-frame share", () => {
     expect(ladder.trialing).toBe(false);
   });
 
+  it("a reverted late-share trial does not block a slow-cadence trial", () => {
+    const ladder = createLadder();
+    feed(ladder, spread(5, 33));
+    expect(feed(ladder, spread(5, 33))).toBe("down");
+    expect(feed(ladder, spread(5, 33))).toBe("up");
+    // Late frames start no second trial...
+    expect(feed(ladder, spread(5, 33))).toBe("hold");
+    expect(feed(ladder, spread(5, 33))).toBe("hold");
+    // ...but a steady slow cadence still earns its own.
+    expect(feed(ladder, () => ({ interval: 0.0333, cpu: 2, gpu: null }))).toBe("down");
+    expect(ladder.trialing).toBe(true);
+  });
+
   it("a kept late-share step does not block a slow-cadence trial", () => {
     const ladder = createLadder();
     feed(ladder, spread(5, 33));
@@ -203,6 +216,23 @@ describe("ladder", () => {
     expect(feed(ladder, () => ({ interval: 0.0333, cpu: 2, gpu: null }))).toBe("up");
     expect(ladder.trialing).toBe(false);
     expect(feed(ladder, () => ({ interval: 0.0333, cpu: 2, gpu: null }))).toBe("hold");
+  });
+
+  it("puts the level back at a steady 40 Hz, where no frame is late, and does not try again", () => {
+    // 25 ms is not a late frame (> 25 ms), so the late share is 0 before and after: only the median can judge the trial.
+    const steady40 = () => ({ interval: 0.025, cpu: 2, gpu: null });
+    const ladder = createLadder();
+    expect(feed(ladder, steady40)).toBe("down");
+    expect(feed(ladder, steady40)).toBe("up");
+    for (let i = 0; i < 4; i++) expect(feed(ladder, steady40)).toBe("hold");
+    expect(ladder.trialing).toBe(false);
+  });
+
+  it("puts the level back when a slow-cadence trial halves the late share but not the median", () => {
+    // 30 Hz with 40% of the frames at 16.7 ms after the step: the median stays 33 ms, the late share falls 1 -> 0.6.
+    const ladder = createLadder();
+    expect(feed(ladder, () => ({ interval: 0.0333, cpu: 2, gpu: null }))).toBe("down");
+    expect(feed(ladder, (i) => ({ interval: i % 5 < 2 ? 0.0167 : 0.0333, cpu: 2, gpu: null }))).toBe("up");
   });
 
   it("does not start a trial at the lowest level", () => {

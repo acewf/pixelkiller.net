@@ -159,8 +159,12 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {
   // Its colour matches the canvas's (RGB8 opaque, RGBA8 with alpha), as a resolve into the canvas requires.
   let wantSamples = 0;
   let samples = 0;
-  /** Read once: a getParameter is a synchronous round trip to the GPU process, and sizeMsaa runs on every frame. */
-  const maxSamples = gl.getParameter(gl.MAX_SAMPLES) as number;
+  /**
+   * Read once: a getParameter is a synchronous round trip to the GPU process, and sizeMsaa runs on every frame. A context
+   * lost at creation answers null: assume WebGL2's guaranteed 4 rather than drawing without MSAA all session.
+   */
+  const maxSamplesRead: unknown = gl.getParameter(gl.MAX_SAMPLES);
+  const maxSamples = typeof maxSamplesRead === "number" ? maxSamplesRead : 4;
   /** The GPU refused (an incomplete buffer, or a resolve that errs): the session draws without, never asking again. */
   let refused = false;
   let msaa: { fb: WebGLFramebuffer; color: WebGLRenderbuffer; depth: WebGLRenderbuffer; w: number; h: number; n: number } | null = null;

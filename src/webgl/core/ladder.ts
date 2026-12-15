@@ -123,7 +123,7 @@ export interface Ladder {
 /**
  * True when "trial" was earned by late frames alone (the cadence is not what is slow). Those windows are chosen for
  * being bad, so the next one is usually calmer whatever the ladder does (a fling ends mid-trial); a late-share
- * trial therefore needs two bad windows in a row, and is kept at most once per ladder.
+ * trial therefore needs two bad windows in a row, and runs at most once per ladder (kept or put back).
  */
 const lateDriven = (intervalsMs: readonly number[]) =>
   !(steadyCadence(intervalsMs) && median(intervalsMs) > TRIAL_INTERVAL_MS);
@@ -131,8 +131,12 @@ const lateDriven = (intervalsMs: readonly number[]) =>
 export function createLadder(): Ladder {
   let window: LadderSample[] = [];
   let trial: { before: number; late: number; byLate: boolean } | null = null;
+  /** A slow-cadence trial was put back: the cadence is the device's, so no trial of either kind starts again. */
   let exhausted = false;
-  /** A kept late-share trial: late frames start no second one (the median and cpu triggers stay live). */
+  /**
+   * A late-share trial has run, kept or put back: late frames start no second one. The slow-cadence trial stays live (a
+   * fling that outlasted the trial says nothing about a capped display), as does the cpu "down".
+   */
   let lateSpent = false;
   /** The previous full window earned a late-share trial. */
   let lateStreak = false;
@@ -160,12 +164,11 @@ export function createLadder(): Ladder {
         if (byLate) {
           // Scroll activity is not in the sample, so a calmer window alone proves nothing. Keep only when the
           // stutter is really gone (below the trigger) and a third fewer than the window that earned the step.
-          if (late > lateBefore * TRIAL_LATE_GAIN || late >= LATE_SHARE_LIMIT) {
-            exhausted = true;
-            return "up";
-          }
           lateSpent = true;
-        } else if (average > before * TRIAL_GAIN && late > lateBefore * TRIAL_LATE_GAIN) {
+          if (late > lateBefore * TRIAL_LATE_GAIN || late >= LATE_SHARE_LIMIT) return "up";
+        } else if (average > before * TRIAL_GAIN) {
+          // A slow-cadence trial is judged by the median alone: at a steady 40 Hz no frame is late (25 ms is not over
+          // LATE_FRAME_MS), so a late-share test would never put the level back and each window would step again.
           exhausted = true;
           return "up";
         }
