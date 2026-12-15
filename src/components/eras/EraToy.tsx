@@ -222,8 +222,12 @@ function Novabase() {
   );
 }
 
-/** The eras with a toy: one each where the copy has one (`site.work.eras.toys`); Pkage has none. */
-const TOYS: Partial<Record<ChapterId, () => ReactNode>> = {
+/**
+ * The eras with a toy: one per era in the toys' copy (`site.work.eras.toys`), and only those; Pkage has none. EraHeader
+ * decides from that copy whether an era has a toy (a server component cannot read this client map): the type keeps the
+ * two lists the same.
+ */
+const TOYS: Record<keyof typeof copy, () => ReactNode> = {
   undrd: Undrd,
   ledger: Ledger,
   "square-enix": SquareEnix,
@@ -241,6 +245,6 @@ const TOYS: Partial<Record<ChapterId, () => ReactNode>> = {
  * under reduced motion the result shows at once. An era with no toy renders nothing.
  */
 export function EraToy({ era }: { era: ChapterId }) {
-  const Toy = TOYS[era];
+  const Toy = era in TOYS ? TOYS[era as keyof typeof TOYS] : null;
   return Toy ? <Toy /> : null;
 }
