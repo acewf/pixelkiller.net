@@ -98,7 +98,7 @@ export interface SiteContent {
     primary: Link;
     secondary: Link;
     /** The DOM plan view under the cube: keyboard and screen-reader navigation to each cell. */
-    plan: { label: string; /** A filled square's link name; {title}, {year}, {n} and {total}. */ cellLabel: string };
+    plan: { label: string; /** A filled square's link name; {title}, {year} and {label} (the era-scoped number, 06.1). */ cellLabel: string };
   };
   career: Career;
   work: SectionMeta & {
@@ -267,7 +267,7 @@ export const site: SiteContent = {
     secondary: { label: "Get in touch", href: `mailto:${email}`, event: "cta-get-in-touch" },
     plan: {
       label: "The cube as three floor plans, one per layer: each filled square is a project",
-      cellLabel: "{title}, {year}, project {n} of {total}",
+      cellLabel: "{title}, {year}, project {label}",
     },
   },
   career,

@@ -3,9 +3,8 @@ import type { Chapter } from "@/content/career";
 import { formatRange } from "@/content/format";
 import { site } from "@/content/site";
 import { TransitionLink } from "../nav/TransitionLink";
-import { pad } from "../SectionLabel";
 import { ProjectFacts } from "../sections/ProjectFacts";
-import { chapterProjects, mainRole, projectNumbers } from "./chapters";
+import { chapterProjects, mainRole, projectLabel } from "./chapters";
 import { EraHeader } from "./EraHeader";
 import { EraInView } from "./EraInView";
 import { fill } from "./toys/logic";
@@ -54,7 +53,7 @@ export function EraSection({ ch, plate }: { ch: Chapter; plate?: ReactNode }) {
                 >
                   <p className="label-mono mb-3.5 text-muted">
                     <i aria-hidden="true" className="pk-sq inline-block h-[6px] w-[6px] mr-[8px] align-[0.08em] border border-accent transition-[background-color] duration-(--pk-dur-1) ease-(--pk-ease-out)" />
-                    <span className="text-accent">{pad(projectNumbers.get(p.slug)!)}</span> · {role.org} ·{" "}
+                    <span className="text-accent">{projectLabel(p.slug)}</span> · {role.org} ·{" "}
                     {formatRange(p.start, p.end, months, roles.present)}
                   </p>
                   <h4
