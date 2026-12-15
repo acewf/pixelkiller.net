@@ -159,6 +159,9 @@ async function open(browser, base, path, cfg, tier) {
   await page.goto(`${base}${path}${sep}tier=${tier}`, { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready);
   await page.mouse.move(0, 0);
+  // A key is the first sign of intent that starts the transition curtain's stage now, which the WebGL tiers otherwise
+  // build seconds after the scene is up (curtain.ts holdCurtainAfterScene): both loads hold it when they settle.
+  await page.keyboard.press("Shift");
   await page.waitForTimeout(1200);
   // Then until the enhancers have settled: no element added or removed and no attribute other than `style` changed for
   // 600 ms (a stage switches on with data-stage, a scene writes its per-frame values into style), at most 6 s more.
