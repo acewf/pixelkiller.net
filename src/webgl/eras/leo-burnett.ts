@@ -11,7 +11,7 @@
  *   morph's cubes are in the air.
  * - Toy: "Next product" swaps trainer and car by a 1.2 s voxel morph (wall clock) on the same pool and program, never
  *   while a hand-over is in flight; pressed again, it runs back (each product's cells come and go on the mesh pass as
- *   a hand-over's would). Reduced motion swaps the still at once.
+ *   a hand-over's would). Each cube flies in the colour of the piece it leaves. Reduced motion swaps the still at once.
  *   Below 900 px the toy sits right under the slot, so the build rises sooner there (`NARROW_RISE`): it is free by the
  *   time the slot is on screen, and a press shows its result at once.
  * - Voxels: nine graphite segments (the orange one orange), the turntable and the product, cut from the model.
@@ -224,13 +224,16 @@ export const createEra: EraFactory = () => {
   const seeds = poolSeeds(216);
   const pose = new Float32Array(DRAW.length * 16);
   const gate = new Float32Array(DRAW.length * 2).map((_, i) => (i % 2 ? 0 : 1));
-  // The morph's cubes, made once per cut: the product's pieces as they stand at angle 0 (each car piece flying in its
-  // trainer partner's colour, so a cube keeps one colour in the air), laid out in `base`, and turned into `pair` only
-  // when the table has turned.
+  // The morph's cubes, made once per cut: the product's pieces as they stand at angle 0, laid out in `base`, and turned
+  // into `pair` only when the table has turned. Each flies in the colour of the piece it leaves (not the era's flight
+  // palette, half of it near-black), one colour from let-go to landing: the product the morph started from, `leaving`
+  // (0 the trainer, 1 the car), recoloured in place only as a morph starts from rest, never while cubes are in the air.
   const base = new Float32Array(216 * STRIDE);
   let made: { cut: readonly EraPiece[][]; narrow: boolean; a: Vox[]; b: Vox[] } | null = null;
   let count = 0;
   let turned = NaN;
+  let leaving = x < 0.5 ? 0 : 1;
+  let coloured = -1;
   const thrown = { data: pair, count: 0, h: 0 };
 
   const era: EraModule = {
@@ -247,6 +250,7 @@ export const createEra: EraFactory = () => {
       narrow = f.narrow;
       const before = x;
       x = f.still ? target : stepMorph(x, target, f.real, f.w);
+      if ((before === 0 || before === 1) && x !== before) leaving = before;
       angle = f.still ? STILL_ANGLE : tableAngle(f.w, f.progress);
       // On with the toy: from the build at which a press shows its result at once.
       stick = f.still ? 1 : lin(MORPH_FREE, MORPH_FREE + 0.08, f.w);
@@ -284,11 +288,21 @@ export const createEra: EraFactory = () => {
         const [a, b] = leoBurnettVoxels(narrow, cut);
         const from = a.findIndex((v) => v.part === "trainer");
         const A = from < 0 ? [] : a.slice(from);
-        const B = from < 0 ? [] : b.slice(from).map((v, i) => ({ ...v, f: A[i].f }));
+        const B = from < 0 ? [] : b.slice(from);
         made = { cut, narrow, a: A, b: B };
         count = fillPair(A, B, A.map((_, i) => [i, i] as [number, number]), seeds, base);
         pair.set(base.subarray(0, count * STRIDE));
         turned = 0;
+        coloured = -1;
+      }
+      if (coloured !== leaving) {
+        // Both flight colours (15, 18) the leaving piece's own: the trainer's (12) or the car's (21).
+        const from = leaving ? 21 : 12;
+        for (let k = 0; k < count; k++) {
+          const o = k * STRIDE;
+          for (let j = 0; j < 3; j++) base[o + 15 + j] = base[o + 18 + j] = pair[o + 15 + j] = pair[o + 18 + j] = base[o + from + j];
+        }
+        coloured = leaving;
       }
       if (angle !== turned) {
         turned = angle;

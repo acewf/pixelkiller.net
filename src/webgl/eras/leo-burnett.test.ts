@@ -252,13 +252,33 @@ describe("Leo Burnett: the morph's cubes", () => {
       const pb = turn(b[from + k]);
       expect([...thrown.data.subarray(o, o + 3)].map((n) => +n.toFixed(4))).toEqual(pa.map((n) => +n.toFixed(4)));
       expect([...thrown.data.subarray(o + 6, o + 9)].map((n) => +n.toFixed(4))).toEqual(pb.map((n) => +n.toFixed(4)));
-      // One flight colour from let-go to landing: the trainer piece's.
+      // One flight colour from let-go to landing: the colour of the trainer piece it leaves (not the flight palette).
       expect([...thrown.data.subarray(o + 18, o + 21)]).toEqual([...thrown.data.subarray(o + 15, o + 18)]);
-      expect([...thrown.data.subarray(o + 15, o + 18)].map((n) => +n.toFixed(5))).toEqual(a[from + k].f.map((n) => +n.toFixed(5)));
+      expect([...thrown.data.subarray(o + 15, o + 18)].map((n) => +n.toFixed(5))).toEqual(a[from + k].c.map((n) => +n.toFixed(5)));
       const [t0, t1] = cubeTimes([pa[0], pa[2]], [pb[0], pb[2]]);
       expect(thrown.data[o + 28]).toBeCloseTo(t0, 5);
       expect(thrown.data[o + 29]).toBeCloseTo(t1, 5);
     }
+  });
+
+  it("fly in the car's colours when the morph runs from the car, and keep their colour when pressed again mid-way", () => {
+    const era = mid(0.3);
+    era.update(frame(0.3, MORPH_SECONDS));
+    expect((era.debug!() as { morph: number }).morph).toBe(1);
+    era.toy!("trainer");
+    era.update(frame(0.3, MORPH_SECONDS * 0.25));
+    const [, b] = leoBurnettVoxels(false, cut);
+    const from = b.findIndex((v) => v.part === "car");
+    const thrown = era.burst!(cut);
+    expect(thrown.count).toBe(144);
+    const flight = (k: number) => [...thrown.data.subarray(k * STRIDE + 15, k * STRIDE + 21)].map((n) => +n.toFixed(5));
+    for (let k = 0; k < thrown.count; k++) expect(flight(k)).toEqual([...b[from + k].c, ...b[from + k].c].map((n) => +n.toFixed(5)));
+    // Pressed again mid-way it runs back: the cubes in the air keep the colour they left in.
+    const before = Array.from({ length: thrown.count }, (_, k) => flight(k));
+    era.toy!("car");
+    era.update(frame(0.3, 0.05));
+    const again = era.burst!(cut);
+    expect(Array.from({ length: again.count }, (_, k) => flight(k))).toEqual(before);
   });
 
   it("are made once per cut, and only turned again when the table turns", () => {
