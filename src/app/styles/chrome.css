@@ -78,8 +78,9 @@
   to { translate: 0 calc(100cqh - 2px); }
 }
 
-/* The 404 has no cells to kill and no sound: no readout or toggle. */
-html:has([data-not-found]) .pk-hud {
+/* The 404 has no cells to kill and no sound: no readout or toggle. The page's <main> and the chip are siblings in <body>
+   (app/[tier]/layout.tsx, app/global-not-found.tsx), so no :has() on <html> is needed to tell. */
+main[data-not-found] ~ .pk-hud {
   display: none;
 }
 
@@ -113,20 +114,20 @@ html[data-hud="compact"] .pk-hud::before {
 }
 
 /* Over Contact and the footer (ground.ts writes `data-end`) the chip fades out, so it never reads as a line of the footer. Desktop only: below 900px
-   the chip lives in the header. Hidden, it takes no click either. */
+   the chip lives in the header. Faded, the toggle takes no click, but it stays a tab stop (the last one on the page) and
+   shows again while it has keyboard focus. The readout's answers stay in view (Readout.tsx writes `data-live` while the
+   overlay shows): a notice (COPIED, from Contact's email) and a hovered cell of the finale cube. */
 @media (min-width: 900px) {
   .pk-hud {
-    transition:
-      opacity var(--pk-dur-3) var(--pk-ease-out),
-      visibility 0s linear 0s;
+    transition: opacity var(--pk-dur-3) var(--pk-ease-out);
   }
 
-  .pk-hud[data-end] {
+  .pk-hud[data-end]:not([data-live], :has(:focus-visible)) {
     opacity: 0;
-    visibility: hidden;
-    transition:
-      opacity var(--pk-dur-3) var(--pk-ease-out),
-      visibility 0s linear var(--pk-dur-3);
+  }
+
+  .pk-hud[data-end]:not([data-live], :has(:focus-visible)) .pk-snd {
+    pointer-events: none;
   }
 }
 
@@ -197,24 +198,22 @@ html[data-hud="compact"] .pk-hud::before {
   inset: -9px -4px;
 }
 
-/* Phones: the chip sits in the header's band under the MENU row (Chrome.tsx), on the header's veil. No plate of its own
-   (it showed as a hard dark box on the project pages' grounds), and over a light ground it takes the header's ink, which
-   ground.ts picked for that veil. The toggle's hit area (its 15px padding box, which ::after is placed in, plus 29px) reaches down to 44px, never up into the MENU summary; while
-   the menu is open it stays on the toggle, clear of the menu's first link. */
+/* Phones and tablets: the chip sits in the header's band under the MENU row (Chrome.tsx), on the header's veil. No plate
+   of its own (it showed as a hard dark box on the project pages' grounds), and while the veil is over a light era or a
+   ramp (ground.ts writes `data-veil` from the same samples it picks the veil from) it takes the header's ink, picked for
+   that veil. The toggle's hit area is the chip's whole band (the toggle is `static` there, so ::after is placed in the
+   chip): 17px tall, from the readout's left edge to 4px past the toggle, inside the header. It cannot grow up (the MENU
+   summary or the nav links fill the row above) nor down (the page under the header takes its own taps). */
 @media (max-width: 899.98px) {
   .pk-hud::before {
     display: none;
   }
 
-  .pk-hud[data-plate] :is(.pk-readout, .pk-snd) {
+  .pk-hud[data-veil] :is(.pk-readout, .pk-snd) {
     --ro-ink: var(--hdr-ink);
   }
 
   .pk-snd::after {
-    inset: 0 -4px -29px;
-  }
-
-  html:has(.pk-header details[open]) .pk-snd::after {
     inset: 0 -4px;
   }
 }
@@ -270,6 +269,12 @@ html[data-hud="compact"] .pk-hud::before {
       animation: pk-fade linear reverse both;
       animation-timeline: scroll(root);
       animation-range: 95% 100%;
+    }
+
+    /* The readout's answers (a notice, a hovered cell of the finale cube) stay in view on their plate at the foot too. */
+    .pk-hud[data-live] > .pk-readout,
+    .pk-hud[data-live]::before {
+      animation: none;
     }
   }
 }

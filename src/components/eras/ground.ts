@@ -7,7 +7,8 @@
  * The pure part (`groundAt`, `chromeInks`) works on bands measured from the document; `watchGround`
  * measures them, follows the scroll and writes `--chrome-top`, `--chrome-mid`, `--chrome-bot`,
  * `--hdr-ground`, `--hdr-ink`, `--ro-ground` and `--ro-ink` on the elements that read them (`data-chrome-ink`), and
- * `data-plate` on the readout's chip while it sits on a plate of its own.
+ * `data-plate` on the readout's chip while it sits on a plate of its own (and `data-veil` while the header's veil is
+ * over a band: below 900px the chip sits on that veil).
  */
 import type { ChapterId } from "@/content/career";
 import { chromeState } from "@/components/chrome/chromeState";
@@ -94,6 +95,8 @@ export interface ChromeInks {
   mid: Hex;
   bot: Hex;
   header: { color: Rgb; ink: Hex };
+  /** Whether any of the header's samples is on a band: its veil is then not the plain Signal one. */
+  headerOnBand: boolean;
   /** Null on the plain ground: the readout keeps its own look there. */
   readout: { color: Rgb; ink: Hex } | null;
   /** The ground under the top, middle and bottom marks. */
@@ -106,11 +109,13 @@ export function chromeInks(bands: readonly Band[], scrollY: number, h: number, r
   const ink = (gr: Ground) => inkOn(gr.color, BASE.ink, gr.ink);
   const [top, mid, bot] = [g(24), g(h / 2), g(h - 24)];
   const ro = g(readoutY);
+  const header = [g(0), g(HEADER / 2), g(HEADER)];
   return {
     top: ink(top),
     mid: ink(mid),
     bot: ink(bot),
-    header: plate([g(0), g(HEADER / 2), g(HEADER)], VEIL, BASE.ink),
+    header: plate(header, VEIL, BASE.ink),
+    headerOnBand: header.some((s) => !s.base),
     readout: ro.base ? null : plate([ro], 1, READOUT_LIGHT),
     under: { top: top.color, mid: mid.color, bot: bot.color },
   };
@@ -215,6 +220,8 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
   let spans: HudSpan[] = [];
   let targets: HTMLElement[] = [];
   let hud: HTMLElement | null = null;
+  /** The readout, watched for a change of size (its `data-mode` and `data-loading` show parts the idle line hides). */
+  let readoutEl: Element | null = null;
   let contactTop: number | null = null;
   let view = { w: 0, h: 0 };
   /** The readout's centre in the viewport, or null until it is measured again (the chip changes size with `data-hud`). */
@@ -241,12 +248,18 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
     contactTop = contact ? contact.top + y : null;
     targets = Array.from(document.querySelectorAll<HTMLElement>(TARGETS));
     hud = document.querySelector<HTMLElement>(".pk-hud");
+    const ro = document.querySelector(".pk-readout");
+    if (ro !== readoutEl) {
+      if (readoutEl) sized?.unobserve(readoutEl);
+      readoutEl = ro;
+      if (ro) sized?.observe(ro);
+    }
     view = { w: window.innerWidth, h: window.innerHeight };
     readoutY = null;
     drawn = "";
   };
   const readout = () => {
-    const r = document.querySelector(".pk-readout")?.getBoundingClientRect();
+    const r = readoutEl?.getBoundingClientRect();
     return r && r.height > 0 ? r.top + r.height / 2 : view.h - HUD_LIFT;
   };
   const update = () => {
@@ -261,6 +274,7 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
     for (const el of targets) for (const name of VARS) write(el, name, vars[name]);
     if (hud) {
       hud.toggleAttribute("data-plate", c.readout !== null);
+      hud.toggleAttribute("data-veil", c.headerOnBand);
       hud.toggleAttribute("data-end", hudEnd(contactTop, scrollY + view.h - HUD_LIFT));
     }
     const mode = hudFull(spans, scrollY + view.h - HUD_LIFT, view.w) ? "full" : "compact";
@@ -268,6 +282,7 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
       root.dataset.hud = mode;
       readoutY = null; // the chip changed size: its centre is read again next frame
       drawn = "";
+      schedule();
     }
     chromeState.setGround({ top: rgbToCss(c.under.top), mid: rgbToCss(c.under.mid), bot: rgbToCss(c.under.bot) });
   };
@@ -279,7 +294,15 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
     measure();
     schedule();
   };
+  /** The readout changed size (a mode, the loading count, `data-hud`): its centre is read again on the next frame. */
+  const resize = () => {
+    if (!watches.has(remeasure)) return;
+    readoutY = null;
+    drawn = "";
+    schedule();
+  };
   const resized = typeof ResizeObserver === "function" ? new ResizeObserver(remeasure) : null;
+  const sized = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
   resized?.observe(document.body);
   watches.add(remeasure);
   window.addEventListener("scroll", schedule, { passive: true });
@@ -291,6 +314,7 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
   return () => {
     cancelAnimationFrame(frame);
     resized?.disconnect();
+    sized?.disconnect();
     watches.delete(remeasure);
     window.removeEventListener("pageshow", remeasure);
     window.removeEventListener("scroll", schedule);
@@ -298,7 +322,10 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
     for (const el of targets) for (const name of VARS) write(el, name, null);
     hud?.removeAttribute("data-plate");
     hud?.removeAttribute("data-end");
+    hud?.removeAttribute("data-veil");
     delete root.dataset.hud;
     chromeState.setGround(null);
+    // Two watches overlap for a moment on a route change: the one left puts back what this one just cleared.
+    remeasureGround();
   };
 }

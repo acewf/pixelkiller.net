@@ -15,8 +15,8 @@ export function Chrome() {
       <Ruler />
       {/* The readout and the sound toggle share one chip, bottom right, on one baseline, clear of the corner cross. Below
           900px it moves up into the header, clear of the plan view at the fold: in the band under the MENU row (which
-          ends at 62px; the chip starts a pixel below it), right-aligned with it, so neither it nor its hit area ever lies over the MENU summary. */}
-      <div data-chrome-ink className="pk-hud pointer-events-none fixed right-[38px] bottom-[12px] z-91 isolate flex items-baseline gap-[8px] p-[6px] max-wide:top-[63px] max-wide:right-[calc(clamp(16px,4vw,48px)-4px)] max-wide:bottom-auto max-wide:items-center max-wide:p-0">
+          ends at 62px; the chip starts a pixel below it), right-aligned with it, so neither it nor its hit area ever lies over the MENU summary or below the header. */}
+      <div data-chrome-ink className="pk-hud pointer-events-none fixed right-[38px] bottom-[12px] z-91 isolate flex items-baseline gap-[8px] p-[6px] max-wide:top-[63px] max-wide:right-[calc(var(--pk-shell-pad)-4px)] max-wide:bottom-auto max-wide:items-center max-wide:p-0">
         <Readout />
         <SoundToggle />
       </div>
