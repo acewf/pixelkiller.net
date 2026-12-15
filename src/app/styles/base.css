@@ -31,9 +31,9 @@
 /* --------------------------------------------------------------- utilities -- */
 @utility shell {
   width: 100%;
-  max-width: 1360px;
+  max-width: var(--pk-shell-max);
   margin-inline: auto;
-  padding-inline: clamp(16px, 4vw, 48px);
+  padding-inline: var(--pk-shell-pad);
 }
 
 @utility section-y {
