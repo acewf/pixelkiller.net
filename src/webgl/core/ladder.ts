@@ -48,8 +48,9 @@ export const TRIAL_GAIN = 0.8;
 /**
  * An interval longer than this (ms) is a late frame: a dropped frame at 60 Hz, and still
  * a clear stutter at 120 Hz (where a normal frame is 8.3 ms), so it is absolute, not a multiple of the cadence.
+ * Half a millisecond over 25: a steady 40 Hz, and three refreshes of a 120 Hz panel, are 25 ms give or take the timer.
  */
-export const LATE_FRAME_MS = 25;
+export const LATE_FRAME_MS = 25.5;
 /** This share of late frames is visible stutter even when the median is perfect (a phone: 85% at 16.7, 15% at 33-50). */
 export const LATE_SHARE_LIMIT = 0.12;
 /** A trial is also kept when it cuts the late share to this fraction of what it was, or less (a third fewer). */
@@ -136,7 +137,8 @@ export interface Ladder {
 /**
  * True when "trial" was earned by late frames alone (the cadence is not what is slow). Those windows are chosen for
  * being bad, so the next one is usually calmer whatever the ladder does (a fling ends mid-trial); a late-share
- * trial therefore needs two bad windows in a row, and runs at most once per ladder (kept or put back).
+ * trial therefore needs two bad windows in a row, and runs at most once per ladder (kept or put back). Heavy jank
+ * (unsteady and slow on average) needs the two windows too, and may be tried again only after a step that was kept.
  */
 const lateDriven = (intervalsMs: readonly number[]) =>
   !(steadyCadence(intervalsMs) && median(intervalsMs) > TRIAL_INTERVAL_MS);
@@ -182,8 +184,10 @@ export function createLadder(): Ladder {
         lateStreak = false;
         if (heavy) {
           // Heavy jank: kept when a third of the late frames are gone, or the frames come a fifth sooner on average (a
-          // slow device, whose every frame is late at either level). Put back otherwise, and not tried again.
-          if (late > lateBefore * TRIAL_LATE_GAIN && mean(intervals) > meanBefore * TRIAL_GAIN) {
+          // slow device, whose every frame is late at either level). Put back otherwise, and not tried again. With no
+          // late frame to lose (a variable-refresh panel wandering between 17 and 24 ms), only the average can keep it.
+          const fewerLate = lateBefore > 0 && late <= lateBefore * TRIAL_LATE_GAIN;
+          if (!fewerLate && mean(intervals) > meanBefore * TRIAL_GAIN) {
             lateSpent = true;
             return "up";
           }
@@ -208,7 +212,9 @@ export function createLadder(): Ladder {
         const byLate = lateDriven(intervals);
         const heavy = heavyJank(intervals);
         if (exhausted || (byLate && lateSpent)) return "hold";
-        if (byLate && !heavy && !lateStreak) {
+        // Two bad windows in a row, heavy or not: one bad window is as often followed by a calmer one whatever the
+        // ladder does, and a trial judged against it would be kept for nothing.
+        if (byLate && !lateStreak) {
           lateStreak = true;
           return "hold";
         }

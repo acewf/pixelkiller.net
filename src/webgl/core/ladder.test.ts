@@ -256,8 +256,9 @@ describe("ladder", () => {
 describe("heavy jank is a trial", () => {
   const jank = (share: number, ms = 33.3, moved = false) => (i: number): LadderSample => ({ interval: (i % 10) / 10 < share ? ms / 1000 : 0.0167, cpu: 2, gpu: null, moved });
 
-  it("steps down at once, and puts the level back when the late frames stay", () => {
+  it("steps down on the second bad window, and puts the level back when the late frames stay", () => {
     const ladder = createLadder();
+    expect(feed(ladder, jank(0.4))).toBe("hold");
     expect(feed(ladder, jank(0.4))).toBe("down");
     expect(ladder.trialing).toBe(true);
     expect(feed(ladder, jank(0.4))).toBe("up");
@@ -268,22 +269,47 @@ describe("heavy jank is a trial", () => {
 
   it("puts the level back when the late frames fall by less than a third", () => {
     const ladder = createLadder();
+    expect(feed(ladder, jank(0.4))).toBe("hold");
     expect(feed(ladder, jank(0.4))).toBe("down");
     expect(feed(ladder, jank(0.3))).toBe("up");
   });
 
   it("keeps the step when a third of the late frames are gone, and may then try the next", () => {
     const ladder = createLadder();
+    expect(feed(ladder, jank(0.7))).toBe("hold");
     expect(feed(ladder, jank(0.7))).toBe("down");
-    // Kept (0.7 to 0.4), and still heavy: the next level is tried from the same window.
+    // Kept (0.7 to 0.4), and still heavy: the next level is tried once a second window says so too.
+    expect(feed(ladder, jank(0.4))).toBe("hold");
+    expect(ladder.trialing).toBe(false);
     expect(feed(ladder, jank(0.4))).toBe("down");
     expect(feed(ladder, jank(0.4))).toBe("up");
   });
 
   it("keeps the step on a slow device whose frames all stay late but come a fifth sooner", () => {
     const ladder = createLadder();
+    expect(feed(ladder, (i) => ({ interval: i % 2 ? 0.05 : 0.09, cpu: 2, gpu: null }))).toBe("hold");
     expect(feed(ladder, (i) => ({ interval: i % 2 ? 0.05 : 0.09, cpu: 2, gpu: null }))).toBe("down");
     expect(feed(ladder, (i) => ({ interval: i % 2 ? 0.034 : 0.05, cpu: 2, gpu: null }), false)).toBe("hold");
+    expect(ladder.trialing).toBe(false);
+  });
+
+  it("does not ratchet down on a variable-refresh cadence with no late frame: one trial, put back, no second", () => {
+    // 17 and 24 ms in turn: unsteady, 20.5 ms on average, and not one frame late, so there are no late frames to lose.
+    const vrr = (i: number): LadderSample => ({ interval: i % 2 ? 0.017 : 0.024, cpu: 2, gpu: null });
+    const ladder = createLadder();
+    expect(feed(ladder, vrr)).toBe("hold");
+    expect(feed(ladder, vrr)).toBe("down");
+    expect(feed(ladder, vrr)).toBe("up");
+    for (let n = 0; n < 4; n++) expect(feed(ladder, vrr)).toBe("hold");
+    expect(ladder.trialing).toBe(false);
+  });
+
+  it("does not start a heavy trial from one bad window followed by a calm one", () => {
+    const ladder = createLadder();
+    expect(feed(ladder, jank(0.4))).toBe("hold");
+    expect(feed(ladder, jank(0))).toBe("hold");
+    expect(feed(ladder, jank(0.4))).toBe("hold");
+    expect(ladder.trialing).toBe(false);
   });
 });
 
@@ -299,7 +325,9 @@ describe("scroll activity", () => {
 
   it("counts a window as scrolling only when the page moved in more than half its frames", () => {
     const ladder = createLadder();
-    expect(feed(ladder, (i) => ({ ...jank(0.4, false)(i), moved: i % 2 === 0 }))).toBe("down");
+    const half = (i: number) => ({ ...jank(0.4, false)(i), moved: i % 2 === 0 });
+    expect(feed(ladder, half)).toBe("hold");
+    expect(feed(ladder, half)).toBe("down");
   });
 
   it("still steps down while scrolling when the frames' cost says so", () => {
@@ -309,6 +337,7 @@ describe("scroll activity", () => {
 
   it("does not judge a pending trial on a scrolling window", () => {
     const ladder = createLadder();
+    expect(feed(ladder, jank(0.4, false))).toBe("hold");
     expect(feed(ladder, jank(0.4, false))).toBe("down");
     expect(feed(ladder, jank(0.4, true))).toBe("hold");
     expect(ladder.trialing).toBe(true);
