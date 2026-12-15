@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { career } from "../../content/career";
-import { ALIVE, clamp01, hAt, hSpan, wAt, type Extent } from "./build";
-import { MORPH_SECONDS, stepMorph, tableAngle } from "./leo-burnett";
+import { ALIVE, clamp01, cubeTimes, hAt, hSpan, stages, wAt, type Extent } from "./build";
+import { makeCamera, project, viewFor } from "./camera";
+import { createEra, leoBurnettVoxels, MORPH_SECONDS, stepMorph, stickerShow, tableAngle, toScreen } from "./leo-burnett";
+import type { EraFrame, EraPiece, Vox } from "./types";
+import { STRIDE } from "./voxels";
 
 /** Work laid out as shipped (as build.test.ts lays it out): each era a screen tall plus a row, then its corridor. */
 function layout(vh: number, narrow: boolean): Extent[] {
@@ -107,5 +110,119 @@ describe("Leo Burnett: the morph", () => {
   it("finishes at once only when a jump lands mid-hand-over", () => {
     expect(stepMorph(0.4, 1, 0.016, ALIVE)).toBe(1);
     expect(stepMorph(0.4, 0, 0.016, 0.2)).toBe(0);
+  });
+});
+
+describe("Leo Burnett: the stickers", () => {
+  it("are whole at rest and gone while the morph's cubes are in the air", () => {
+    expect(stickerShow(0)).toBe(1);
+    expect(stickerShow(1)).toBe(1);
+    for (let k = 8; k <= 92; k++) expect(stickerShow(k / 100), `at ${k}%`).toBe(0);
+    // They pop off as the first cubes let go and back on as the last land, never jumping.
+    for (let k = 0; k < 100; k++) expect(Math.abs(stickerShow((k + 1) / 100) - stickerShow(k / 100))).toBeLessThan(0.3);
+  });
+
+  it("are placed with the camera's own projection, without allocating", () => {
+    for (const [w, h, yaw, pitch] of [
+      [1440, 900, -30, 22],
+      [390, 844, -30, 28],
+      [820, 1180, -12, 30],
+    ]) {
+      const view = viewFor(w, h);
+      const cam = makeCamera({ yaw, pitch, zoom: 0.97, tz: 0, tx: 0.73, ty: -0.1 }, view);
+      for (const [x, y, z] of [
+        [2.4, 1.6, -2.2],
+        [-2.9, 0.9, 1.2],
+        [2.3, 0.06, 0],
+        [-1.4, 1.05, 0.5],
+      ]) {
+        const want = project(cam, view, x, y, z);
+        const got = toScreen(cam, view, x, y, z);
+        expect(got.x).toBeCloseTo(want.x, 6);
+        expect(got.y).toBeCloseTo(want.y, 6);
+        expect(got.s).toBeCloseTo(want.s, 6);
+      }
+    }
+    const view = viewFor(1440, 900);
+    const cam = makeCamera({ yaw: -30, pitch: 22, zoom: 1, tz: 0 }, view);
+    expect(toScreen(cam, view, 0, 0, 0)).toBe(toScreen(cam, view, 1, 1, 1));
+  });
+});
+
+describe("Leo Burnett: the morph's cubes", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** A product cut as the model's would be: n pieces round the table, each in one floor cell. */
+  const pieces = (n: number, part: string, colour: [number, number, number], r0: number): EraPiece[] =>
+    Array.from({ length: n }, (_, i) => {
+      const a = (i / n) * Math.PI * 2;
+      const r = r0 * (0.3 + 0.7 * ((i * 7) % 11) / 10);
+      return { pos: [r * Math.cos(a), 0.3, r * 0.4 * Math.sin(a)], size: [0.1, 0.1, 0.1], color: colour, part, shape: "box" };
+    });
+  const cut = [pieces(72, "turntable", [0.05, 0.05, 0.05], 2.1), pieces(144, "trainer", [0.9, 0.9, 0.9], 1.2), pieces(144, "car", [1, 0.24, 0.55], 1.4)];
+  const frame = (progress: number, real: number): EraFrame => ({
+    w: 1,
+    stages: stages(1),
+    progress,
+    time: 0,
+    dt: real,
+    real,
+    still: false,
+    quality: 2,
+    pointer: [0, 0, 0],
+    cursor: [-1, 0],
+    narrow: false,
+  });
+  const mid = (progress: number) => {
+    vi.stubGlobal("document", { getElementById: () => null });
+    const era = createEra();
+    era.toy!("car");
+    era.update(frame(progress, MORPH_SECONDS * 0.5));
+    return era;
+  };
+
+  it("fly every product piece of the trainer into one of the car, turned with the table, each in one colour", () => {
+    const era = mid(0.3);
+    const { angle } = era.debug!() as { angle: number };
+    expect(angle).toBeGreaterThan(0.1);
+    const thrown = era.burst!(cut);
+    expect(thrown.count).toBe(144);
+    expect(thrown.h).toBeCloseTo(0.5, 6);
+    // The pieces as they were flown before the cache: the products of leoBurnettVoxels, turned by the table's angle.
+    const [a, b] = leoBurnettVoxels(false, cut);
+    const from = a.findIndex((v) => v.part === "trainer");
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const turn = (v: Vox): [number, number, number] => [c * v.p[0] - s * v.p[2], v.p[1], s * v.p[0] + c * v.p[2]];
+    for (let k = 0; k < thrown.count; k++) {
+      const o = k * STRIDE;
+      const pa = turn(a[from + k]);
+      const pb = turn(b[from + k]);
+      expect([...thrown.data.subarray(o, o + 3)].map((n) => +n.toFixed(4))).toEqual(pa.map((n) => +n.toFixed(4)));
+      expect([...thrown.data.subarray(o + 6, o + 9)].map((n) => +n.toFixed(4))).toEqual(pb.map((n) => +n.toFixed(4)));
+      // One flight colour from let-go to landing: the trainer piece's.
+      expect([...thrown.data.subarray(o + 18, o + 21)]).toEqual([...thrown.data.subarray(o + 15, o + 18)]);
+      expect([...thrown.data.subarray(o + 15, o + 18)].map((n) => +n.toFixed(5))).toEqual(a[from + k].f.map((n) => +n.toFixed(5)));
+      const [t0, t1] = cubeTimes([pa[0], pa[2]], [pb[0], pb[2]]);
+      expect(thrown.data[o + 28]).toBeCloseTo(t0, 5);
+      expect(thrown.data[o + 29]).toBeCloseTo(t1, 5);
+    }
+  });
+
+  it("are made once per cut, and only turned again when the table turns", () => {
+    const era = mid(0.3);
+    const first = era.burst!(cut);
+    const data = first.data;
+    const snapshot = Float32Array.from(data);
+    expect(era.burst!(cut).data).toBe(data);
+    expect(Float32Array.from(data)).toEqual(snapshot);
+    era.update(frame(0.32, 0.01));
+    const turned = era.burst!(cut);
+    expect(turned.data).toBe(data);
+    expect(turned.data[0]).not.toBeCloseTo(snapshot[0], 4);
+    // Back where it was: the same cubes as before, turned from the same pieces.
+    era.update(frame(0.3, 0.01));
+    const back = era.burst!(cut);
+    for (let k = 0; k < back.count * STRIDE; k++) if (k % STRIDE !== 28 && k % STRIDE !== 29) expect(back.data[k]).toBeCloseTo(snapshot[k], 4);
   });
 });

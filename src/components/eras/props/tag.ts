@@ -24,6 +24,8 @@ export interface Tag {
   set(html: string): void;
   /** Places its left edge at x, kept inside the viewport and clear of the rail at the right. */
   place(x: number, y: number, alpha: number, viewportWidth: number, narrow: boolean): void;
+  /** Its width in CSS px, as measured when its text was last set (0 before). */
+  readonly width: number;
   colour(edge: string): void;
   hide(): void;
   dispose(): void;
@@ -49,6 +51,9 @@ export function createTag(layer: HTMLElement, edge: string, look: { bright?: str
     },
     place(x, y, alpha, viewportWidth, narrow) {
       put(node, Math.max(8, Math.min(x, viewportWidth - width - (narrow ? 10 : 64))), y, alpha);
+    },
+    get width() {
+      return width;
     },
     colour: (c) => node.style.setProperty("--tc", c),
     hide: () => put(node, 0, 0, 0),
