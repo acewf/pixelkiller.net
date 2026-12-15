@@ -678,6 +678,16 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
       animation-range: entry 0% cover 35%;
     }
   }
+
+  /* From 900px the plate is lifted by half its height (`translate-y-[-50%]`, EraSection), which a view timeline does not
+     see: read on its box as laid out, the fade ended only once the plate stood at mid-screen, so it was still a third
+     clear (an olive table, a khaki trainer) with the era's title wholly on screen. It ends where the plate as drawn is
+     wholly on screen: half its height into the entry of the box as laid out. */
+  @media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
+    .pk-plate {
+      animation-range: entry 0% entry 50%;
+    }
+  }
 }
 
 @keyframes pk-plate {
