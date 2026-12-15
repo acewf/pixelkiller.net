@@ -22,6 +22,7 @@
  */
 import { career, type ChapterId } from "@/content/career";
 import { chromeState } from "@/components/chrome/chromeState";
+import { frameScrollY } from "@/motion/frame";
 import { backClock, KILL_EVENT, type KillDetail } from "@/motion/kill";
 import { eraCrossfade, kill as killTokens } from "@/motion/tokens";
 import { RAMP_INSET, type Rgb } from "@/theme/eras";
@@ -92,8 +93,11 @@ const POINTER_FOLLOW = 0.12;
 const NEAR = 1.5;
 /** Builds are reported to the chrome to this step. */
 const BUILD_STEP = 100;
-/** The elements of an era's header that take its build as `--w`, scrubbed (eras.css, at `@property --w`). */
-const W_MARKS = ".pk-era__title, .pk-era__chip, .pk-adstrip, .pk-toy";
+/**
+ * The elements of an era's header that take its build as `--w` (eras.css, at `@property --w`): scrubbed from 900 px up;
+ * below it they take the header's state (`data-built` on `.pk-era__head`), which eras.css lists the same way.
+ */
+export const W_MARKS = ".pk-era__title, .pk-era__chip, .pk-adstrip, .pk-toy";
 /** The build from which an era's rows show their accents (`data-built`): half way, where its object starts to land. */
 const BUILT_AT = 0.5;
 /** A docked light era's band: the whole canvas lies past its dawn and before its dusk, on its own ground. */
@@ -168,6 +172,8 @@ interface Slot {
   written: string;
   /** The rows' state as last written (`data-built`), null before the first frame. */
   built: boolean | null;
+  /** The header's state as last written (`data-built` on `.pk-era__head`, below 900 px), null before it is. */
+  headBuilt: boolean | null;
 }
 
 type Lod = "hi" | "lo";
@@ -268,6 +274,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         marks: [...(env.sections[i]?.querySelectorAll<HTMLElement>(W_MARKS) ?? [])],
         written: "",
         built: null,
+        headBuilt: null,
       }));
       const datumColours = eraColours(null);
       /** The docked era, and its place among the light eras (-1 for a dark one). */
@@ -782,7 +789,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const clearOf = (narrow: boolean, box: SlotRect | null) => (y: number) => {
         if (!narrow) return 1;
         if (box) return ss(box.top - 8, box.top + 28, y) * (1 - ss(box.top + box.height - 28, box.top + box.height + 8, y));
-        const sy = window.scrollY;
+        const sy = lastY;
         let u = 0;
         for (const [a, b] of runs) u = Math.max(u, ss(a - sy - 56, a - sy + 8, y + 40) * (1 - ss(b - sy - 8, b - sy + 56, y + 40)));
         return 1 - u;
@@ -805,7 +812,10 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const nowMs = performance.now();
         const real = Math.min(0.25, Math.max(0, (nowMs - lastReal) / 1000));
         lastReal = nowMs;
-        const sy = (lastY = window.scrollY);
+        // The scroll, read once for the frame and before anything in it is written (motion/frame): every layout read
+        // below (the slots, the modules' rows) comes before this frame's first write, and the chrome's readers that
+        // run after it share the number rather than restyle the page again.
+        const sy = (lastY = frameScrollY());
         const c = sy + vh / 2;
         const fs = fold.at(sy, vh, view, still || !!fixed);
         let more = fs.easing;
@@ -868,7 +878,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const ramp = fixedLight >= 0 ? fixedLight : (light?.index ?? 0);
         lit = light?.index ?? -1;
         const cursor = [pointer.x, pointer.y] as const;
-        const base = { time: f.time, dt: still ? 0 : dt, real, still, quality, pointer: [0, 0, 0] as const, cursor, narrow };
+        const base = { time: f.time, dt: still ? 0 : dt, real, still, quality, pointer: [0, 0, 0] as const, cursor, narrow, y: sy };
 
         gl.viewport(0, 0, width, height);
         gl.enable(gl.DEPTH_TEST);
@@ -1089,10 +1099,12 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
 
         gl.bindVertexArray(null);
 
-        // Props: what stands on the floor, from the era's own picture, seen only in its slot below 900 px.
+        // Props: what stands on the floor, from the era's own picture, seen only in its slot below 900 px. The slots are
+        // read before any prop is written: a read after a write would lay the page out again mid-frame.
+        const boxes = slots.map((s, i) => (narrow && shownProps.some((p) => p.slot === s) ? slotBox(i + 1) : null));
         slots.forEach((s, i) => {
           const shown = shownProps.find((p) => p.slot === s);
-          if (shown) s.props!.place(shown.cam, shown.view, shown.frame, shown.alpha, clearOf(narrow, narrow ? slotBox(i + 1) : null));
+          if (shown) s.props!.place(shown.cam, shown.view, shown.frame, shown.alpha, clearOf(narrow, boxes[i]));
           else s.props?.hide();
         });
         shownProps = [];
@@ -1105,6 +1117,12 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         // off screen above would move what the visitor is reading (a deep link lands, and stays, where it landed); and
         // a build falls while its header is far above, and on a phone rises while it is still below, frames of layout
         // nobody sees. Docked, the page's own `--w` (1) stands, and the chrome reports no builds.
+        // Below 900 px the header steps as the rows do: a scrubbed title was restyled, re-laid out and re-rastered on
+        // every frame of a build (its font axes, stroke, shadows and glow), the frames a phone dropped while scrolling.
+        // There the header takes the same state as its rows (`data-built` on `.pk-era__head`; eras.css eases `--w` into
+        // its marks), written while the header is on screen or up to two screens below, where it steps unseen before it
+        // comes in, and never while it is above (a title re-laid out there would move what the visitor is reading).
+        const stepped = phone();
         slots.forEach((s, i) => {
           if (fixed || !s.marks.length) return;
           const built = wNow[i] >= BUILT_AT;
@@ -1114,6 +1132,19 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           if (near && built !== s.built) {
             s.built = built;
             s.el.dataset.built = built ? "1" : "0";
+          }
+          if (stepped) {
+            // A scrub written from 900 px up (a window narrowed, a tablet turned) would hold the marks over the state.
+            if (s.written) {
+              s.written = "";
+              for (const el of s.marks) el.style.removeProperty("--w");
+            }
+            const ahead = s.headExt.bot > sy - 0.1 * vh && s.headExt.top < sy + 2 * vh;
+            if (s.head && ahead && built !== s.headBuilt) {
+              s.headBuilt = built;
+              s.head.dataset.built = built ? "1" : "0";
+            }
+            return;
           }
           const v = wNow[i].toFixed(2);
           const onScreen = s.headExt.bot > sy - 0.1 * vh && s.headExt.top < sy + 1.1 * vh;
@@ -1232,6 +1263,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           s.props?.dispose();
           for (const el of s.marks) el.style.removeProperty("--w");
           if (s.built !== null) delete s.el.dataset.built;
+          if (s.headBuilt !== null && s.head) delete s.head.dataset.built;
         }
         markLight(-1);
         chromeState.setBuilds(null);

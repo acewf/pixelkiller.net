@@ -175,7 +175,7 @@ describe("Leo Burnett: the stickers", () => {
       vi.stubGlobal("document", { getElementById: () => null });
       const era = createEra();
       const at = (w: number, real = 0.1) =>
-        era.update({ w, stages: stages(w), progress, time: 0, dt: real, real, still: false, quality: 2, pointer: [0, 0, 0], cursor: [-1, 0], narrow });
+        era.update({ w, stages: stages(w), progress, time: 0, dt: real, real, still: false, quality: 2, pointer: [0, 0, 0], cursor: [-1, 0], narrow, y: 0 });
       const state = () => era.debug!() as { morph: number; stickers: number };
       // The director bends its build below 900 px to land as the slot is wholly on screen.
       expect(era.landsInSlot).toBe(true);
@@ -239,6 +239,7 @@ describe("Leo Burnett: the morph's cubes", () => {
     pointer: [0, 0, 0],
     cursor: [-1, 0],
     narrow: false,
+    y: 0,
   });
   const mid = (progress: number) => {
     vi.stubGlobal("document", { getElementById: () => null });

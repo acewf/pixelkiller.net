@@ -112,10 +112,11 @@ html[data-tier="css"] {
 /* An era's build, 0..1. Registered and not inherited: 1 wherever nothing sets it (a docked page, the css tier, reduced
    motion), and a change restyles the element it is set on, not the section under it (on a phone a section's restyle,
    some 290 elements, was 6 to 14 ms on every frame of a build). It reaches the accents two ways:
-   - scrubbed with the scroll, written by the era stage (eras/director) on the header's own elements, the title, the
-     chip, the ad strip and the toy, and passed down inside them;
+   - from 900px up, scrubbed with the scroll, written by the era stage (eras/director) on the header's own elements, the
+     title, the chip, the ad strip and the toy (its `W_MARKS`), and passed down inside them;
    - as a state, on the rows: 0 while the section is `data-built="0"`, eased to 1 when its build passes half way, so a
-     scroll frame never repaints a list of rows. The stage sets it only while the section is near the screen. */
+     scroll frame never repaints a list of rows. The stage sets it only while the section is near the screen. Below
+     900px the header takes the same state (`data-built` on `.pk-era__head`, below). */
 @property --w {
   syntax: "<number>";
   inherits: false;
@@ -143,6 +144,26 @@ html[data-tier="css"] {
 /* Eased only near the screen (EraInView): a section far off takes its state at once, with no frames. */
 @media (prefers-reduced-motion: no-preference) {
   .pk-era[data-inview="1"] .pk-row {
+    transition: --w var(--pk-dur-3) var(--pk-ease-out);
+  }
+}
+
+/* Below 900px the header's accents step too, with the rows: scrubbed, a title's font axes, stroke, shadows and glow
+   restyled, re-laid out and re-rastered it on every frame of a build, the frames a phone dropped while scrolling. The
+   stage writes the header's state (eras/director) while it is on screen or ahead of it; its marks take `--w` from it,
+   unbuilt until the era's object lands, then eased to built. Screen only: a page printed mid-build prints built. */
+@media screen and (max-width: 899.98px) {
+  .pk-era__head[data-built="0"] {
+    --w: 0;
+  }
+
+  .pk-era__head :is(.pk-era__title, .pk-era__chip, .pk-adstrip, .pk-toy) {
+    --w: inherit;
+  }
+}
+
+@media screen and (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+  .pk-era[data-inview="1"] .pk-era__head {
     transition: --w var(--pk-dur-3) var(--pk-ease-out);
   }
 }
