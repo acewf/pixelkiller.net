@@ -386,9 +386,10 @@ html:is([data-tier="css"], [data-gl="off"]) .pk-stage {
   display: none;
 }
 
-/* The hero by its css hero as well as its id: the hic snapshot's copy drops ids (htmlStage.ts), and a copied hero that kept
-   its ground would cover the copied cube under it. */
-html:not([data-tier="css"], [data-gl="off"]) :is(#top, section:has(> .css-hero)) {
+/* The hero by its class as well as its id: the hic snapshot's copy drops ids (htmlStage.ts), and a copied hero that kept
+   its ground would cover the copied cube under it. (Not `section:has(> .css-hero)`: every section was tested for it, so
+   a change among Work's children re-checked Work.) */
+html:not([data-tier="css"], [data-gl="off"]) :is(#top, .pk-hero) {
   background-color: transparent;
 }
 
