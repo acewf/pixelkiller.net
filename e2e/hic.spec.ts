@@ -83,7 +83,8 @@ async function boot(page: Page, url = "/", enhancer = "hic") {
     watch();
   });
   await page.goto(url);
-  await page.waitForFunction((kind) => document.documentElement.dataset.enhancer === kind && !!document.querySelector("canvas.pk-curtain"), enhancer);
+  // The curtain registered (`data-curtain`), not merely in the page: its canvas is appended a few frames earlier.
+  await page.waitForFunction((kind) => document.documentElement.dataset.enhancer === kind && document.documentElement.dataset.curtain === "ready", enhancer);
 }
 
 /** What the recorder notes about each copy of the page the stage lays out inside its canvas. */

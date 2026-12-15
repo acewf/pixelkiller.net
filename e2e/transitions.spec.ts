@@ -71,9 +71,11 @@ async function boot(page: Page, url = "/") {
     loop();
   });
   await page.goto(path(url));
+  // Settled: the css tier's wipe, or the curtain registered (`data-curtain`). Its canvas is in the page a few frames
+  // earlier, and a navigation before the curtain is registered is a cut (transition.ts registerCurtain).
   await page.waitForFunction(() => {
     const kind = document.documentElement.dataset.enhancer;
-    return kind === "css" || (!!kind && !!document.querySelector("canvas.pk-curtain"));
+    return kind === "css" || (!!kind && document.documentElement.dataset.curtain === "ready");
   });
   // A page whose tier was corrected navigates as a document until its next load: start from a settled one.
   const mismatch = () =>
@@ -85,7 +87,7 @@ async function boot(page: Page, url = "/") {
     await page.reload();
     await page.waitForFunction(() => {
       const kind = document.documentElement.dataset.enhancer;
-      return kind === "css" || (!!kind && !!document.querySelector("canvas.pk-curtain"));
+      return kind === "css" || (!!kind && document.documentElement.dataset.curtain === "ready");
     });
   }
   return enhancer(page);
