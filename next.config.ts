@@ -18,6 +18,13 @@ const nextConfig: NextConfig = {
     // node_modules/next/dist/docs/app/api-reference/config/next-config-js/inlineCss.md
     inlineCss: true,
   },
+  // Next's client entry (next/dist/esm/client/app-globals.js) imports this module for every page: shims for browsers
+  // older than Next's own supported floor (Chrome 111, Safari 16.4), all native there but URL.canParse, which
+  // Lighthouse flags as legacy JavaScript. Turbopack matches the import's literal request, so src/lib/polyfills.ts (the
+  // canParse shim alone) loads in its place. src/lib/polyfills.test.ts fails if a Next upgrade changes the import.
+  turbopack: {
+    resolveAlias: { "../build/polyfills/polyfill-module": "./src/lib/polyfills.ts" },
+  },
   // The old portfolio lived at /projects. That history is now the Work section,
   // so inbound links land there instead of on a 404.
   async redirects() {
