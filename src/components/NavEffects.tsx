@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 const SCROLLED_AFTER = 40;
 
 /**
- * The header's two scroll behaviours, as one scroll handler: `data-scrolled`
+ * The header's two scroll behaviours, as one scroll handler that reads no layout: `data-scrolled`
  * on the header once the page is 40 px down (the hairline and veil), and a 6 px
  * accent square that slides under the link of the section being read. It sits
  * inside the desktop <nav>, which must be `position: relative`.
@@ -23,21 +23,39 @@ export function NavEffects() {
       .map((a) => ({ a, id: a.getAttribute("href")?.split("#")[1] ?? "" }))
       .filter(({ id }) => id);
 
+    // Where each section starts in the document and where each link sits in the nav, measured when layout changes (a
+    // ResizeObserver's callback runs after layout, so its reads are free) and never on a scroll frame: there a rect read
+    // would force the layout of whatever the stages just wrote (a tag's text, a build) before the frame could paint.
+    let tops: number[] = [];
+    let xs: (number | null)[] = [];
+    const measure = () => {
+      const y = window.scrollY;
+      const left = nav.getBoundingClientRect().left;
+      tops = links.map(({ id }) => {
+        const section = document.getElementById(id);
+        return section ? section.getBoundingClientRect().top + y : Infinity;
+      });
+      xs = links.map(({ a }) => {
+        const box = a.getBoundingClientRect();
+        return box.width > 0 ? box.left - left : null;
+      });
+    };
+
     let frame = 0;
     const update = () => {
       frame = 0;
-      header.toggleAttribute("data-scrolled", window.scrollY > SCROLLED_AFTER);
+      const y = window.scrollY;
+      header.toggleAttribute("data-scrolled", y > SCROLLED_AFTER);
 
       // The last section whose top has passed 40% of the viewport is the one being read.
-      let active: (typeof links)[number] | null = null;
-      for (const link of links) {
-        const section = document.getElementById(link.id);
-        if (section && section.getBoundingClientRect().top <= window.innerHeight * 0.4) active = link;
-      }
-      const box = active?.a.getBoundingClientRect();
-      const navBox = nav.getBoundingClientRect();
-      if (active && box && box.width > 0) {
-        el.style.setProperty("--x", `${box.left - navBox.left}px`);
+      const line = y + window.innerHeight * 0.4;
+      let active = -1;
+      tops.forEach((top, i) => {
+        if (top <= line) active = i;
+      });
+      const x = active >= 0 ? xs[active] : null;
+      if (x !== null && x !== undefined) {
+        el.style.setProperty("--x", `${x}px`);
         el.toggleAttribute("data-on", true);
         // Place it with no slide the first time, then let moves travel.
         requestAnimationFrame(() => el.toggleAttribute("data-ready", true));
@@ -49,14 +67,25 @@ export function NavEffects() {
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
     };
+    const remeasure = () => {
+      measure();
+      schedule();
+    };
 
+    // Anything above a section that changes height moves it, and changes the body's height too; the nav's own box moves
+    // its links. Each observation starts with one callback, which takes the first measure.
+    const sizes = new ResizeObserver(remeasure);
+    sizes.observe(document.body);
+    sizes.observe(nav);
+    measure();
     update();
     window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    document.fonts?.ready.then(schedule);
+    window.addEventListener("resize", remeasure);
+    document.fonts?.ready.then(remeasure);
     return () => {
+      sizes.disconnect();
       window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
+      window.removeEventListener("resize", remeasure);
       if (frame) cancelAnimationFrame(frame);
     };
   }, []);

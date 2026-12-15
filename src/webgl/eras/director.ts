@@ -75,7 +75,9 @@ const SAMPLES_AT: Record<QualityLevel, number> = { 2: 4, 1: 0, 0: 0 };
  * Below 900 px the scene is a slot of the page, not a backdrop: it is drawn at the phone's own resolution (up to 2.5),
  * multisampled at Q2 and Q1, with the models' full detail until Q0 (scene/handoff `MOBILE_DPR`, `MOBILE_SAMPLES`).
  */
-const phone = () => window.innerWidth < NARROW;
+/** Below 900 px, from a media query the browser keeps current: `innerWidth`, read on every frame, forced a style recalc. */
+let narrowQuery: MediaQueryList | null = null;
+const phone = () => (narrowQuery ??= window.matchMedia(`(width < ${NARROW}px)`)).matches;
 const dprAt = (q: QualityLevel) => (phone() ? MOBILE_DPR : DPR_AT)[q];
 const samplesAt = (q: QualityLevel) => (phone() ? MOBILE_SAMPLES : SAMPLES_AT)[q];
 /** The models' level of detail at a quality: the low one below Q2, or on a phone at Q0 only. */
