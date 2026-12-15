@@ -83,8 +83,9 @@ export function stepMorph(x: number, target: number, real: number, w: number, ea
  * shows past a segment's edge: the segments' edges are smoothed toward it, so a tile meets the platter without steps.
  */
 const PLATTER = 0.058;
-/** The rim's outer radius (the model's), where the table stands on the floor. */
+/** The rim's outer radius (the model's), where the table stands on the floor, and a point just inside its outer edge. */
 const RIM = 2.3;
+const RIM_EDGE = 2.28;
 
 const HEAD = /* glsl */ `
 uniform float uAng, uMorph;
@@ -96,9 +97,10 @@ float pkShadowAt(vec2 l, vec2 ax){ vec2 q = abs(l) / ax; q *= q; return 1.0 - sm
  * Two key pools on the floor (one follows the pointer), the grid dimming under them, and the floor going to a matte
  * studio cyclorama toward the horizon. On a light ground the pools are near-white, not yellow on yellow. Where the
  * table stands, the floor round its rim is shaded: a soft ring, and a tight dark line at its foot, present where both
- * the rim's cell on its ray and the floor's own cell are, so the shade comes and goes with the matter and ends where a
- * cut rim ends: gated by the rim's cell alone, it ran on out of the cut edge along the ray, past the floor cell the rim
- * had left. (No comments in the GLSL: they would ship.)
+ * the rim's outer edge on its ray (the mesh is cut cell by cell at each point) and the floor's own cell are, so the
+ * shade comes and goes with the matter and ends where a cut rim ends. Gated by the rim's cell at 2.2 alone, it ran on
+ * out of the cut edge mid hand-over: past the rim's outer edge where a cell line crosses the rim, and along the ray
+ * over the floor cell the rim had left. (No comments in the GLSL: they would ship.)
  */
 const SEEP = /* glsl */ `
     vec2 ka = p - vec2(-2.4, -1.4), kb = p - mix(vec2(2.6, 1.8), uPtr.xy, uPtr.z);
@@ -109,7 +111,7 @@ const SEEP = /* glsl */ `
     float cy = max(smoothstep(7.0, 22.0, vd) * flr, above);
     pkPaint(CYC * (1.0 + 0.5 * smoothstep(30.0, 6.0, vd) * flr), cy * seep * (1.0 - 0.6 * textSide) * (1.0 - 0.8 * under) * dark);
     float foot = max(r - ${RIM}, 0.0);
-    if (foot < 1.4 && rest > 0.0005) pkPaint(vec3(0.0), (0.22 * exp(-foot * foot / 0.18) + 0.3 * exp(-foot / 0.04)) * pkPresent(p * (2.2 / max(r, 2.2)), uVin, uVout) * pkPresent(p, uVin, uVout) * deco * flr);
+    if (foot < 1.4 && rest > 0.0005) pkPaint(vec3(0.0), (0.22 * exp(-foot * foot / 0.18) + 0.3 * exp(-foot / 0.04)) * pkPresent(p * (${RIM_EDGE} / max(r, ${RIM_EDGE})), uVin, uVout) * pkPresent(p, uVin, uVout) * deco * flr);
 `;
 
 /**
