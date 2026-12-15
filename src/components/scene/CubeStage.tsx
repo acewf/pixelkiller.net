@@ -187,37 +187,60 @@ export function CubeStage() {
       };
       window.addEventListener(KILL_EVENT, onKill);
 
-      const toRect = (e: DOMRect, offsetY: number): NdcRect => {
+      const toRect = (e: Pick<DOMRect, "left" | "top" | "right" | "bottom">, offsetY: number): NdcRect => {
         const [x0, y1] = ndc(e.left, e.top + offsetY);
         const [x1, y0] = ndc(e.right, e.bottom + offsetY);
         return { x0, y0, x1, y1 };
       };
-      const boxes = () =>
-        safeElements.map((el) => el.getBoundingClientRect()).filter((e) => e.width > 0 && e.height > 0);
+      // The hero's boxes (where they sit with the page at the top) and its height are measured when one of them, the hero or
+      // the canvas resizes, and when a scene arrives: never on a scroll, where a read forces whatever style and layout the
+      // frame has pending (the #roles spike of round 2).
+      let boxes: { left: number; top: number; right: number; bottom: number }[] = [];
+      let heroHeight = 0;
+      const measure = () => {
+        const y = window.scrollY;
+        boxes = safeElements
+          .map((el) => el.getBoundingClientRect())
+          .filter((e) => e.width > 0 && e.height > 0)
+          .map((e) => ({ left: e.left, top: e.top + y, right: e.right, bottom: e.bottom + y }));
+        heroHeight = hero?.offsetHeight ?? 0;
+      };
 
       // The eyebrow, headline, lead and plan view stay quiet: one zone each, in the canvas's NDC.
       const updateSafeZone = (hidden: boolean) => {
         if (!live?.setSafeZone || !box.width || !box.height) return;
-        live.setSafeZone(hidden ? null : boxes().map((e) => toRect(e, 0)));
+        const y = window.scrollY;
+        live.setSafeZone(hidden ? null : boxes.map((e) => toRect(e, -y)));
       };
       // Where the same boxes sit with the page at the top, for the scene's framing choice.
       const updateFraming = () => {
         if (!live?.setFraming || !box.width || !box.height) return;
-        live.setFraming(boxes().map((e) => toRect(e, window.scrollY)));
+        live.setFraming(boxes.map((e) => toRect(e, 0)));
       };
 
       // The scroll response runs over the hero's own height; past it, or once under 10%
       // of the hero is on screen, the scene is at its end state and the loop parks.
+      /** The end state has been sent with the hero gone and Contact's cube off screen: a scroll changes nothing until one returns. */
+      let parked = false;
       const onScroll = () => {
-        const height = hero?.offsetHeight || box.height;
+        const done = heroGone && !finaleOn;
+        if (done && parked) return;
+        parked = done;
+        const height = heroHeight || box.height;
         const progress = heroGone ? 1 : height > 0 ? Math.min(1, Math.max(0, window.scrollY / height)) : 0;
         live?.setScroll?.(progress, height);
         updateSafeZone(progress >= 1);
         const r = finaleOn && finaleBox ? finaleBox.getBoundingClientRect() : null;
         live?.setFinale?.(r && r.width > 0 && r.height > 0 ? toRect(r, 0) : null);
       };
+      /** The scroll response again after something it reads has changed: a size, the hero or Contact in or out, a scene. */
+      const refresh = () => {
+        parked = false;
+        onScroll();
+      };
+      // An attribute (`data-hidden:invisible`), not an inline style, as the era stage's `data-shown` (director.ts).
       const showCanvas = () => {
-        canvas.style.visibility = heroGone && !finaleOn ? "hidden" : "";
+        canvas.toggleAttribute("data-hidden", heroGone && !finaleOn);
       };
 
       const interactive = (target: EventTarget | null) =>
@@ -315,15 +338,16 @@ export function CubeStage() {
 
       const resizeObserver = new ResizeObserver(() => {
         box = canvas.getBoundingClientRect();
+        measure();
         updateFraming();
-        onScroll();
+        refresh();
       });
       const heroObserver = new IntersectionObserver(
         ([entry]) => {
           heroGone = entry.intersectionRatio < 0.1;
           // In every mode, reduced motion included (its still floor ignores scroll): Work has its own floor.
           showCanvas();
-          onScroll();
+          refresh();
         },
         { threshold: [0, 0.1] },
       );
@@ -331,13 +355,14 @@ export function CubeStage() {
       const finaleObserver = new IntersectionObserver(([entry]) => {
         finaleOn = entry.isIntersecting;
         showCanvas();
-        onScroll();
+        refresh();
       });
       if (finaleBox) {
         finaleObserver.observe(finaleBox);
         resizeObserver.observe(finaleBox);
       }
       resizeObserver.observe(canvas);
+      if (hero) resizeObserver.observe(hero);
       for (const el of safeElements) resizeObserver.observe(el);
 
       window.addEventListener("scroll", onScroll, { passive: true });
@@ -376,8 +401,9 @@ export function CubeStage() {
           if (renderer) {
             renderer.setKilled?.([...chromeState.get().killed]);
             box = canvas.getBoundingClientRect();
+            measure();
             updateFraming();
-            onScroll();
+            refresh();
             if (pointer) {
               const [x, y] = ndc(pointer.x, pointer.y);
               renderer.setPointer?.(x, y, true);
@@ -403,7 +429,7 @@ export function CubeStage() {
         resizeObserver.disconnect();
         heroObserver.disconnect();
         finaleObserver.disconnect();
-        canvas.style.removeProperty("visibility");
+        canvas.removeAttribute("data-hidden");
         stopSkip();
         stopKilled();
         stopCssHero?.();
@@ -467,7 +493,7 @@ export function CubeStage() {
 
   return (
     <>
-      <canvas ref={canvasRef} aria-hidden="true" data-stage="pending" className="pk-stage pointer-events-none fixed inset-0 -z-1 block h-full w-full" />
+      <canvas ref={canvasRef} aria-hidden="true" data-stage="pending" className="pk-stage pointer-events-none data-hidden:invisible fixed inset-0 -z-1 block h-full w-full" />
       {/* Until the scene says, where the cube stands over the era stage's plan (scene/camera.ts); below 900px, at the foot of
           the hero's slot. */}
       <p

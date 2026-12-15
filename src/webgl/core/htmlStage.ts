@@ -157,15 +157,15 @@ export function ditherShare(half: "cover" | "uncover", progress: number): number
  * without them and have them appear afterwards. Resolves at once for a page with neither, or whose scenes are up.
  *
  * The era stage marks itself drawn when it mounts with Work off screen, which is where a home page that is coming back
- * mounts (its scroll is put back after): with Work on screen by now, it is ready once it shows a frame (the director makes
- * it visible then). Otherwise Back assembles the era's text on the bare ground and the scene pops in when the canvas lets go.
+ * mounts (its scroll is put back after): with Work on screen by now, it is ready once it shows a frame (the director marks
+ * it `data-shown` then). Otherwise Back assembles the era's text on the bare ground and the scene pops in when the canvas lets go.
  */
 function cubeReady(): Promise<void> {
   return new Promise((resolve) => {
     const stages = [...document.querySelectorAll<HTMLElement>("canvas.pk-stage, canvas.pk-era-stage")];
     const work = document.getElementById("work")?.getBoundingClientRect();
     const workOnScreen = !!work && work.bottom > 0 && work.top < window.innerHeight;
-    const shown = (s: HTMLElement) => !s.classList.contains("pk-era-stage") || !workOnScreen || s.style.visibility === "visible";
+    const shown = (s: HTMLElement) => !s.classList.contains("pk-era-stage") || !workOnScreen || s.hasAttribute("data-shown");
     const ready = () =>
       stages.every((s) => (s.dataset.drawn !== undefined && shown(s)) || s.dataset.stage === "off" || s.dataset.stage === "lost");
     if (ready()) return resolve();
@@ -176,7 +176,7 @@ function cubeReady(): Promise<void> {
     };
     const watch = new MutationObserver(() => ready() && done());
     const timer = window.setTimeout(done, CUBE_WAIT);
-    for (const s of stages) watch.observe(s, { attributes: true, attributeFilter: ["data-drawn", "data-stage", "style"] });
+    for (const s of stages) watch.observe(s, { attributes: true, attributeFilter: ["data-drawn", "data-stage", "data-shown"] });
   });
 }
 

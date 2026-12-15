@@ -306,10 +306,12 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const wake = () => {
         if (workVisible && !paused) created.invalidate();
       };
+      // An attribute (EraStage's `data-shown:visible`), not an inline style: the dock's plate tests it inside a :has(), and a
+      // :has() that tests `style` is re-checked on every inline style write on the page (has-guard.test).
       const show = () => {
         const on = workVisible && drawnOnce;
-        canvas.style.visibility = on ? "visible" : "hidden";
-        env.props.style.visibility = on ? "visible" : "hidden";
+        canvas.toggleAttribute("data-shown", on);
+        env.props.toggleAttribute("data-shown", on);
       };
       // A light era's section and corridors keep their CSS ground until a frame of it is drawn, and take it back as
       // soon as the stage stops drawing it (Work off screen, another light era nearer, the stage gone).
@@ -1125,8 +1127,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           for (const p of [genericFull, genericSeep, ...slots.flatMap((s) => [s.full, s.seep])]) if (p) gl.deleteProgram(p.p);
           gl.deleteVertexArray(emptyVao);
         }
-        canvas.style.removeProperty("visibility");
-        env.props.style.removeProperty("visibility");
+        canvas.removeAttribute("data-shown");
+        env.props.removeAttribute("data-shown");
       };
 
       show();
