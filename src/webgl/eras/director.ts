@@ -691,12 +691,15 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
        * hand-over starts (centre `c` at its span's start); else from just under the screen, where the arriving section's
        * ground comes in. On a phone an era's text and projects stand between two slots, so the slot left is a screen or
        * more above by then: flown from there, the cloud came down from the top against the scroll; now it rises into its
-       * slot with the page. Decided from the layout, not the frame, so it never flips mid-flight.
+       * slot with the page. Decided from the layout, not the frame, so a scroll never flips it mid-flight; but a slot on
+       * screen now is always where the cloud comes from, so after a jump back onto it (Back, a link) its object lands
+       * there as the hand-over eases home, not under the screen while its slot stands empty.
        */
       const origin = (pair: number, from: SlotRect, to: SlotRect, c: number): SlotRect => {
         const r = (pair < 1 ? heroBox : slots[pair - 1].box)?.getBoundingClientRect();
+        if (!r || (r.bottom > 0 && r.top < vh)) return from;
         const [start] = hSpan(pair > 0 ? slots[pair - 1].ext : null, pair < slots.length ? slots[pair].ext : null, vh);
-        return r && r.bottom + (c - start) < 0 ? { ...to, top: vh + 8 } : from;
+        return r.bottom + (c - start) < 0 ? { ...to, top: vh + 8 } : from;
       };
       /** The slot this frame draws in (null: the whole canvas), its box in device px, and how far in its edge fades. */
       let anchor: SlotRect | null = null;
