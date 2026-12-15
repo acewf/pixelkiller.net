@@ -184,6 +184,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {
   const fence = (check: "complete" | "resolve") => {
     if (pending) gl.deleteSync(pending.sync);
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush(); // WebKit signals a fence only once it has been flushed (program.ts)
     pending = sync ? { sync, check } : null;
   };
   const freeMsaa = () => {
