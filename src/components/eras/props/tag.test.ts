@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { put } from "./tag";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createTag, put } from "./tag";
 
 /** A node whose inline style counts its writes (the vitest environment has no DOM). */
 function node() {
@@ -37,5 +37,67 @@ describe("put", () => {
     put(el, 0, 0, 0);
     put(el, 0, 0, 0);
     expect(writes).toEqual(["transform", "opacity", "visibility"]);
+  });
+});
+
+describe("createTag", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** A tag on a stub page: its text is what its markup says, its width 6 px a letter and 17 px of plate; reads counted. */
+  function stubbed(fonts = { status: "loaded" }) {
+    const page = { reads: 0, text: "" };
+    const el = {
+      className: "",
+      style: { setProperty() {} },
+      set innerHTML(html: string) {
+        page.text = html.replace(/<[^>]*>/g, "");
+      },
+      get textContent() {
+        return page.text;
+      },
+      get offsetWidth() {
+        page.reads++;
+        return page.text.length * 6 + 17;
+      },
+      remove() {},
+    };
+    vi.stubGlobal("document", { createElement: () => el, fonts });
+    return { page, tag: createTag({ append() {} } as unknown as HTMLElement, "#ff3d8b") };
+  }
+
+  it("reads its width from the page only when its count of letters changes", () => {
+    const { page, tag } = stubbed();
+    expect(tag.width).toBe(0);
+    tag.set("Take 01 · <b>Table 000°</b>");
+    expect(tag.width).toBe(137);
+    // A readout that keeps its length (the angle is padded) is as wide: no read, by a caller or near the edge.
+    tag.set("Take 01 · <b>Table 072°</b>");
+    expect(tag.width).toBe(137);
+    tag.place(1000, 0, 1, 1100, false);
+    expect(page.reads).toBe(1);
+    tag.set("Take 01 · <b>Table 072°</b> now");
+    expect(tag.width).toBe(161);
+    expect(page.reads).toBe(2);
+  });
+
+  it("reads again a width read while the page's fonts were loading", () => {
+    const fonts = { status: "loading" };
+    const { page, tag } = stubbed(fonts);
+    tag.set("Take 01");
+    void tag.width;
+    void tag.width;
+    expect(page.reads).toBe(2);
+    fonts.status = "loaded";
+    void tag.width;
+    void tag.width;
+    expect(page.reads).toBe(3);
+  });
+
+  it("does not measure a tag that is hidden, or that cannot reach the edge", () => {
+    const { page, tag } = stubbed();
+    tag.set("Take 01");
+    tag.place(1090, 0, 0, 1100, false);
+    tag.place(100, 0, 1, 1100, false);
+    expect(page.reads).toBe(0);
   });
 });

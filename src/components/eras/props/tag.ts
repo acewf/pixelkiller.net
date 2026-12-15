@@ -24,7 +24,7 @@ export interface Tag {
   set(html: string): void;
   /** Places its left edge at x, kept inside the viewport and clear of the rail at the right. */
   place(x: number, y: number, alpha: number, viewportWidth: number, narrow: boolean): void;
-  /** Its width in CSS px, as measured when its text was last set (0 before). */
+  /** Its width in CSS px (0 before it has text), read from the page only when its count of letters has changed. */
   readonly width: number;
   colour(edge: string): void;
   hide(): void;
@@ -42,16 +42,19 @@ export function createTag(layer: HTMLElement, edge: string, look: { bright?: str
   put(node, 0, 0, 0);
   let html = "";
   let width = 0;
+  /** Its count of letters, and the count its width was read for (-1: read while the page's fonts were loading). */
+  let letters = 0;
+  let read = 0;
   /** No wider than this (px), from its letters alone: the tag's 10 px mono caps advance under 8 px each (eras.css). */
   let bound = 0;
-  /** The text changed since the width was read. */
-  let stale = false;
-  // Reading the width lays the page out, in the middle of a frame, so it is read only when it is needed: by a caller,
-  // or when a tag that shows could reach the edge it is kept inside. A counter's text changes on most frames of a build.
+  // Reading the width lays the page out, in the middle of a frame, so it is read only when it is needed (by a caller,
+  // or when a tag that shows could reach the edge it is kept inside), and only when its count of letters has changed:
+  // its caps are mono, so as many letters are as wide. A counter's text changes on most frames of a build, its length
+  // seldom.
   const measured = () => {
-    if (stale) {
-      stale = false;
+    if (letters !== read) {
       width = node.offsetWidth;
+      read = document.fonts?.status === "loading" ? -1 : letters;
     }
     return width;
   };
@@ -60,8 +63,8 @@ export function createTag(layer: HTMLElement, edge: string, look: { bright?: str
       if (next === html) return;
       html = next;
       node.innerHTML = next;
-      bound = next.replace(/<[^>]*>/g, "").length * 8 + 24;
-      stale = true;
+      letters = node.textContent?.length ?? 0;
+      bound = letters * 8 + 24;
     },
     place(x, y, alpha, viewportWidth, narrow) {
       const edge = viewportWidth - (narrow ? 10 : 64);
