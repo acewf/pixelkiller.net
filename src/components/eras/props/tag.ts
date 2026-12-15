@@ -31,13 +31,17 @@ export interface Tag {
   dispose(): void;
 }
 
-/** A tag's edge colour, and optionally its bright text and its plate (a light era's tag is navy on paper). */
-export function createTag(layer: HTMLElement, edge: string, look: { bright?: string; ground?: string } = {}): Tag {
+/**
+ * A tag's edge colour, and optionally its bright text and its plate (a light era's tag is navy on paper), and whether the
+ * plate is solid (`data-solid`: a plate in a colour far from the ground under it, which at 72% takes that ground in).
+ */
+export function createTag(layer: HTMLElement, edge: string, look: { bright?: string; ground?: string; solid?: boolean } = {}): Tag {
   const node = document.createElement("div");
   node.className = "pk-tag pt-[5px] pr-[7px] pb-[5px] pl-[9px] tracking-[0.1em] whitespace-nowrap uppercase";
   node.style.setProperty("--tc", edge);
   if (look.bright) node.style.setProperty("--th", look.bright);
   if (look.ground) node.style.setProperty("--tb", look.ground);
+  if (look.solid) node.dataset.solid = "";
   layer.append(node);
   put(node, 0, 0, 0);
   let html = "";

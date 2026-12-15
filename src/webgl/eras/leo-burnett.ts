@@ -94,8 +94,10 @@ float pkShadowAt(vec2 l, vec2 ax){ vec2 q = abs(l) / ax; q *= q; return 1.0 - sm
 /**
  * Two key pools on the floor (one follows the pointer), the grid dimming under them, and the floor going to a matte
  * studio cyclorama toward the horizon. On a light ground the pools are near-white, not yellow on yellow. Where the
- * table stands, the floor round its rim is shaded: a soft ring, and a tight dark line at its foot, each present with the
- * rim's own cell, so the shade comes and goes with the matter. (No comments in the GLSL: they would ship.)
+ * table stands, the floor round its rim is shaded: a soft ring, and a tight dark line at its foot, present where both
+ * the rim's cell on its ray and the floor's own cell are, so the shade comes and goes with the matter and ends where a
+ * cut rim ends: gated by the rim's cell alone, it ran on out of the cut edge along the ray, past the floor cell the rim
+ * had left. (No comments in the GLSL: they would ship.)
  */
 const SEEP = /* glsl */ `
     vec2 ka = p - vec2(-2.4, -1.4), kb = p - mix(vec2(2.6, 1.8), uPtr.xy, uPtr.z);
@@ -106,7 +108,7 @@ const SEEP = /* glsl */ `
     float cy = max(smoothstep(7.0, 22.0, vd) * flr, above);
     pkPaint(CYC * (1.0 + 0.5 * smoothstep(30.0, 6.0, vd) * flr), cy * seep * (1.0 - 0.6 * textSide) * (1.0 - 0.8 * under) * dark);
     float foot = max(r - ${RIM}, 0.0);
-    if (foot < 1.4 && rest > 0.0005) pkPaint(vec3(0.0), (0.22 * exp(-foot * foot / 0.18) + 0.3 * exp(-foot / 0.04)) * pkPresent(p * (2.2 / max(r, 2.2)), uVin, uVout) * deco * flr);
+    if (foot < 1.4 && rest > 0.0005) pkPaint(vec3(0.0), (0.22 * exp(-foot * foot / 0.18) + 0.3 * exp(-foot / 0.04)) * pkPresent(p * (2.2 / max(r, 2.2)), uVin, uVout) * pkPresent(p, uVin, uVout) * deco * flr);
 `;
 
 /**
@@ -325,8 +327,9 @@ export const createEra: EraFactory = () => {
     },
     debug: () => ({ morph: x, target, angle, product: x < 0.5 ? "trainer" : "car", stickers: stick, show: stickerShow(x) }),
     props(layer) {
-      // An ink plate, its readout in yellow, its edge pink (the title band's).
-      const tag = createTag(layer, palette.acc2, { bright: palette.tint, ground: palette.ink });
+      // A solid ink plate (at 72% over the yellow it was olive, the pink take on it 2.8:1; solid, 5.9:1), its readout in
+      // yellow, its edge pink (the title band's).
+      const tag = createTag(layer, palette.acc2, { bright: palette.tint, ground: palette.ink, solid: true });
       // Docked (a project's page), the layer is the scene's box, not the screen: the header is not over it, and the tag
       // is hidden on a phone by the window's width (the frame's `narrow` is the box's).
       const docked = !!layer.closest(".pk-dock");

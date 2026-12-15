@@ -570,6 +570,10 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
   color: var(--th, var(--pk-ink));
 }
 
+.pk-tag[data-solid] {
+  background: var(--tb, var(--pk-ground));
+}
+
 /* Nutri-Ventures' creatures: each clipped by its hole's rim, so it comes up out of the ground. They blink, and
    their eyes shut happily while they jump. */
 .pk-critter svg {

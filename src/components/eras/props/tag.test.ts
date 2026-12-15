@@ -93,6 +93,24 @@ describe("createTag", () => {
     expect(page.reads).toBe(3);
   });
 
+  it("takes its look: edge, bright text and plate as custom properties, a solid plate as an attribute", () => {
+    const set: Record<string, string> = {};
+    const made: { dataset: Record<string, string> }[] = [];
+    vi.stubGlobal("document", {
+      createElement: () => {
+        const el = { className: "", dataset: {} as Record<string, string>, style: { setProperty: (k: string, v: string) => (set[k] = v), transform: "", opacity: "", visibility: "" } };
+        made.push(el);
+        return el;
+      },
+    });
+    const layer = { append() {} } as unknown as HTMLElement;
+    createTag(layer, "#ff3d8b", { bright: "#ffe600", ground: "#0b0b0b", solid: true });
+    expect(set).toEqual({ "--tc": "#ff3d8b", "--th": "#ffe600", "--tb": "#0b0b0b" });
+    expect(made[0].dataset).toEqual({ solid: "" });
+    createTag(layer, "#ff3d8b", { ground: "#ffffff" });
+    expect(made[1].dataset).toEqual({});
+  });
+
   it("does not measure a tag that is hidden, or that cannot reach the edge", () => {
     const { page, tag } = stubbed();
     tag.set("Take 01");
