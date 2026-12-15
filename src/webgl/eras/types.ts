@@ -178,6 +178,11 @@ export interface EraModule {
   /** Its own lead and tail (0.4 to 0.95), where it bends the build. */
   lead?: number;
   tail?: number;
+  /**
+   * Below 900 px, whether its hand-over in lands as its slot comes wholly on screen (its build's rise bent to it,
+   * build.ts `landRise`): an era whose toy, right under the slot, must never be pressed while its pieces are in the air.
+   */
+  landsInSlot?: boolean;
   glsl: EraGlsl;
   /** The uniforms its `head` declares, read with `uniformLocations`. */
   uniforms: readonly string[];

@@ -31,28 +31,42 @@ const FALL_START = 0.12;
 /** The build at which an object has landed, and from which it leaves. */
 export const ALIVE = 0.72;
 
-/** A section's document extent, and its own lead and tail where it bends them (0.4 to 0.95). */
+/**
+ * A section's document extent, and its own lead and tail where it bends them (0.4 to 0.95), and its rise's end where it
+ * bends that (`RISE_END` otherwise).
+ */
 export interface Extent {
   top: number;
   bot: number;
   lead?: number;
   tail?: number;
+  rise?: number;
 }
 
 /** An era's build at centre `c`. */
 export function wAt(e: Extent, c: number, vh: number): number {
   const lead = e.lead ?? LEAD;
   const tail = e.tail ?? TAIL;
-  return Math.min(lin(e.top - lead * vh, e.top + RISE_END * vh, c), 1 - lin(e.bot - FALL_START * vh, e.bot + tail * vh, c));
+  return Math.min(lin(e.top - lead * vh, e.top + (e.rise ?? RISE_END) * vh, c), 1 - lin(e.bot - FALL_START * vh, e.bot + tail * vh, c));
 }
 
 /** A build's stages: seep (0 to 0.5), the old assemble (0.42 to 0.82, kept for type accents), alive (0.72 to 1). */
 export const stages = (w: number): [seep: number, assemble: number, alive: number] => [ss(0, 0.5, w), ss(0.42, 0.82, w), ss(ALIVE, 1, w)];
 
 /** Where era `e`'s build reaches `x` on the way up, as a centre position. */
-export const rise = (e: Extent, x: number, vh: number) => e.top - (e.lead ?? LEAD) * vh + x * ((e.lead ?? LEAD) + RISE_END) * vh;
+export const rise = (e: Extent, x: number, vh: number) => e.top - (e.lead ?? LEAD) * vh + x * ((e.lead ?? LEAD) + (e.rise ?? RISE_END)) * vh;
 /** Where era `e`'s build falls to `x` on the way down. */
 export const fall = (e: Extent, x: number, vh: number) => e.bot - FALL_START * vh + (1 - x) * ((e.tail ?? TAIL) + FALL_START) * vh;
+
+/**
+ * The rise's end (viewports past the section's top) that lands era `e`'s hand-over in, its build at `ALIVE`, with the
+ * centre `at` px past its top (`at`: where a slot of the section is wholly on screen). Only ever sooner than
+ * `RISE_END`, and never before the top.
+ */
+export function landRise(e: Extent, at: number, vh: number): number {
+  const lead = e.lead ?? LEAD;
+  return Math.min(RISE_END, Math.max(0, (lead + at / vh) / ALIVE - lead));
+}
 
 /** The bare floor's side of a hand-over starts (or ends) this deep in the neighbour's build: a shorter run. */
 export const FLOOR_RISE = 0.22;

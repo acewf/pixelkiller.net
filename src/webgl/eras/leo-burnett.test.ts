@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { career } from "../../content/career";
-import { ALIVE, clamp01, cubeTimes, hAt, hSpan, stages, wAt, type Extent } from "./build";
+import { ALIVE, clamp01, cubeTimes, hAt, hSpan, landRise, stages, wAt, type Extent } from "./build";
 import { makeCamera, project, viewFor } from "./camera";
-import { createEra, leoBurnettVoxels, MORPH_SECONDS, stepMorph, stickerShow, tableAngle, toScreen } from "./leo-burnett";
+import { createEra, leoBurnettVoxels, MORPH_FREE, MORPH_FREE_EARLY, MORPH_SECONDS, stepMorph, stickerShow, tableAngle, toScreen } from "./leo-burnett";
 import type { EraFrame, EraPiece, Vox } from "./types";
 import { STRIDE } from "./voxels";
+
+/** Below 900 px an era's slot (scene.css `--pk-era-slot`) at the top of its section; the toy's row 20 px under it, 48 tall. */
+const slotOf = (vh: number) => Math.min(640, Math.max(300, 0.64 * vh));
 
 /** Work laid out as shipped (as build.test.ts lays it out): each era a screen tall plus a row, then its corridor. */
 function layout(vh: number, narrow: boolean): Extent[] {
@@ -14,7 +17,9 @@ function layout(vh: number, narrow: boolean): Extent[] {
     const bot = top + vh + 180;
     const light = ch.light || career.chapters[i + 1]?.light;
     y = bot + (light ? (narrow ? 0.4 : 1.15) : narrow ? 0.2 : 0.85) * vh;
-    return { top, bot, ...(ch.id === "gamesys" ? { tail: 0.8 } : ch.id === "nutri-ventures" ? { lead: 0.9 } : {}) };
+    const leo = { rise: landRise({ top, bot }, slotOf(vh) - vh / 2, vh) };
+    const bend = ch.id === "gamesys" ? { tail: 0.8 } : ch.id === "nutri-ventures" ? { lead: 0.9 } : ch.id === "leo-burnett" && narrow ? leo : {};
+    return { top, bot, ...bend };
   });
 }
 
@@ -111,6 +116,45 @@ describe("Leo Burnett: the morph", () => {
     expect(stepMorph(0.4, 1, 0.016, ALIVE)).toBe(1);
     expect(stepMorph(0.4, 0, 0.016, 0.2)).toBe(0);
   });
+
+  // Below 900 px the toy sits right under the slot, so it is on screen as soon as the slot is: the hand-over in lands
+  // as the slot comes wholly on screen (`landsInSlot`), and on the way in the morph is free from just past the landing.
+  for (const [width, vh] of [
+    [390, 844],
+    [360, 640],
+    [820, 1180],
+    [834, 1194],
+  ] as const) {
+    it(`below 900 px, lands as the slot is wholly on screen, and is free once the toy is (${width} x ${vh})`, () => {
+      const top = 10_000;
+      const at = slotOf(vh) - vh / 2;
+      const e: Extent = { top, bot: top + 3 * vh, rise: landRise({ top, bot: 0 }, at, vh) };
+      // Landed (the hand-over in has ended) when the slot's bottom reaches the bottom of the screen.
+      expect(hSpan({ top: top - 2 * vh, bot: top - 0.4 * vh }, e, vh)[1]).toBeCloseTo(top + at, 6);
+      // The toy's top comes on screen 20 px later; with its bottom 16 px above the screen's, the press acts at once and
+      // the stickers are on.
+      const w = wAt(e, top + at + 20 + 48 - 16, vh);
+      expect(w).toBeGreaterThan(MORPH_FREE_EARLY);
+      expect(stepMorph(0, 1, 0.1, w, true)).toBeCloseTo(0.1 / MORPH_SECONDS, 9);
+      expect(stepMorph(0, 1, 0.1, wAt(e, top + at + 20, vh), true)).toBeGreaterThan(0);
+    });
+  }
+
+  it("early (below 900 px on the way in), starts just past the landing and has finished by it as the visitor scrolls back", () => {
+    expect(stepMorph(0, 1, 0.1, 0.75, true)).toBeGreaterThan(0);
+    expect(stepMorph(0, 1, 0.1, 0.75)).toBe(0);
+    expect(stepMorph(0, 1, 0.1, ALIVE + 0.005, true)).toBe(0);
+    // Pressed at 0.78, then scrolled back up toward the hand-over: it never runs backwards and is the car by the landing.
+    let x = stepMorph(0, 1, 0.3, 0.78, true);
+    let w = 0.78;
+    while (w > ALIVE) {
+      w = Math.max(ALIVE, w - 0.002);
+      const next = stepMorph(x, 1, 1 / 60, w, true);
+      expect(next).toBeGreaterThanOrEqual(x);
+      x = next;
+    }
+    expect(x).toBe(1);
+  });
 });
 
 describe("Leo Burnett: the stickers", () => {
@@ -121,6 +165,29 @@ describe("Leo Burnett: the stickers", () => {
     // They pop off as the first cubes let go and back on as the last land, never jumping.
     for (let k = 0; k < 100; k++) expect(Math.abs(stickerShow((k + 1) / 100) - stickerShow(k / 100))).toBeLessThan(0.3);
   });
+
+  for (const [where, narrow, progress, free] of [
+    ["from 900 px", false, 0.3, MORPH_FREE],
+    ["below 900 px on the way in", true, 0.3, MORPH_FREE_EARLY],
+    ["below 900 px on the way out", true, 0.8, MORPH_FREE],
+  ] as const)
+    it(`pop on only from the build at which a press shows its result at once (${where})`, () => {
+      vi.stubGlobal("document", { getElementById: () => null });
+      const era = createEra();
+      const at = (w: number, real = 0.1) =>
+        era.update({ w, stages: stages(w), progress, time: 0, dt: real, real, still: false, quality: 2, pointer: [0, 0, 0], cursor: [-1, 0], narrow });
+      const state = () => era.debug!() as { morph: number; stickers: number };
+      // The director bends its build below 900 px to land as the slot is wholly on screen.
+      expect(era.landsInSlot).toBe(true);
+      era.toy!("car");
+      at(free - 0.005);
+      expect(state()).toMatchObject({ morph: 0, stickers: 0 });
+      at(free);
+      expect(state().morph).toBeGreaterThan(0);
+      at(1, MORPH_SECONDS);
+      expect(state()).toMatchObject({ morph: 1, stickers: 1 });
+      vi.unstubAllGlobals();
+    });
 
   it("are placed with the camera's own projection, without allocating", () => {
     for (const [w, h, yaw, pitch] of [
@@ -200,13 +267,33 @@ describe("Leo Burnett: the morph's cubes", () => {
       const pb = turn(b[from + k]);
       expect([...thrown.data.subarray(o, o + 3)].map((n) => +n.toFixed(4))).toEqual(pa.map((n) => +n.toFixed(4)));
       expect([...thrown.data.subarray(o + 6, o + 9)].map((n) => +n.toFixed(4))).toEqual(pb.map((n) => +n.toFixed(4)));
-      // One flight colour from let-go to landing: the trainer piece's.
+      // One flight colour from let-go to landing: the colour of the trainer piece it leaves (not the flight palette).
       expect([...thrown.data.subarray(o + 18, o + 21)]).toEqual([...thrown.data.subarray(o + 15, o + 18)]);
-      expect([...thrown.data.subarray(o + 15, o + 18)].map((n) => +n.toFixed(5))).toEqual(a[from + k].f.map((n) => +n.toFixed(5)));
+      expect([...thrown.data.subarray(o + 15, o + 18)].map((n) => +n.toFixed(5))).toEqual(a[from + k].c.map((n) => +n.toFixed(5)));
       const [t0, t1] = cubeTimes([pa[0], pa[2]], [pb[0], pb[2]]);
       expect(thrown.data[o + 28]).toBeCloseTo(t0, 5);
       expect(thrown.data[o + 29]).toBeCloseTo(t1, 5);
     }
+  });
+
+  it("fly in the car's colours when the morph runs from the car, and keep their colour when pressed again mid-way", () => {
+    const era = mid(0.3);
+    era.update(frame(0.3, MORPH_SECONDS));
+    expect((era.debug!() as { morph: number }).morph).toBe(1);
+    era.toy!("trainer");
+    era.update(frame(0.3, MORPH_SECONDS * 0.25));
+    const [, b] = leoBurnettVoxels(false, cut);
+    const from = b.findIndex((v) => v.part === "car");
+    const thrown = era.burst!(cut);
+    expect(thrown.count).toBe(144);
+    const flight = (k: number) => [...thrown.data.subarray(k * STRIDE + 15, k * STRIDE + 21)].map((n) => +n.toFixed(5));
+    for (let k = 0; k < thrown.count; k++) expect(flight(k)).toEqual([...b[from + k].c, ...b[from + k].c].map((n) => +n.toFixed(5)));
+    // Pressed again mid-way it runs back: the cubes in the air keep the colour they left in.
+    const before = Array.from({ length: thrown.count }, (_, k) => flight(k));
+    era.toy!("car");
+    era.update(frame(0.3, 0.05));
+    const again = era.burst!(cut);
+    expect(Array.from({ length: again.count }, (_, k) => flight(k))).toEqual(before);
   });
 
   it("are made once per cut, and only turned again when the table turns", () => {

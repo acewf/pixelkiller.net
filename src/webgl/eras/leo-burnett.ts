@@ -7,10 +7,13 @@
  *   squares its segments; on it a generic trainer or, after the toy, a generic small car, both the model's, cut into
  *   the cubes they fly as.
  * - Alive: scroll turns the table, one turn over the section, only while no hand-over is in flight: at every let-go
- *   and landing it is at angle 0. Starburst stickers pop on at build 0.85, and off while the morph's cubes are in the air.
+ *   and landing it is at angle 0. Starburst stickers pop on as the morph becomes free (build 0.86), and off while the
+ *   morph's cubes are in the air.
  * - Toy: "Next product" swaps trainer and car by a 1.2 s voxel morph (wall clock) on the same pool and program, never
  *   while a hand-over is in flight; pressed again, it runs back (each product's cells come and go on the mesh pass as
- *   a hand-over's would). Reduced motion swaps the still at once.
+ *   a hand-over's would). Each cube flies in the colour of the piece it leaves. Reduced motion swaps the still at once.
+ *   Below 900 px the toy sits right under the slot: the hand-over in lands as the slot comes wholly on screen
+ *   (`landsInSlot`), and on the way in the morph is free from just past the landing, so a press shows its result at once.
  * - Voxels: nine graphite segments (the orange one orange), the turntable and the product, cut from the model.
  */
 import { site } from "@/content/site";
@@ -47,23 +50,31 @@ export function tableAngle(w: number, progress: number): number {
 }
 
 /** The build from which a morph may start and runs at its own pace, and the one by which it has finished (a hand-over starts at `ALIVE`). */
-const MORPH_FREE = 0.86;
+export const MORPH_FREE = 0.86;
 const MORPH_DONE = 0.74;
+/**
+ * The same `early`: below 900 px on the way into the section, where the toy right under the slot is on screen a few
+ * pixels of scroll after the hand-over in has landed (`landsInSlot`). Free from just past the landing; a morph under
+ * way as the visitor scrolls back up has finished by the landing (as `MORPH_DONE`, over a shorter run of scroll).
+ */
+export const MORPH_FREE_EARLY = ALIVE + 0.01;
 /** Below `MORPH_FREE` a morph under way hurries: what is left of it takes this long (wall-clock seconds) at most. */
 const MORPH_HURRY = dur[3] / 1000;
 
 /**
  * Steps the morph `x` (0 the trainer, 1 the car) toward `target` by `real` seconds at build `w`. It starts only while
- * the era is built (`MORPH_FREE`). Under way as the build falls toward a hand-over, it hurries, and what is left of it
- * shrinks with the build, so it has finished by `MORPH_DONE` as the visitor scrolls on: it eases out, never snaps.
- * Only a jump past the hand-over's start (`ALIVE`) can leave it to finish at once.
+ * the era is built (`MORPH_FREE`, or `MORPH_FREE_EARLY` when `early`). Under way as the build falls toward a hand-over,
+ * it hurries, and what is left of it shrinks with the build, so it has finished by `MORPH_DONE` (`ALIVE` when early) as
+ * the visitor scrolls on: it eases out, never snaps. Only a jump past the hand-over's start (`ALIVE`) can leave it to
+ * finish at once.
  */
-export function stepMorph(x: number, target: number, real: number, w: number): number {
-  if (x === target || ((x <= 0 || x >= 1) && w < MORPH_FREE)) return x;
+export function stepMorph(x: number, target: number, real: number, w: number, early = false): number {
+  const [free, done] = early ? [MORPH_FREE_EARLY, ALIVE] : [MORPH_FREE, MORPH_DONE];
+  if (x === target || ((x <= 0 || x >= 1) && w < free)) return x;
   if (w <= ALIVE) return target;
   const d = Math.sign(target - x);
-  const next = x + d * Math.min(Math.abs(target - x), real / (w < MORPH_FREE ? MORPH_HURRY : MORPH_SECONDS));
-  const room = lin(MORPH_DONE, MORPH_FREE, w);
+  const next = x + d * Math.min(Math.abs(target - x), real / (w < free ? MORPH_HURRY : MORPH_SECONDS));
+  const room = lin(done, free, w);
   return Math.abs(target - next) > room ? target - d * room : next;
 }
 
@@ -72,8 +83,9 @@ export function stepMorph(x: number, target: number, real: number, w: number): n
  * shows past a segment's edge: the segments' edges are smoothed toward it, so a tile meets the platter without steps.
  */
 const PLATTER = 0.058;
-/** The rim's outer radius (the model's), where the table stands on the floor. */
+/** The rim's outer radius (the model's), where the table stands on the floor, and a point just inside its outer edge. */
 const RIM = 2.3;
+const RIM_EDGE = 2.28;
 
 const HEAD = /* glsl */ `
 uniform float uAng, uMorph;
@@ -84,8 +96,11 @@ float pkShadowAt(vec2 l, vec2 ax){ vec2 q = abs(l) / ax; q *= q; return 1.0 - sm
 /**
  * Two key pools on the floor (one follows the pointer), the grid dimming under them, and the floor going to a matte
  * studio cyclorama toward the horizon. On a light ground the pools are near-white, not yellow on yellow. Where the
- * table stands, the floor round its rim is shaded: a soft ring, and a tight dark line at its foot, each present with the
- * rim's own cell, so the shade comes and goes with the matter. (No comments in the GLSL: they would ship.)
+ * table stands, the floor round its rim is shaded: a soft ring, and a tight dark line at its foot, present where both
+ * the rim's outer edge on its ray (the mesh is cut cell by cell at each point) and the floor's own cell are, so the
+ * shade comes and goes with the matter and ends where a cut rim ends. Gated by the rim's cell at 2.2 alone, it ran on
+ * out of the cut edge mid hand-over: past the rim's outer edge where a cell line crosses the rim, and along the ray
+ * over the floor cell the rim had left. (No comments in the GLSL: they would ship.)
  */
 const SEEP = /* glsl */ `
     vec2 ka = p - vec2(-2.4, -1.4), kb = p - mix(vec2(2.6, 1.8), uPtr.xy, uPtr.z);
@@ -96,7 +111,7 @@ const SEEP = /* glsl */ `
     float cy = max(smoothstep(7.0, 22.0, vd) * flr, above);
     pkPaint(CYC * (1.0 + 0.5 * smoothstep(30.0, 6.0, vd) * flr), cy * seep * (1.0 - 0.6 * textSide) * (1.0 - 0.8 * under) * dark);
     float foot = max(r - ${RIM}, 0.0);
-    if (foot < 1.4 && rest > 0.0005) pkPaint(vec3(0.0), (0.22 * exp(-foot * foot / 0.18) + 0.3 * exp(-foot / 0.04)) * pkPresent(p * (2.2 / max(r, 2.2)), uVin, uVout) * deco * flr);
+    if (foot < 1.4 && rest > 0.0005) pkPaint(vec3(0.0), (0.22 * exp(-foot * foot / 0.18) + 0.3 * exp(-foot / 0.04)) * pkPresent(p * (${RIM_EDGE} / max(r, ${RIM_EDGE})), uVin, uVout) * pkPresent(p, uVin, uVout) * deco * flr);
 `;
 
 /**
@@ -214,19 +229,23 @@ export const createEra: EraFactory = () => {
   const seeds = poolSeeds(216);
   const pose = new Float32Array(DRAW.length * 16);
   const gate = new Float32Array(DRAW.length * 2).map((_, i) => (i % 2 ? 0 : 1));
-  // The morph's cubes, made once per cut: the product's pieces as they stand at angle 0 (each car piece flying in its
-  // trainer partner's colour, so a cube keeps one colour in the air), laid out in `base`, and turned into `pair` only
-  // when the table has turned.
+  // The morph's cubes, made once per cut: the product's pieces as they stand at angle 0, laid out in `base`, and turned
+  // into `pair` only when the table has turned. Each flies in the colour of the piece it leaves (not the era's flight
+  // palette, half of it near-black), one colour from let-go to landing: the product the morph started from, `leaving`
+  // (0 the trainer, 1 the car), recoloured in place only as a morph starts from rest, never while cubes are in the air.
   const base = new Float32Array(216 * STRIDE);
   let made: { cut: readonly EraPiece[][]; narrow: boolean; a: Vox[]; b: Vox[] } | null = null;
   let count = 0;
   let turned = NaN;
+  let leaving = x < 0.5 ? 0 : 1;
+  let coloured = -1;
   const thrown = { data: pair, count: 0, h: 0 };
 
   const era: EraModule = {
     id: "leo-burnett",
     pose: { yaw: -30, pitch: 22, zoom: 0.97, tz: 0, tx: 0.73, ty: -0.1 },
     poseMobile: { yaw: -30, pitch: 28, zoom: 0.99, tz: 0, tx: 0.12, ty: -0.03 },
+    landsInSlot: true,
     glsl: { head: HEAD, seep: SEEP, object: OBJECT, alive: "", take: "step(box, 1.5) * pkPresent(p, uVin, uVout)", accGlow: "1.0 - rest * 0.8" },
     uniforms: ["uAng", "uMorph"],
     get variant() {
@@ -235,9 +254,13 @@ export const createEra: EraFactory = () => {
     update(f: EraFrame) {
       narrow = f.narrow;
       const before = x;
-      x = f.still ? target : stepMorph(x, target, f.real, f.w);
+      // Below 900 px on the way in (the section's top half under the centre), the toy is right under the slot.
+      const early = f.narrow && f.progress < 0.5;
+      x = f.still ? target : stepMorph(x, target, f.real, f.w, early);
+      if ((before === 0 || before === 1) && x !== before) leaving = before;
       angle = f.still ? STILL_ANGLE : tableAngle(f.w, f.progress);
-      stick = f.still ? 1 : lin(0.85, 0.93, f.w);
+      // On with the toy: from the build at which a press shows its result at once.
+      stick = f.still ? 1 : early ? lin(MORPH_FREE_EARLY, MORPH_FREE_EARLY + 0.04, f.w) : lin(MORPH_FREE, MORPH_FREE + 0.08, f.w);
       return (f.w > 0.002 && !f.still && f.quality > 0) || x !== before;
     },
     upload(gl, at) {
@@ -272,11 +295,21 @@ export const createEra: EraFactory = () => {
         const [a, b] = leoBurnettVoxels(narrow, cut);
         const from = a.findIndex((v) => v.part === "trainer");
         const A = from < 0 ? [] : a.slice(from);
-        const B = from < 0 ? [] : b.slice(from).map((v, i) => ({ ...v, f: A[i].f }));
+        const B = from < 0 ? [] : b.slice(from);
         made = { cut, narrow, a: A, b: B };
         count = fillPair(A, B, A.map((_, i) => [i, i] as [number, number]), seeds, base);
         pair.set(base.subarray(0, count * STRIDE));
         turned = 0;
+        coloured = -1;
+      }
+      if (coloured !== leaving) {
+        // Both flight colours (15, 18) the leaving piece's own: the trainer's (12) or the car's (21).
+        const from = leaving ? 21 : 12;
+        for (let k = 0; k < count; k++) {
+          const o = k * STRIDE;
+          for (let j = 0; j < 3; j++) base[o + 15 + j] = base[o + 18 + j] = pair[o + 15 + j] = pair[o + 18 + j] = base[o + from + j];
+        }
+        coloured = leaving;
       }
       if (angle !== turned) {
         turned = angle;
@@ -299,8 +332,9 @@ export const createEra: EraFactory = () => {
     },
     debug: () => ({ morph: x, target, angle, product: x < 0.5 ? "trainer" : "car", stickers: stick, show: stickerShow(x) }),
     props(layer) {
-      // An ink plate, its readout in yellow, its edge pink (the title band's).
-      const tag = createTag(layer, palette.acc2, { bright: palette.tint, ground: palette.ink });
+      // A solid ink plate (at 72% over the yellow it was olive, the pink take on it 2.8:1; solid, 5.9:1), its readout in
+      // yellow, its edge pink (the title band's).
+      const tag = createTag(layer, palette.acc2, { bright: palette.tint, ground: palette.ink, solid: true });
       // Docked (a project's page), the layer is the scene's box, not the screen: the header is not over it, and the tag
       // is hidden on a phone by the window's width (the frame's `narrow` is the box's).
       const docked = !!layer.closest(".pk-dock");
