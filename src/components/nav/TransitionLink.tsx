@@ -23,6 +23,14 @@ type Props = Omit<ComponentProps<typeof Link>, "href" | "onNavigate"> & {
 
 const noSubscription = () => () => {};
 
+/** A caller's own handler, then the prefetch. */
+const andPrefetch =
+  <E,>(own: ((event: E) => void) | undefined, prefetch: () => void) =>
+  (event: E) => {
+    own?.(event);
+    prefetch();
+  };
+
 /**
  * `next/link` that plays the page transition before it navigates. `onNavigate` runs for client-side
  * navigations only (a modified click or a middle click goes to the browser untouched); the
@@ -45,7 +53,12 @@ export function TransitionLink({ href, slug, back, ret, prefetchOnIntent, ...res
     <Link
       href={target}
       {...rest}
-      {...(prefetchOnIntent && { prefetch: false, onPointerEnter: intent, onTouchStart: intent, onFocus: intent })}
+      {...(prefetchOnIntent && {
+        prefetch: false,
+        onPointerEnter: andPrefetch(rest.onPointerEnter, intent),
+        onTouchStart: andPrefetch(rest.onTouchStart, intent),
+        onFocus: andPrefetch(rest.onFocus, intent),
+      })}
       data-transition-link=""
       data-return={ret}
       onNavigate={(event) => {
