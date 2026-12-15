@@ -204,7 +204,7 @@ html[data-hud="compact"] .pk-hud::before {
    of its own (it showed as a hard dark box on the project pages' grounds), and while the veil is over a light era or a
    ramp (ground.ts writes `data-veil` from the same samples it picks the veil from) it takes the header's ink, picked for
    that veil. The toggle's hit area is the chip's whole band (the toggle is `static` there, so ::after is placed in the
-   chip): 17px tall, from the readout's left edge to 4px past the toggle, inside the header. It cannot grow up (the MENU
+   chip): 24px tall (WCAG 2.5.8 without the spacing exception), from the readout's left edge to 4px past the toggle, inside the header. It cannot grow up (the MENU
    summary or the nav links fill the row above) nor down (the page under the header takes its own taps). */
 @media (max-width: 899.98px) {
   .pk-hud::before {
