@@ -42,18 +42,34 @@ export function createTag(layer: HTMLElement, edge: string, look: { bright?: str
   put(node, 0, 0, 0);
   let html = "";
   let width = 0;
+  /** No wider than this (px), from its letters alone: the tag's 10 px mono caps advance under 8 px each (eras.css). */
+  let bound = 0;
+  /** The text changed since the width was read. */
+  let stale = false;
+  // Reading the width lays the page out, in the middle of a frame, so it is read only when it is needed: by a caller,
+  // or when a tag that shows could reach the edge it is kept inside. A counter's text changes on most frames of a build.
+  const measured = () => {
+    if (stale) {
+      stale = false;
+      width = node.offsetWidth;
+    }
+    return width;
+  };
   return {
     set(next) {
       if (next === html) return;
       html = next;
       node.innerHTML = next;
-      width = node.offsetWidth;
+      bound = next.replace(/<[^>]*>/g, "").length * 8 + 24;
+      stale = true;
     },
     place(x, y, alpha, viewportWidth, narrow) {
-      put(node, Math.max(8, Math.min(x, viewportWidth - width - (narrow ? 10 : 64))), y, alpha);
+      const edge = viewportWidth - (narrow ? 10 : 64);
+      const free = alpha < 0.004 || x + bound <= edge;
+      put(node, Math.max(8, free ? x : Math.min(x, edge - measured())), y, alpha);
     },
     get width() {
-      return width;
+      return measured();
     },
     colour: (c) => node.style.setProperty("--tc", c),
     hide: () => put(node, 0, 0, 0),

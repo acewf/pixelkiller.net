@@ -108,9 +108,42 @@ html[data-tier="css"] {
   --pk-ramp: linear-gradient(to top, #07080a 10%, #11152a 34%, #2a3558 51.6%, #6a7fa6 66%, #b8c6dc 78.8%, #eef2f7 90%);
 }
 
+/* An era's build, 0..1. Registered and not inherited: 1 wherever nothing sets it (a docked page, the css tier, reduced
+   motion), and a change restyles the element it is set on, not the section under it (on a phone a section's restyle,
+   some 290 elements, was 6 to 14 ms on every frame of a build). It reaches the accents two ways:
+   - scrubbed with the scroll, written by the era stage (eras/director) on the header's own elements, the title, the
+     chip, the ad strip and the toy, and passed down inside them;
+   - as a state, on the rows: 0 while the section is `data-built="0"`, eased to 1 when its build passes half way, so a
+     scroll frame never repaints a list of rows. */
+@property --w {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
 .pk-era {
-  --w: 1;
   --on-acc: var(--pk-ground);
+}
+
+.pk-era__title *,
+.pk-era__title::after,
+.pk-era__chip::before,
+.pk-row > article,
+.pk-row::after,
+.pk-row > article::before,
+.pk-row > article::after {
+  --w: inherit;
+}
+
+.pk-era[data-built="0"] .pk-row {
+  --w: 0;
+}
+
+/* Eased only near the screen (EraInView): a section far off takes its state at once, with no frames. */
+@media (prefers-reduced-motion: no-preference) {
+  .pk-era[data-inview="1"] .pk-row {
+    transition: --w var(--pk-dur-3) var(--pk-ease-out);
+  }
 }
 
 /* A light era stands on its own ground until the era stage has drawn it there (data-drawn), and gets it back

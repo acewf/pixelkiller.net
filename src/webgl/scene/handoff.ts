@@ -100,8 +100,9 @@ export const handedAt = (hp: number, cssWidth: number): boolean => hp / handoffS
 /**
  * Below 900 px both canvases draw at the phone's own resolution, up to 2.5 device px per CSS px, stepping down with the
  * quality ladder; and the era stage multisamples its own buffer at Q2 and Q1 (the slot's scissor bounds the fill).
+ * Never under 2: at 1.5 on a 3x phone a scene's edges read as pixels, which a phone's scene must never do.
  */
-export const MOBILE_DPR: Record<QualityLevel, number> = { 2: 2.5, 1: 2, 0: 1.5 };
+export const MOBILE_DPR: Record<QualityLevel, number> = { 2: 2.5, 1: 2, 0: 2 };
 export const MOBILE_SAMPLES: Record<QualityLevel, number> = { 2: 4, 1: 2, 0: 0 };
 
 /**

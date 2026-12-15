@@ -14,6 +14,11 @@
  * A steady but slow cadence on a device with no GPU timer is ambiguous (a capped
  * display, or a GPU-bound scene), so the ladder tries one step down and keeps it
  * only if the cadence improves; otherwise it puts the level back and stops trying.
+ *
+ * An unsteady cadence is no better evidence that resolution is the cause: on a phone the page's own work during a touch
+ * scroll (a restyle, a raster) made every late frame, the GPU was idle, and two permanent steps took the scene to its
+ * lowest resolution for nothing. So that step is a trial as well, put back unless it helps, and intervals alone step
+ * nothing down while the page scrolls (`moved` on most of a window's frames): what a scroll costs is the page's.
  */
 
 export interface LadderSample {
@@ -23,6 +28,8 @@ export interface LadderSample {
   cpu: number;
   /** GPU milliseconds for the frame, or null without the timer query. */
   gpu: number | null;
+  /** The page's scroll position changed since the previous frame. */
+  moved?: boolean;
 }
 
 export const LADDER_FRAMES = 30;
@@ -82,10 +89,16 @@ const lateShare = (intervalsMs: readonly number[]) =>
 
 const clamped = (samples: readonly LadderSample[]) => samples.map((s) => Math.min(s.interval, GAP_CLAMP) * 1000);
 
+/** True when the cadence is unsteady and slow on average: heavy jank, or a slow device. */
+const heavyJank = (intervalsMs: readonly number[]) => !steadyCadence(intervalsMs) && mean(intervalsMs) > INTERVAL_LIMIT_MS;
+
+/** True when the page scrolled in more than half of the window's frames. */
+export const scrollActivity = (samples: readonly LadderSample[]) => samples.filter((s) => s.moved).length > samples.length / 2;
+
 /**
  * "down" when the window of samples says the scene is too expensive for this
- * device, "trial" when the cadence is slow and steady but nothing says why (no
- * GPU timer), else "hold".
+ * device (what a frame costs), "trial" when only the cadence says so (slow and
+ * steady, or unsteady, with no GPU timer to say why), else "hold".
  */
 export function decide(samples: readonly LadderSample[]): Verdict {
   if (samples.length === 0) return "hold";
@@ -103,13 +116,13 @@ export function decide(samples: readonly LadderSample[]): Verdict {
     return typical > TRIAL_INTERVAL_MS || lateShare(intervals) >= LATE_SHARE_LIMIT ? "trial" : "hold";
   }
   // Unsteady: judge by the mean, so heavy jank (a quarter of the frames at 33 ms) is not hidden by the median.
-  if (average > INTERVAL_LIMIT_MS) return "down";
-  return lateShare(intervals) >= LATE_SHARE_LIMIT ? "trial" : "hold";
+  return average > INTERVAL_LIMIT_MS || lateShare(intervals) >= LATE_SHARE_LIMIT ? "trial" : "hold";
 }
 
 export interface Ladder {
   /**
-   * Adds a frame. "down" once a full window says so, "up" when a trial step-down did
+   * Adds a frame. "down" once a full window says so (for good when a frame's cost says it, as a trial when only the
+   * cadence does), "up" when a trial step-down did
    * not improve the cadence and the level should come back. `canStepDown` is false at the
    * lowest level: a pending trial is still judged, but no new one starts.
    */
@@ -130,7 +143,7 @@ const lateDriven = (intervalsMs: readonly number[]) =>
 
 export function createLadder(): Ladder {
   let window: LadderSample[] = [];
-  let trial: { before: number; late: number; byLate: boolean } | null = null;
+  let trial: { before: number; mean: number; late: number; byLate: boolean; heavy: boolean } | null = null;
   /** A slow-cadence trial was put back: the cadence is the device's, so no trial of either kind starts again. */
   let exhausted = false;
   /**
@@ -157,13 +170,26 @@ export function createLadder(): Ladder {
       const intervals = clamped(samples);
       const average = median(intervals);
       const late = lateShare(intervals);
+      if (scrollActivity(samples)) {
+        // The page is scrolling: its intervals are the page's cost as much as the scene's, so they neither start a
+        // trial nor judge one (a pending trial waits for a window at rest). What a frame costs still counts.
+        lateStreak = false;
+        return canStepDown && !trial && decide(samples) === "down" ? "down" : "hold";
+      }
       if (trial) {
-        const { before, late: lateBefore, byLate } = trial;
+        const { before, mean: meanBefore, late: lateBefore, byLate, heavy } = trial;
         trial = null;
         lateStreak = false;
-        if (byLate) {
-          // Scroll activity is not in the sample, so a calmer window alone proves nothing. Keep only when the
-          // stutter is really gone (below the trigger) and a third fewer than the window that earned the step.
+        if (heavy) {
+          // Heavy jank: kept when a third of the late frames are gone, or the frames come a fifth sooner on average (a
+          // slow device, whose every frame is late at either level). Put back otherwise, and not tried again.
+          if (late > lateBefore * TRIAL_LATE_GAIN && mean(intervals) > meanBefore * TRIAL_GAIN) {
+            lateSpent = true;
+            return "up";
+          }
+        } else if (byLate) {
+          // A calmer window alone proves nothing. Keep only when the stutter is really gone (below the trigger) and a
+          // third fewer than the window that earned the step.
           lateSpent = true;
           if (late > lateBefore * TRIAL_LATE_GAIN || late >= LATE_SHARE_LIMIT) return "up";
         } else if (average > before * TRIAL_GAIN) {
@@ -180,13 +206,14 @@ export function createLadder(): Ladder {
       }
       if (verdict === "trial") {
         const byLate = lateDriven(intervals);
+        const heavy = heavyJank(intervals);
         if (exhausted || (byLate && lateSpent)) return "hold";
-        if (byLate && !lateStreak) {
+        if (byLate && !heavy && !lateStreak) {
           lateStreak = true;
           return "hold";
         }
         lateStreak = false;
-        trial = { before: average, late, byLate };
+        trial = { before: average, mean: mean(intervals), late, byLate, heavy };
         return "down";
       }
       lateStreak = false;

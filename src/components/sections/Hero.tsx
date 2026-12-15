@@ -22,7 +22,7 @@ export function Hero() {
     <section
       id="top"
       aria-labelledby="hero-title"
-      className="relative flex min-h-[max(860px,100svh)] flex-col overflow-hidden bg-ground max-[720px]:min-h-[max(960px,100svh)]"
+      className="pk-hero relative flex min-h-[max(860px,100svh)] flex-col overflow-hidden bg-ground max-[720px]:min-h-[max(960px,100svh)]"
     >
       {/* The WebGL tiers draw the cube on one fixed canvas under the type, over the era stage's floor. */}
       <CubeStage />
