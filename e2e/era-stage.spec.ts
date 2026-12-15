@@ -884,7 +884,12 @@ test.describe("era stage", () => {
       expect(kept).toBe(tier === "hic");
       const before = await page.evaluate(() => scrollY);
       const era = row === NUTRI_ROW ? "#era-nutri-ventures" : "#era-undrd";
-      const w = () => page.locator(era).evaluate((el) => (el as HTMLElement).style.getPropertyValue("--w"));
+      // The era's build, as the stage has it (the hook is back once the stage has started again).
+      const w = () =>
+        page.locator(era).evaluate((el) => {
+          const builds = (window as unknown as { __pkEra?: EraHook }).__pkEra?.builds;
+          return builds ? builds[[...document.querySelectorAll("section[data-era]")].indexOf(el)].toFixed(2) : "";
+        });
       await expect.poll(w).not.toBe("");
       const settledW = await w();
       await page.locator(`#project-${row} h4 a`).click();
@@ -901,7 +906,7 @@ test.describe("era stage", () => {
       expect(shown.length, "the page was shown").toBeGreaterThan(0);
       expect(shown[shown.length - 1].drawn, "the era canvas had drawn when the page showed").toBe(true);
       if (row === NUTRI_ROW) expect(["stage", "rgb(255, 243, 214)"], "the light era's ground when the page showed").toContain(shown[shown.length - 1].light);
-      // The era is settled where it was (its build, a function of the scroll, drives --w on the section): nothing replays.
+      // The era is settled where it was (its build, a function of the scroll, drives its type accents): nothing replays.
       await expect.poll(w).toBe(settledW);
     });
   }

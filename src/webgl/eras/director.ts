@@ -144,6 +144,9 @@ interface Slot {
   props: EraProps | null;
   /** Its model, for an era that has one. */
   model: ModelState | null;
+  /** The era's header (`.pk-era__head`), and its document extent. */
+  head: HTMLElement | null;
+  headExt: Extent;
   /** The header's elements that take the build as `--w` (eras.css): the title, the chip, the ad strip, the toy. */
   marks: HTMLElement[];
   /** The last `--w` written on them. */
@@ -245,6 +248,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         seep: null,
         props: null,
         model: null,
+        head: env.sections[i]?.querySelector<HTMLElement>(".pk-era__head") ?? null,
+        headExt: { top: 0, bot: 0 },
         marks: [...(env.sections[i]?.querySelectorAll<HTMLElement>(W_MARKS) ?? [])],
         written: "",
         built: null,
@@ -284,6 +289,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           const r = s.el.getBoundingClientRect();
           s.ext.top = r.top + sy;
           s.ext.bot = r.bottom + sy;
+          const h = s.head?.getBoundingClientRect() ?? r;
+          s.headExt.top = h.top + sy;
+          s.headExt.bot = h.bottom + sy;
         }
         const column = env.sections[0]?.querySelector(".pk-era__col")?.getBoundingClientRect();
         safeX = column ? column.right + 30 : 0;
@@ -1015,10 +1023,11 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         // Never on the section: an inline style there restyles everything in it, on every frame of a build. The header's
         // own elements take it scrubbed, to two places (a finer step changes nothing that can be seen), and the rows take
         // it as a state that changes once (`data-built`, eased in CSS).
-        // The header only while its section is on screen: some accents change a title's width, and a section re-laid
-        // out off screen above would move what the visitor is reading (a deep link lands, and stays, where it landed).
-        // The rows' state changes no size, so it is kept everywhere. Docked, the page's own `--w` (1) stands, and the
-        // chrome reports no builds.
+        // The header only while it is on screen itself: some accents change a title's width, and a title re-laid out
+        // off screen above would move what the visitor is reading (a deep link lands, and stays, where it landed); and
+        // a build falls while its header is far above, and on a phone rises while it is still below, frames of layout
+        // nobody sees. The rows' state changes no size, so it is kept everywhere. Docked, the page's own `--w` (1)
+        // stands, and the chrome reports no builds.
         slots.forEach((s, i) => {
           if (fixed || !s.marks.length) return;
           const built = wNow[i] >= BUILT_AT;
@@ -1027,7 +1036,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             s.el.dataset.built = built ? "1" : "0";
           }
           const v = wNow[i].toFixed(2);
-          const onScreen = s.ext.bot > sy - 0.1 * vh && s.ext.top < sy + 1.1 * vh;
+          const onScreen = s.headExt.bot > sy - 0.1 * vh && s.headExt.top < sy + 1.1 * vh;
           if (onScreen && v !== s.written) {
             s.written = v;
             for (const el of s.marks) el.style.setProperty("--w", v);
