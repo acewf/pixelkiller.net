@@ -206,9 +206,30 @@ html[data-tier="css"] {
   }
 }
 
+/* The toy's going and coming are seen, slow enough to read on a page that is moving: it sinks 16px, shrinks a little
+   and fades as its scene starts to leave, eased in, and rises back into place as the scene is on screen again, eased
+   out, the way out in about 60% of the way in (motion tokens). On the row as a whole, so the button's own colour,
+   press and border transitions stay its own. Under reduced motion it only fades. */
 @media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
   .pk-era__toy .pk-toy-row {
-    transition: opacity var(--pk-dur-2) var(--pk-ease-out);
+    transform-origin: 0 50%;
+    transition:
+      opacity var(--pk-dur-5) var(--pk-ease-out),
+      translate var(--pk-dur-5) var(--pk-ease-out),
+      scale var(--pk-dur-5) var(--pk-ease-out);
+  }
+
+  .pk-era__toy[data-scene="out"] .pk-toy-row:not(:has(:focus-visible)) {
+    translate: 0 16px;
+    scale: 0.94;
+    transition-duration: var(--pk-dur-4);
+    transition-timing-function: var(--pk-ease-in);
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: reduce) {
+  .pk-era__toy .pk-toy-row {
+    transition: opacity var(--pk-dur-3) linear;
   }
 }
 

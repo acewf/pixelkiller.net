@@ -476,6 +476,8 @@ test.describe("phones: each scene in its slot (#28 m1)", () => {
   });
 
   test("a toy shows only while its scene's slot is on screen, and goes as the slot starts to leave", async ({ page }) => {
+    // Seven toys, each out and back in with its 0.56 s exit and 0.9 s entrance.
+    test.setTimeout(90_000);
     await page.goto(path());
     await settled(page);
     const header = await page.evaluate(() => document.querySelector("header")!.getBoundingClientRect().bottom);
