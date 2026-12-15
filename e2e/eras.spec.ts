@@ -415,4 +415,32 @@ test.describe("phones: each scene in its slot (#28 m1)", () => {
       expect(cube.fits).toBe(true);
     }
   });
+
+  test("each toy stands right under its era's scene, so the scene is on screen when a thumb presses it", async ({ page }) => {
+    await page.goto(path());
+    await settled(page);
+    for (const ch of toyed) {
+      // Layout positions (offsetTop), not boxes: the header's reveal may still be rising when the button comes in.
+      const at = await page.evaluate((id) => {
+        const top = (el: HTMLElement) => {
+          let y = 0;
+          for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) y += e.offsetTop;
+          return y;
+        };
+        const slot = document.querySelector<HTMLElement>(`[data-slot="${id}"]`)!;
+        const button = document.getElementById(`toy-${id}`)!;
+        const header = document.querySelector("header")!.getBoundingClientRect().bottom;
+        const slotTop = top(slot);
+        const slotBottom = slotTop + slot.offsetHeight;
+        const buttonTop = top(button);
+        // Where a thumb presses: the button's middle three quarters down the screen.
+        const scroll = buttonTop + button.offsetHeight / 2 - innerHeight * 0.75;
+        const seen = Math.min(slotBottom, scroll + innerHeight) - Math.max(slotTop, scroll + header);
+        return { gap: buttonTop - slotBottom, seen: seen / slot.offsetHeight };
+      }, ch.id);
+      expect(at.gap, `${ch.id}: toy to scene`).toBeGreaterThanOrEqual(0);
+      expect(at.gap, `${ch.id}: toy to scene`).toBeLessThanOrEqual(32);
+      expect(at.seen, `${ch.id}: share of the scene on screen`).toBeGreaterThanOrEqual(0.85);
+    }
+  });
 });

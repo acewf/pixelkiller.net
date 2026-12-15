@@ -105,7 +105,10 @@ export function EraHeader({ ch }: { ch: Chapter }) {
         </p>
       ))}
       {ch.id in work.eras.toys && (
-        <div className="reveal">
+        // Below 900px the toy leads the column, right under the era's slot, so what it does on the stage is on screen
+        // when a thumb presses it (after the text it sat a screen below the scene). The DOM order, and so the reading
+        // and Tab order, still puts it after the text.
+        <div className="pk-era__toy reveal max-wide:order-first max-wide:mb-6">
           <EraToy era={ch.id} />
         </div>
       )}

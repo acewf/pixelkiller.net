@@ -129,6 +129,14 @@ html[data-tier="css"] {
   animation-range: entry 0px entry 90px;
 }
 
+/* Below 900px the toy leads the header, right under the slot (EraHeader): its row's top margin, set for a row that
+   follows the text, would only push it away from the scene. */
+@media (max-width: 899.98px) {
+  .pk-era__toy .pk-toy-row {
+    margin-top: 0;
+  }
+}
+
 /* A project row rises 24px and fades in as 15% of it is in view, so it never stands grey at the fold. The
    anchor (#project-<slug>) is the li; the transform is on the article inside it. */
 @supports (animation-timeline: view()) {
