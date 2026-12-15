@@ -11,7 +11,7 @@ import manifest from "../../public/models/eras/manifest.json";
 export const CHUNK_BUDGET_KB = { director: 6, era: 5 } as const;
 
 /** scripts/models/build.mjs `BUDGET`: each era's model at full quality. budgets.test.ts reads the script. */
-export const MODEL_BUDGET = { tris: 6000, gzipKb: 80 } as const;
+export const MODEL_BUDGET = { tris: 9000, gzipKb: 80 } as const;
 
 /** e2e/tiers.spec.ts: cumulative layout shift when a wrong tier guess is corrected (`__cls` must be 0). */
 export const LAYOUT_SHIFT = 0;

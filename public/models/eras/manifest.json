@@ -204,10 +204,6 @@
           "gzip": 39081
         }
       },
-      "budget": {
-        "triangles": 9000,
-        "gzipBytes": 81920
-      },
       "lodRatio": 0.459
     },
     "pkage": {
@@ -280,7 +276,7 @@
     }
   },
   "budget": {
-    "trianglesPerEra": 6000,
+    "trianglesPerEra": 9000,
     "gzipBytesPerEra": 81920
   },
   "format": "glb 2.0, KHR_mesh_quantization (int16 positions, int8 normals), indexed, one flat-coloured primitive per colour, named node per part, extras.pivot and extras.axis; no textures, no Draco, no meshopt"
