@@ -105,7 +105,7 @@ test.describe("structure", () => {
     await page.goto(path());
     const bg = (sel: string) => page.locator(sel).evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(await bg("#era-nutri-ventures")).toBe("rgb(255, 243, 214)");
-    expect(await bg("#era-novabase")).toBe("rgb(238, 242, 247)");
+    expect(await bg("#era-novabase")).toBe("rgb(221, 227, 235)");
     expect(await bg("#era-gamesys")).toBe("rgba(0, 0, 0, 0)");
     const ramps = await page.locator(".pk-corridor[data-ramp]").evaluateAll((els) =>
       els.map((el) => `${(el as HTMLElement).dataset.ramp} ${(el as HTMLElement).dataset.rampEra} ${getComputedStyle(el).backgroundImage.startsWith("linear-gradient")}`),

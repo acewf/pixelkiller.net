@@ -113,13 +113,14 @@ export const ERAS: Record<ChapterId, EraPalette> = {
     flight: ["#ffb000", "#ff8a7a", "#4a4030", "#ffd36b"],
   },
   "leo-burnett": {
-    // A deep gold, not the old lemon #ffe600 (2026-12-15: the owner found the lemon too bright over a whole section).
+    // A deep gold, not the old lemon #ffe600 (2026-12-15: the owner found the lemon too bright over a whole section);
+    // its small-text accent darkened with it, to keep the margin it had over the floor's grid lines (5.6:1 flat).
     tint: "#d9a400",
     ink: "#0b0b0b",
     muted: "#3b3700",
     acc: "#0b0b0b",
     acc2: "#ff3d8b",
-    textAccent: "#7d0035",
+    textAccent: "#6b002e",
     dot: "#ff3d8b",
     glow: [1, 0.239, 0.545],
     flight: ["#ff3d8b", "#0b0b0b", "#f4f4f4", "#2a2a2a"],
@@ -141,13 +142,14 @@ export const ERAS: Record<ChapterId, EraPalette> = {
     flight: ["#ff2ea6", "#c6ff00", "#ff7cc6", "#ffffff"],
   },
   novabase: {
-    // A soft grey-blue paper, not the old #eef2f7 (2026-12-15: the owner found the near-white hard on the eyes).
+    // A soft grey-blue paper, not the old #eef2f7 (2026-12-15: the owner found the near-white hard on the eyes); its
+    // small-text accent darkened with it, to keep the margin it had over the floor's grid lines (5.6:1 flat).
     tint: "#dde3eb",
     ink: "#10233f",
     muted: "#4a5b78",
     acc: "#0b4fb8",
     acc2: "#8a4600",
-    textAccent: "#b23a12",
+    textAccent: "#9e320f",
     dot: "#5b7fb8",
     glow: [0.043, 0.31, 0.722],
     flight: ["#0b4fb8", "#c99a2e", "#8a9bb5", "#ffffff"],
