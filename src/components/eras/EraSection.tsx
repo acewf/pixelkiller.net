@@ -29,9 +29,9 @@ export function EraSection({ ch, plate }: { ch: Chapter; plate?: ReactNode }) {
       aria-labelledby={`era-${ch.id}-title`}
       className="pk-era relative scroll-mt-24 pb-[clamp(56px,7vw,104px)]"
     >
+      <EraInView />
       {/* Below 900 px the era's object stands here, in the page's flow, and scrolls with it: the stage draws it into this
           box (eras/camera `slotView`), and the css tier puts the era's plate in it. */}
-      <EraInView />
       <div className="pk-slot contents max-wide:grid max-wide:place-items-center max-wide:pointer-events-none" data-slot={ch.id} aria-hidden="true">
         {plate && (
           <div className="pk-plate pointer-events-none text-ink max-wide:w-[min(78vw,360px,calc(var(--pk-era-slot)*0.9))] wide:absolute wide:top-[50svh] wide:right-[max(4vw,32px)] wide:w-[min(34vw,480px)] wide:translate-y-[-50%]">
@@ -41,9 +41,8 @@ export function EraSection({ ch, plate }: { ch: Chapter; plate?: ReactNode }) {
       </div>
       <div className="shell">
         {/* From 900px the column keeps to the left: the right of the screen is the era stage's. From 1040px its right edge stops
-            32px short of where the props begin (about 48vw: the stage is fixed, measured at 1280, 1440 and 1920): 48vw less the
-            shell's left offset (its centring margin plus its padding, as `shell` in base.css). */}
-        <div className="pk-era__col max-w-[min(640px,100%)] wide:max-w-[min(640px,52vw)] desk:max-w-[min(640px,calc(48vw_-_32px_-_max(0px,(100vw_-_1360px)/2)_-_clamp(16px,4vw,48px)))] tab:pb-16">
+            32px short of where the props begin: the cap is `.pk-era__col` in eras.css. */}
+        <div className="pk-era__col max-w-[min(640px,100%)] wide:max-w-[min(640px,52vw)]">
           <EraHeader ch={ch} />
           <ol className="grid gap-14">
             {projects.map((p, i) => (

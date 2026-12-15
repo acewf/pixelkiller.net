@@ -54,7 +54,7 @@ export function CorridorYear({ from, to, line, color, spot }: { from: number; to
             </span>
           ))}
         </p>
-        <p className="pk-odo__line label-mono mt-3.5 text-ink">{line}</p>
+        <p className="pk-odo__line label-mono mt-3.5 text-(--odo)">{line}</p>
       </div>
     </div>
   );
