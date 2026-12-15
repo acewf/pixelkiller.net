@@ -24,7 +24,7 @@ export function PlanView() {
   const byCell = new Map(career.projects.map((p) => [p.cell.join(","), p]));
   const layers = [...career.eras].sort((a, b) => b.layer - a.layer);
   return (
-    <nav aria-label={hero.plan.label} data-hero-safe className="pk-plan fade-in flex-initial text-muted animate-[pk-fade_var(--pk-dur-5)_var(--pk-ease-out)_calc(var(--pk-stagger-line)*5)_both]">
+    <nav aria-label={hero.plan.label} data-hero-safe className="pk-plan fade-in flex-initial tab:max-wide:ml-[calc(56px-var(--pk-shell-pad))] text-muted animate-[pk-fade_var(--pk-dur-5)_var(--pk-ease-out)_calc(var(--pk-stagger-line)*5)_both]">
       <ol className="pk-plan__layers flex gap-[28px]">
         {layers.map((era) => (
           <li key={era.id} className="grid gap-[10px]">
