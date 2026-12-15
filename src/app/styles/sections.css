@@ -85,6 +85,12 @@
   }
 }
 
+/* Positions are percentages of a list whose height is whatever the grid gives it, so a year's pitch is fractional;
+   a rule at a fractional y smears over two pixel rows. Tops and heights snap to whole CSS px. */
+.pk-gantt__bars {
+  container-type: size;
+}
+
 .pk-gantt__year {
   top: var(--y);
 }
@@ -164,8 +170,18 @@
   box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.3);
 }
 
+/* Labels sit a few px under their bar's top edge, off the year rules and the "Now" line, and each part carries the
+   ground so a rule never strikes through its text. */
 .pk-gantt__label {
+  /* Labels at least 38px apart: one whose bar starts closer under the previous label's (Roles.tsx's --gap, a share of the
+     list's height, which is a size container) drops by the shortfall, snapped to whole px. */
+  translate: 0 max(0px, 38px - var(--gap, 1) * 100cqh);
   left: calc(var(--lane) + var(--flane) + 2 * var(--lane-gap) + 10px);
+}
+
+.pk-gantt__label > span {
+  padding-block: 1px;
+  background: var(--pk-ground);
 }
 
 /* The open end: a line across the top of the timeline, in the accent, and the word "Now" at its right; its mark sits
@@ -322,7 +338,7 @@
   mask: radial-gradient(ellipse closest-side at 50% 50%, #000 70%, transparent 100%);
 }
 
-.pk-dock__scene:has(> .pk-era-stage[data-stage="on"][style*="visible"]) > .pk-dock__plate {
+.pk-dock__scene:has(> .pk-era-stage[data-stage="on"][data-shown]) > .pk-dock__plate {
   visibility: hidden;
 }
 
@@ -402,12 +418,6 @@
 
 .pk-practice__mark {
   color: var(--hue, var(--pk-accent));
-}
-
-/* "Not when" sits at a card's foot (mt-auto); the wide card's text stands beside the table, so its rule follows the
-   body instead of dropping to the foot. */
-.pk-practice[data-wide] .pk-practice__not {
-  margin-top: 0;
 }
 
 /* The 3 x 3 mark: lit cells in the card's colour, the rest outlined. */
@@ -491,4 +501,26 @@
 
 .pk-readout[data-mode="notice"] > :not(.pk-readout__live) {
   visibility: hidden;
+}
+
+/* Whole-px snapping where round() exists. The plain values above are the fallback: a declaration with var() and an
+   unknown function is invalid at computed-value time, so without this guard Chromium before 125 would drop the Gantt's
+   tops and heights entirely. */
+@supports (top: round(1px, 1px)) {
+  .pk-gantt__year {
+    top: round(var(--y), 1px);
+  }
+
+  .pk-gantt__year i {
+    top: calc(round(var(--mid), 1px) - round(var(--y), 1px));
+  }
+
+  .pk-gantt__bars li {
+    top: round(var(--y0), 1px);
+    height: calc(round(var(--y1), 1px) - round(var(--y0), 1px));
+  }
+
+  .pk-gantt__label {
+    translate: 0 round(max(0px, 38px - var(--gap, 1) * 100cqh), 1px);
+  }
 }

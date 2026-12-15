@@ -157,15 +157,15 @@ export function ditherShare(half: "cover" | "uncover", progress: number): number
  * without them and have them appear afterwards. Resolves at once for a page with neither, or whose scenes are up.
  *
  * The era stage marks itself drawn when it mounts with Work off screen, which is where a home page that is coming back
- * mounts (its scroll is put back after): with Work on screen by now, it is ready once it shows a frame (the director makes
- * it visible then). Otherwise Back assembles the era's text on the bare ground and the scene pops in when the canvas lets go.
+ * mounts (its scroll is put back after): with Work on screen by now, it is ready once it shows a frame (the director marks
+ * it `data-shown` then). Otherwise Back assembles the era's text on the bare ground and the scene pops in when the canvas lets go.
  */
 function cubeReady(): Promise<void> {
   return new Promise((resolve) => {
     const stages = [...document.querySelectorAll<HTMLElement>("canvas.pk-stage, canvas.pk-era-stage")];
     const work = document.getElementById("work")?.getBoundingClientRect();
     const workOnScreen = !!work && work.bottom > 0 && work.top < window.innerHeight;
-    const shown = (s: HTMLElement) => !s.classList.contains("pk-era-stage") || !workOnScreen || s.style.visibility === "visible";
+    const shown = (s: HTMLElement) => !s.classList.contains("pk-era-stage") || !workOnScreen || s.hasAttribute("data-shown");
     const ready = () =>
       stages.every((s) => (s.dataset.drawn !== undefined && shown(s)) || s.dataset.stage === "off" || s.dataset.stage === "lost");
     if (ready()) return resolve();
@@ -176,7 +176,7 @@ function cubeReady(): Promise<void> {
     };
     const watch = new MutationObserver(() => ready() && done());
     const timer = window.setTimeout(done, CUBE_WAIT);
-    for (const s of stages) watch.observe(s, { attributes: true, attributeFilter: ["data-drawn", "data-stage", "style"] });
+    for (const s of stages) watch.observe(s, { attributes: true, attributeFilter: ["data-drawn", "data-stage", "data-shown"] });
   });
 }
 
@@ -468,6 +468,17 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
   };
 
   /**
+   * The empty box that stands in for a section off screen, with copies of its fixed layers: those are on screen wherever their
+   * section is. Work's era stage draws the floor, its grid and the cube's glow under the hero while Work is far below; without
+   * it the assembled home page had a bare ground, and the floor popped in when the canvas let go.
+   */
+  const offscreenBox = (section: Element, freeze: boolean): HTMLElement => {
+    const box = boxLike(section);
+    for (const child of section.children) if (getComputedStyle(child).position === "fixed") box.append(deepCopy(child as HTMLElement, freeze));
+    return box;
+  };
+
+  /**
    * A copy of the page for the instant of a snapshot: one viewport of it, scrolled to where the visitor is. `align`, called
    * once the copy is in the canvas, lays it out and moves it so the anchor (the pressed row, else the first section on
    * screen) sits where the real one does: the stand-ins for what is off screen do not always add up to the real flow, and a
@@ -512,7 +523,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
       else if (original.matches("main")) {
         const shell = original.cloneNode(false) as HTMLElement;
         scrub(shell);
-        for (const section of original.children) shell.append(offscreen(section, height) ? boxLike(section) : deepCopy(section as HTMLElement, kind === "leaving"));
+        for (const section of original.children) shell.append(offscreen(section, height) ? offscreenBox(section, kind === "leaving") : deepCopy(section as HTMLElement, kind === "leaving"));
         inner.append(shell);
       } else inner.append(deepCopy(original, kind === "leaving"));
     }

@@ -20,7 +20,7 @@ describe("readout text", () => {
     const parts = readoutParts(copy.readout, s);
     // The narrow layout keeps only `ERA 04 / 09`.
     expect([parts.era, parts.cells, parts.killed]).toEqual(["Era 04 / 09", "", ""]);
-    expect(readoutLine(copy.readout, { ...s, era: { n: 0, name: copy.readout.datum, build: 0 } })).toBe("X 0412 Y 0233 · Era 00 / 09 · Datum · Build 000");
+    expect(readoutLine(copy.readout, { ...s, era: { n: 0, name: copy.readout.datum, build: 0 } })).toBe("X 0412 Y 0233 · Datum · Build 000");
   });
 
   it("reads the era's build from the era stage where it runs", () => {
@@ -38,6 +38,7 @@ describe("readout text", () => {
     expect(readoutLine(copy.readout, { ...s, era: datum, builds: [0.4, 0, 0, 0, 0, 0, 0, 0, 0] })).toBe("X 0000 Y 0000 · Era 01 / 09 · Undrd · Build 040");
     // Before any era is on stage, the bare floor.
     expect(readoutParts(copy.readout, { ...s, era: datum, builds: [0, 0, 0, 0, 0, 0, 0, 0, 0] }).eraName).toBe(copy.readout.datum);
+    expect(readoutParts(copy.readout, { ...s, era: datum, builds: [0, 0, 0, 0, 0, 0, 0, 0, 0] }).era).toBe("");
     // Undrd to Ledger: the more built of the two, however little either is (a long corridor beside a light era).
     expect(readoutParts(copy.readout, { ...s, era: { n: 1, name: "Undrd", build: 1 }, builds: [0.24, 0.27, 0, 0, 0, 0, 0, 0, 0] }).era).toBe("Era 02 / 09");
     expect(readoutParts(copy.readout, { ...s, era: { n: 5, name: "Nutri-Ventures", build: 1 }, builds: [0, 0, 0, 0, 0.04, 0.08, 0, 0, 0] }).era).toBe("Era 06 / 09");

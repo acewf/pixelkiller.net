@@ -16,9 +16,10 @@ export function Nav() {
       >
         {site.skipLink}
       </a>
-      {/* Gains a veil once the page has scrolled 40px (data-scrolled); its ground and ink follow ground.ts (.pk-header). */}
-      <header className="pk-header fixed inset-x-0 top-0 z-10 text-ink transition-[background-color] duration-(--pk-dur-3) ease-(--pk-ease-out) data-scrolled:bg-[color-mix(in_srgb,var(--pk-ground)_92%,transparent)] data-scrolled:backdrop-blur-[10px]">
-        <div className="shell flex items-center justify-between gap-x-6 py-[18px]">
+      {/* Below 900px it is 88px tall: the 80px MENU / nav row, then 8px more so the sound chip's band under it is 24px (chrome/Chrome.tsx). Gains a veil once the page has scrolled 40px (data-scrolled); its ground and ink follow ground.ts (.pk-header, data-chrome-ink).
+          Below 720px the veil is opaque (a translucent one ghosts high-contrast titles under it) and unblurred: a blur smudges the light eras and costs the GPU a pass. */}
+      <header data-chrome-ink className="pk-header fixed inset-x-0 top-0 z-10 text-ink transition-[background-color] duration-(--pk-dur-3) ease-(--pk-ease-out) data-scrolled:bg-[color-mix(in_srgb,var(--pk-ground)_92%,transparent)] data-scrolled:backdrop-blur-[10px] max-tab:data-scrolled:bg-(--pk-ground) max-tab:data-scrolled:backdrop-blur-none">
+        <div className="shell flex items-center justify-between gap-x-6 py-[18px] max-wide:pb-[26px]">
           <a href={nav.homeHref} aria-label={nav.homeLabel} className="inline-flex min-h-11 items-center gap-3 text-ink">
             <VoxelMark className="block h-[30px] w-[26px] flex-none" />
             <span className="text-[15px] font-extrabold tracking-[0.06em] uppercase [font-stretch:125%]">{site.name}</span>

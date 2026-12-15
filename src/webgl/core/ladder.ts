@@ -39,6 +39,15 @@ export const TRIAL_INTERVAL_MS = 24;
 /** A trial is kept only if the median interval falls to this share of what it was, or less. */
 export const TRIAL_GAIN = 0.8;
 /**
+ * An interval longer than this (ms) is a late frame: a dropped frame at 60 Hz, and still
+ * a clear stutter at 120 Hz (where a normal frame is 8.3 ms), so it is absolute, not a multiple of the cadence.
+ */
+export const LATE_FRAME_MS = 25;
+/** This share of late frames is visible stutter even when the median is perfect (a phone: 85% at 16.7, 15% at 33-50). */
+export const LATE_SHARE_LIMIT = 0.12;
+/** A trial is also kept when it cuts the late share to this fraction of what it was, or less (a third fewer). */
+export const TRIAL_LATE_GAIN = 2 / 3;
+/**
  * After a one-time load lands (an era's module linked, its model uploaded or cut), the ladder does not judge for this
  * long (ms): on a phone those hitches came in the windows that stepped a capable device down to Q1, and they are not
  * what the scene costs.
@@ -68,6 +77,9 @@ export function steadyCadence(intervalsMs: readonly number[]): boolean {
 
 export type Verdict = "down" | "trial" | "hold";
 
+const lateShare = (intervalsMs: readonly number[]) =>
+  intervalsMs.length === 0 ? 0 : intervalsMs.filter((v) => v > LATE_FRAME_MS).length / intervalsMs.length;
+
 const clamped = (samples: readonly LadderSample[]) => samples.map((s) => Math.min(s.interval, GAP_CLAMP) * 1000);
 
 /**
@@ -87,10 +99,12 @@ export function decide(samples: readonly LadderSample[]): Verdict {
   if (steadyCadence(intervals)) {
     // The cadence itself says nothing about cost; only the main thread can be judged outright.
     if (mean(samples.map((s) => s.cpu)) > COST_LIMIT_MS) return "down";
-    return typical > TRIAL_INTERVAL_MS ? "trial" : "hold";
+    // The median hides jank on a steady cadence: enough late frames earn a trial too.
+    return typical > TRIAL_INTERVAL_MS || lateShare(intervals) >= LATE_SHARE_LIMIT ? "trial" : "hold";
   }
   // Unsteady: judge by the mean, so heavy jank (a quarter of the frames at 33 ms) is not hidden by the median.
-  return average > INTERVAL_LIMIT_MS ? "down" : "hold";
+  if (average > INTERVAL_LIMIT_MS) return "down";
+  return lateShare(intervals) >= LATE_SHARE_LIMIT ? "trial" : "hold";
 }
 
 export interface Ladder {
@@ -106,10 +120,26 @@ export interface Ladder {
   readonly trialing: boolean;
 }
 
+/**
+ * True when "trial" was earned by late frames alone (the cadence is not what is slow). Those windows are chosen for
+ * being bad, so the next one is usually calmer whatever the ladder does (a fling ends mid-trial); a late-share
+ * trial therefore needs two bad windows in a row, and runs at most once per ladder (kept or put back).
+ */
+const lateDriven = (intervalsMs: readonly number[]) =>
+  !(steadyCadence(intervalsMs) && median(intervalsMs) > TRIAL_INTERVAL_MS);
+
 export function createLadder(): Ladder {
   let window: LadderSample[] = [];
-  let trial: { before: number } | null = null;
+  let trial: { before: number; late: number; byLate: boolean } | null = null;
+  /** A slow-cadence trial was put back: the cadence is the device's, so no trial of either kind starts again. */
   let exhausted = false;
+  /**
+   * A late-share trial has run, kept or put back: late frames start no second one. The slow-cadence trial stays live (a
+   * fling that outlasted the trial says nothing about a capped display), as does the cpu "down".
+   */
+  let lateSpent = false;
+  /** The previous full window earned a late-share trial. */
+  let lateStreak = false;
   return {
     get trialing() {
       return trial !== null;
@@ -117,34 +147,56 @@ export function createLadder(): Ladder {
     push(sample, canStepDown = true) {
       if (sample.interval > PAUSE_GAP || sample.interval <= 0) {
         window = [];
+        lateStreak = false;
         return "hold";
       }
       window.push(sample);
       if (window.length < LADDER_FRAMES) return "hold";
       const samples = window;
       window = [];
-      const average = median(clamped(samples));
+      const intervals = clamped(samples);
+      const average = median(intervals);
+      const late = lateShare(intervals);
       if (trial) {
-        const { before } = trial;
+        const { before, late: lateBefore, byLate } = trial;
         trial = null;
-        if (average > before * TRIAL_GAIN) {
+        lateStreak = false;
+        if (byLate) {
+          // Scroll activity is not in the sample, so a calmer window alone proves nothing. Keep only when the
+          // stutter is really gone (below the trigger) and a third fewer than the window that earned the step.
+          lateSpent = true;
+          if (late > lateBefore * TRIAL_LATE_GAIN || late >= LATE_SHARE_LIMIT) return "up";
+        } else if (average > before * TRIAL_GAIN) {
+          // A slow-cadence trial is judged by the median alone: at a steady 40 Hz no frame is late (25 ms is not over
+          // LATE_FRAME_MS), so a late-share test would never put the level back and each window would step again.
           exhausted = true;
           return "up";
         }
       }
       const verdict = decide(samples);
-      if (!canStepDown) return "hold";
+      if (!canStepDown) {
+        lateStreak = false;
+        return "hold";
+      }
       if (verdict === "trial") {
-        if (exhausted) return "hold";
-        trial = { before: average };
+        const byLate = lateDriven(intervals);
+        if (exhausted || (byLate && lateSpent)) return "hold";
+        if (byLate && !lateStreak) {
+          lateStreak = true;
+          return "hold";
+        }
+        lateStreak = false;
+        trial = { before: average, late, byLate };
         return "down";
       }
+      lateStreak = false;
       return verdict;
     },
     reset() {
       // A pending trial survives: the next full window judges it (a parked or hidden loop must not
       // leave a half-judged step-down in place, nor ratchet a capped device down one level per park).
       window = [];
+      lateStreak = false;
     },
   };
 }

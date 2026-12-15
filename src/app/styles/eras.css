@@ -151,14 +151,34 @@ html[data-tier="css"] {
   }
 }
 
-/* The separators are drawn, not typed, so a wrapped line never starts with a dot (it ends on one) and the text stays clean. */
-.pk-era__meta > span:not(:last-child)::after {
+/* The separators are drawn, not typed: each leads the segment it introduces and wraps with it, so no line ends on a dot.
+   Where the meta would wrap (phones), the segments stack instead and drop their dots (below). */
+.pk-era__meta > span:not(:first-child)::before {
   content: "·";
-  margin-inline-start: 0.9em;
+  margin-inline-end: 0.9em;
 }
 
 .pk-era__meta > span {
   white-space: nowrap;
+}
+
+/* On a phone the segments stack, one per line, so there is no line to start or end on a separator: the square keeps the
+   first column and the segments the second, without their dots. */
+@media (max-width: 719.98px) {
+  .pk-era__meta {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 0.9em;
+    align-items: center;
+  }
+
+  .pk-era__meta > span {
+    grid-column: 2;
+  }
+
+  .pk-era__meta > span:not(:first-child)::before {
+    content: none;
+  }
 }
 
 /* The Signal's orange pixel opens every era, whatever its palette. */
@@ -172,6 +192,19 @@ html[data-tier="css"] {
 .pk-era__meta b {
   font-weight: 400;
   color: var(--pk-accent);
+}
+
+/* From 1040px the era column's right edge stops 32px short of where the props begin (about 48vw: the stage is fixed,
+   measured at 1280, 1440 and 1920): 48vw less the shell's left offset (its centring margin plus its padding, as `shell`
+   in base.css). Here and not a utility, so it sits with the shell tokens it reads and is the one source of the cap
+   (the `wide:max-w` utility on the element covers 900 to 1039px). */
+@media (min-width: 1040px) {
+  .pk-era__col {
+    max-width: min(
+      640px,
+      calc(48vw - 32px - max(0px, (100vw - var(--pk-shell-max)) / 2) - var(--pk-shell-pad))
+    );
+  }
 }
 
 .pk-era__title .a {
@@ -372,6 +405,21 @@ html[data-tier="css"] {
   padding-bottom: 17%;
 }
 
+/* A short phone corridor (20svh) has no room for a 15svh fade: the digits would be cut to fragments, so it is 6svh
+   there. */
+@media (max-width: 719.98px) {
+  .pk-odo {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 6svh), transparent);
+  }
+}
+
+/* The caption reads over any stage: the era's ink (the `text-(--odo)` utility) with a ground-coloured halo. */
+.pk-odo__line {
+  text-shadow:
+    0 0 6px var(--pk-ground),
+    0 0 2px var(--pk-ground);
+}
+
 .pk-odo > .shell {
   width: 100%;
 }
@@ -384,7 +432,14 @@ html[data-tier="css"] {
 /* Each digit rolls inside its own window: a soft mask at the top and bottom, so the digits passing through
    fade in and out of the cell and never cut at a hard edge. */
 .pk-odo__d {
-  mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 28%, #000 72%, transparent);
+}
+
+/* After the base rule (equal specificity: the later wins): a phone fades over a longer stretch still. */
+@media (max-width: 719.98px) {
+  .pk-odo__d {
+    mask-image: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
+  }
 }
 
 .pk-odo__strip {

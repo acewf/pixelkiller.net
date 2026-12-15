@@ -3,10 +3,10 @@ import type { Chapter } from "@/content/career";
 import { formatRange } from "@/content/format";
 import { site } from "@/content/site";
 import { TransitionLink } from "../nav/TransitionLink";
-import { pad } from "../SectionLabel";
 import { ProjectFacts } from "../sections/ProjectFacts";
-import { chapterProjects, mainRole, projectNumbers } from "./chapters";
+import { chapterProjects, mainRole, projectLabel } from "./chapters";
 import { EraHeader } from "./EraHeader";
+import { EraInView } from "./EraInView";
 import { fill } from "./toys/logic";
 
 /**
@@ -28,6 +28,7 @@ export function EraSection({ ch, plate }: { ch: Chapter; plate?: ReactNode }) {
       aria-labelledby={`era-${ch.id}-title`}
       className="pk-era relative scroll-mt-24 pb-[clamp(56px,7vw,104px)]"
     >
+      <EraInView />
       {/* Below 900 px the era's object stands here, in the page's flow, and scrolls with it: the stage draws it into this
           box (eras/camera `slotView`), and the css tier puts the era's plate in it. */}
       <div className="pk-slot contents max-wide:grid max-wide:place-items-center max-wide:pointer-events-none" data-slot={ch.id} aria-hidden="true">
@@ -38,7 +39,8 @@ export function EraSection({ ch, plate }: { ch: Chapter; plate?: ReactNode }) {
         )}
       </div>
       <div className="shell">
-        {/* From 900px the column keeps to the left: the right of the screen is the era stage's. */}
+        {/* From 900px the column keeps to the left: the right of the screen is the era stage's. From 1040px its right edge stops
+            32px short of where the props begin: the cap is `.pk-era__col` in eras.css. */}
         <div className="pk-era__col max-w-[min(640px,100%)] wide:max-w-[min(640px,52vw)]">
           <EraHeader ch={ch} />
           <ol className="grid gap-14">
@@ -51,7 +53,7 @@ export function EraSection({ ch, plate }: { ch: Chapter; plate?: ReactNode }) {
                 >
                   <p className="label-mono mb-3.5 text-muted">
                     <i aria-hidden="true" className="pk-sq inline-block h-[6px] w-[6px] mr-[8px] align-[0.08em] border border-accent transition-[background-color] duration-(--pk-dur-1) ease-(--pk-ease-out)" />
-                    <span className="text-accent">{pad(projectNumbers.get(p.slug)!)}</span> · {role.org} ·{" "}
+                    <span className="text-accent">{projectLabel(p.slug)}</span> · {role.org} ·{" "}
                     {formatRange(p.start, p.end, months, roles.present)}
                   </p>
                   <h4

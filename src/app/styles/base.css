@@ -16,8 +16,8 @@
   button:focus-visible,
   summary:focus-visible {
     outline: 2px solid var(--pk-accent);
-    outline-offset: 4px;
-    border-radius: 2px;
+    outline-offset: 3px;
+    border-radius: 0;
   }
 
   /* Only once the page has landed (components/nav/scrollBoot.ts): a hash on load jumps, it never glides. */
@@ -31,9 +31,9 @@
 /* --------------------------------------------------------------- utilities -- */
 @utility shell {
   width: 100%;
-  max-width: 1360px;
+  max-width: var(--pk-shell-max);
   margin-inline: auto;
-  padding-inline: clamp(16px, 4vw, 48px);
+  padding-inline: var(--pk-shell-pad);
 }
 
 @utility section-y {

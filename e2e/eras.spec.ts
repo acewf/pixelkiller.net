@@ -34,7 +34,7 @@ const settled = (page: Page) =>
   page.evaluate(() => document.fonts.ready.then(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))));
 
 test.describe("structure", () => {
-  test("nine eras newest first, each project once in its era, numbered 01 to 12", async ({ page }) => {
+  test("nine eras newest first, each project once in its era, numbered <era>.<n>", async ({ page }) => {
     await page.goto(path());
     const eras = await page.locator("#work section[data-era]").evaluateAll((els) =>
       els.map((el) => ({
@@ -59,7 +59,9 @@ test.describe("structure", () => {
       expect(e.rows.map((r) => r.id)).toEqual(projectsOf(chapters[i].id).map((p) => `project-${p.slug}`));
     }
     const rows = eras.flatMap((e) => e.rows);
-    expect(rows.map((r) => r.n)).toEqual(Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0")));
+    expect(rows.map((r) => r.n)).toEqual(
+      chapters.flatMap((c, ci) => projectsOf(c.id).map((_, pi) => `${String(ci + 1).padStart(2, "0")}.${pi + 1}`)),
+    );
     expect(rows.map((r) => r.h4)).toEqual(career.projects.map((p) => p.title));
     // The reveal moves the article, never the anchored li.
     for (const r of rows) {

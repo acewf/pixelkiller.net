@@ -407,6 +407,13 @@
   }
 }
 
+/* Offscreen (EraInView, a viewport of margin) the accents rest where they are: no frames, no relayout of the beat. */
+.pk-era[data-inview="0"] .pk-row::after,
+.pk-era[data-inview="0"] .pk-l,
+.pk-era[data-inview="0"] .pk-era__title .a {
+  animation-play-state: paused;
+}
+
 @keyframes pk-bulbs {
   to { background-position: 16px 0; }
 }

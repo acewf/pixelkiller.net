@@ -96,9 +96,9 @@ export function EraStage({ era }: { era?: ChapterId } = {}) {
         ref={canvasRef}
         aria-hidden="true"
         data-stage="pending"
-        className="pk-era-stage pointer-events-none invisible fixed inset-0 -z-2 block h-lvh w-full data-[stage=off]:hidden"
+        className="pk-era-stage pointer-events-none invisible data-shown:visible fixed inset-0 -z-2 block h-lvh w-full data-[stage=off]:hidden"
       />
-      <div ref={propsRef} aria-hidden="true" className="pk-era-props pointer-events-none invisible fixed inset-0 -z-1 overflow-hidden contain-strict" />
+      <div ref={propsRef} aria-hidden="true" className="pk-era-props pointer-events-none invisible data-shown:visible fixed inset-0 -z-1 overflow-hidden contain-strict" />
     </>
   );
 }

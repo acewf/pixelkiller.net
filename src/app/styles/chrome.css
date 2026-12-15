@@ -24,15 +24,15 @@
 }
 
 /* ------------------------------------------------------------------- chrome --
-   Registration crosses, scroll ruler and readout. Below 720px only the corner
-   marks (and the readout slot) remain. */
+   Registration crosses, scroll ruler and readout. Below 720px only the top corner
+   marks (and the readout's chip, in the header) remain. */
 .pk-reg--tl { --i: 0; }
 .pk-reg--tr { --i: 1; }
 .pk-reg--bl { --i: 2; }
 .pk-reg--br { --i: 3; }
 
-/* The chrome's ink follows the ground under it (components/eras/ground.ts writes the three tones over the
-   light eras and their corridors; elsewhere they are the Signal ink). */
+/* The chrome's ink follows the ground under it (components/eras/ground.ts writes the three tones on each
+   [data-chrome-ink] element over the light eras and their corridors; elsewhere they inherit the Signal ink from :root). */
 .pk-reg--tl,
 .pk-reg--tr {
   color: color-mix(in srgb, var(--chrome-top) 42%, transparent);
@@ -78,8 +78,9 @@
   to { translate: 0 calc(100cqh - 2px); }
 }
 
-/* The 404 has no cells to kill and no sound: no readout or toggle. */
-html:has([data-not-found]) .pk-hud {
+/* The 404 has no cells to kill and no sound: no readout or toggle. The page's <main> and the chip are siblings in <body>
+   (app/[tier]/layout.tsx, app/global-not-found.tsx), so no :has() on <html> is needed to tell. */
+main[data-not-found] ~ .pk-hud {
   display: none;
 }
 
@@ -88,24 +89,48 @@ main:focus {
 }
 
 /* The readout and the sound toggle share one chip (components/chrome/Chrome.tsx): the ground at 85% (the plate
-   ground.ts writes over a light era or a ramp). */
+   ground.ts writes over a light era or a ramp). Over the hero and Work's eras (data-hud="full") nothing is read
+   under it, so a little of the scene may show through. */
 .pk-hud::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   background: color-mix(in srgb, var(--ro-ground, var(--pk-ground)) 85%, transparent);
-  /* At 85% the copy under it still shows through as a ghost; the blur smears it into the plate. */
-  backdrop-filter: blur(6px);
 }
 
-/* Over a ramp or a light era (ground.ts has written the plate) the plate is solid: its ink was picked for 4.5:1 on the plate alone. */
-html[style*="--ro-ground"] .pk-hud::before {
+/* Compact, body copy scrolls under the chip: the plate is opaque, so the copy never shows through as a ghost. */
+html[data-hud="compact"] .pk-hud::before {
+  background: var(--ro-ground, var(--pk-ground));
+}
+
+/* Over a ramp or a light era (ground.ts has written the plate, and `data-plate`) the plate is solid: its ink was picked for 4.5:1 on the plate alone. */
+.pk-hud[data-plate]::before {
   background: var(--ro-ground);
 }
 
 .pk-readout {
   color: var(--ro-ink, var(--pk-muted));
+}
+
+/* Over Contact and the footer (ground.ts writes `data-end`) the chip fades out, so it never reads as a line of the footer. Desktop only: below 900px
+   the chip lives in the header. Faded, the toggle takes no click, but it stays a tab stop (the last one on the page) and
+   shows again while it has keyboard focus. The readout's answers stay in view (Readout.tsx writes `data-live` while the
+   overlay shows): a notice (COPIED, from Contact's email) and a hovered cell of the finale cube. */
+@media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
+  .pk-hud {
+    transition: opacity var(--pk-dur-3) var(--pk-ease-out);
+  }
+}
+
+@media (min-width: 900px) {
+  .pk-hud[data-end]:not([data-live], :has(:focus-visible)) {
+    opacity: 0;
+  }
+
+  .pk-hud[data-end]:not([data-live], :has(:focus-visible)) .pk-snd {
+    pointer-events: none;
+  }
 }
 
 .pk-readout__cells::before,
@@ -152,7 +177,7 @@ html[style*="--ro-ground"] .pk-hud::before {
 /* Compact (r5 #7): outside the hero and Work's eras (ground.ts writes `data-hud`) the line would sit on the columns people read
    (the Gantt, Craft, a project page's stack; Work too below 1280px), so it drops to the sound toggle alone (r7: the kill count goes too; it returns in Contact's finale line), and the chip shrinks to fit.
    A hovered cell, the loading count and a notice still take the full overlay. */
-@media (min-width: 720px) {
+@media (min-width: 900px) {
   html[data-hud="compact"] .pk-readout:not([data-mode], [data-loading]) :is(.pk-readout__main, .pk-readout__cells, .pk-readout__killed, .pk-readout__era, .pk-readout__era-name, .pk-readout__build) {
     display: none;
   }
@@ -173,6 +198,26 @@ html[style*="--ro-ground"] .pk-hud::before {
   content: "";
   position: absolute;
   inset: -9px -4px;
+}
+
+/* Phones and tablets: the chip sits in the header's band under the MENU row (Chrome.tsx), on the header's veil. No plate
+   of its own (it showed as a hard dark box on the project pages' grounds), and while the veil is over a light era or a
+   ramp (ground.ts writes `data-veil` from the same samples it picks the veil from) it takes the header's ink, picked for
+   that veil. The toggle's hit area is the chip's whole band (the toggle is `static` there, so ::after is placed in the
+   chip): 24px tall (WCAG 2.5.8 without the spacing exception), from the readout's left edge to 4px past the toggle, inside the header. It cannot grow up (the MENU
+   summary or the nav links fill the row above) nor down (the page under the header takes its own taps). */
+@media (max-width: 899.98px) {
+  .pk-hud::before {
+    display: none;
+  }
+
+  .pk-hud[data-veil] :is(.pk-readout, .pk-snd) {
+    --ro-ink: var(--hdr-ink);
+  }
+
+  .pk-snd::after {
+    inset: 0 -4px;
+  }
 }
 
 .pk-snd[aria-pressed="true"] {
@@ -201,7 +246,7 @@ html[style*="--ro-ground"] .pk-hud::before {
   }
 }
 
-@media (max-width: 719.98px) {
+@media (max-width: 899.98px) {
   /* Corners and the kill count only (in Work, the era's number only): no separator in front of it. */
   .pk-readout__killed::before,
   .pk-readout__era::before {
@@ -226,6 +271,12 @@ html[style*="--ro-ground"] .pk-hud::before {
       animation: pk-fade linear reverse both;
       animation-timeline: scroll(root);
       animation-range: 95% 100%;
+    }
+
+    /* The readout's answers (a notice, a hovered cell of the finale cube) stay in view on their plate at the foot too. */
+    .pk-hud[data-live] > .pk-readout,
+    .pk-hud[data-live]::before {
+      animation: none;
     }
   }
 }
