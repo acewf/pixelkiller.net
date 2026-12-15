@@ -886,18 +886,21 @@ test.describe("era stage", () => {
       expect(kept).toBe(tier === "hic");
       const before = await page.evaluate(() => scrollY);
       const era = row === NUTRI_ROW ? "#era-nutri-ventures" : "#era-undrd";
-      // The era's build, as the stage has it (the hook is back once the stage has started again).
-      const w = () =>
-        page.locator(era).evaluate((el) => {
-          const builds = (window as unknown as { __pkEra?: EraHook }).__pkEra?.builds;
-          return builds ? builds[[...document.querySelectorAll("section[data-era]")].indexOf(el)].toFixed(2) : "";
-        });
-      await expect.poll(w).not.toBe("");
-      const settledW = await w();
+      // The state the stage gives the era's rows from its build (`data-built`: the page that returns has no `?perf`, so
+      // no hook to read the build from).
+      await expect(page.locator(era)).toHaveAttribute("data-built", "1");
       await page.locator(`#project-${row} h4 a`).click();
       await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
       await expect(page.locator("html")).not.toHaveAttribute("data-transition", /.+/);
       await page.waitForTimeout(400);
+      // From here on, every state the stage gives an era's rows (`data-built`), by section.
+      await page.evaluate(() => {
+        const w = window as unknown as { __built: string[] };
+        w.__built = [];
+        new MutationObserver((records) => {
+          for (const r of records) w.__built.push(`${(r.target as HTMLElement).id}=${(r.target as HTMLElement).dataset.built ?? ""}`);
+        }).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ["data-built"] });
+      });
       // The panel's back link (a pinned tier keeps its `?tier=` on it).
       await page.locator("main a[data-transition-link]:is([href='/'], [href^='/?'])").first().click();
       await expect(page.locator("#work")).toBeAttached();
@@ -909,7 +912,12 @@ test.describe("era stage", () => {
       expect(shown[shown.length - 1].drawn, "the era canvas had drawn when the page showed").toBe(true);
       if (row === NUTRI_ROW) expect(["stage", "rgb(255, 243, 214)"], "the light era's ground when the page showed").toContain(shown[shown.length - 1].light);
       // The era is settled where it was (its build, a function of the scroll, drives its type accents): nothing replays.
-      await expect.poll(w).toBe(settledW);
+      // The stage starts before the scroll is back, and must not take the rows' accents through 0 on the way.
+      await expect(page.locator(era)).toHaveAttribute("data-built", "1");
+      await page.waitForTimeout(400);
+      const built = await page.evaluate(() => (window as unknown as { __built: string[] }).__built);
+      expect(built, "the era's rows were given their state").toContain(`${era.slice(1)}=1`);
+      expect(built, "the era's rows never went unbuilt").not.toContain(`${era.slice(1)}=0`);
     });
   }
 

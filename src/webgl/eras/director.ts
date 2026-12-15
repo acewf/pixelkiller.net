@@ -1090,12 +1090,14 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         // The header only while it is on screen itself: some accents change a title's width, and a title re-laid out
         // off screen above would move what the visitor is reading (a deep link lands, and stays, where it landed); and
         // a build falls while its header is far above, and on a phone rises while it is still below, frames of layout
-        // nobody sees. The rows' state changes no size, so it is kept everywhere. Docked, the page's own `--w` (1)
-        // stands, and the chrome reports no builds.
+        // nobody sees. Docked, the page's own `--w` (1) stands, and the chrome reports no builds.
         slots.forEach((s, i) => {
           if (fixed || !s.marks.length) return;
           const built = wNow[i] >= BUILT_AT;
-          if (built !== s.built) {
+          // Only while the section is near the screen: a stage that starts before the page's scroll is restored (Back)
+          // draws a frame at the top, and must not take the rows of the era the visitor returns to through 0 and back.
+          const near = s.ext.bot > sy - 0.1 * vh && s.ext.top < sy + 1.1 * vh;
+          if (near && built !== s.built) {
             s.built = built;
             s.el.dataset.built = built ? "1" : "0";
           }

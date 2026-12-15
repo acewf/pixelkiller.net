@@ -4,7 +4,8 @@
    Work is told in nine eras (src/components/eras). Each era section re-scopes a few tokens: a dark era
    only --acc, --acc2 and --pk-muted (it stays on the Signal ground and ink), a light era the full set, as
    a theme does. src/theme/eras.ts is the source; eras.test.ts fails if these blocks drift from it.
-   --w is an era's build, 0..1: 1 here, so without the era stage every type accent shows in full. */
+   --w is an era's build, 0..1, registered below with 1 as its initial value: without the era stage every type accent
+   shows in full. */
 :root {
   /* An empty corridor between two eras: 85 svh between two dark eras and 115 svh beside a light one, where the era
      stage runs (it needs about a screen to build an era and hand it over); 20 and 40 below 720px. The css tier has
@@ -114,7 +115,7 @@ html[data-tier="css"] {
    - scrubbed with the scroll, written by the era stage (eras/director) on the header's own elements, the title, the
      chip, the ad strip and the toy, and passed down inside them;
    - as a state, on the rows: 0 while the section is `data-built="0"`, eased to 1 when its build passes half way, so a
-     scroll frame never repaints a list of rows. */
+     scroll frame never repaints a list of rows. The stage sets it only while the section is near the screen. */
 @property --w {
   syntax: "<number>";
   inherits: false;
