@@ -514,13 +514,18 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const meshPass = () => (meshing ??= models().then((m) => m.createMeshPass(gl, signal)).then((p) => (meshes = p)));
       const modelUrl = (spec: EraModel, lod: Lod) => `/models/eras/${spec.name}${lod === "lo" ? ".lo" : ""}.glb`;
       /**
-       * An era's model's bytes and baked cuts, fetched and read with its module (meshes.ts keeps them), not after its programs
-       * and the mesh pass have linked: `loadModel` finds them in.
+       * An era's model's bytes and baked cuts, fetched with its module (meshes.ts keeps them), not after its programs and
+       * the mesh pass have linked; reading them waits for `loadModel`, after the gate. Low priority on approach, the
+       * default for a docked stage, which needs its model now.
        */
       const prefetchModel = (spec: EraModel, lod: Lod) =>
         void models()
-          .then((m) => Promise.all([m.loadGlb(modelUrl(spec, lod)), m.loadCuts(spec)]))
-          .catch(() => {}); // loadModel fetches them again, and reports what fails
+          .then((m) => {
+            const priority = fixed ? undefined : "low";
+            m.prefetchGlb(modelUrl(spec, lod), priority);
+            m.prefetchCuts(spec, priority);
+          })
+          .catch(() => {}); // loadModel fetches what is missing, and reports what fails
       const soon = (run: () => void) => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 600 }) : window.setTimeout(run));
       // Where an era's baked pieces cannot be fetched, its model is cut here, off the frame (`loadModel`).
       // A docked stage (a project page) is mounted mid-kill, and cutting its model is one long task (about 400 ms): forced in

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { allScripts, collectScripts, ERA_STAGE, HTML_STAGE, MARKER, path, project, SAMPLING, served } from "./helpers";
 import { career } from "../src/content/career";
@@ -38,6 +39,11 @@ test.describe("served tier and chunk isolation", () => {
         expect(body, `page sampling in ${url}`).not.toContain(SAMPLING);
       }
     }
+    // Next's legacy polyfill module is replaced in the build (next.config.ts turbopack.resolveAlias, src/lib/polyfills.ts):
+    // an alias a Next upgrade no longer matches would ship its shims again. The pattern finds them in Next's own module.
+    const legacy = /String\.prototype\.trimStart=String\.prototype\.trimLeft|Object\.hasOwn\|\|\(Object\.hasOwn=/;
+    expect(readFileSync("node_modules/next/dist/build/polyfills/polyfill-module.js", "utf8")).toMatch(legacy);
+    for (const { url, body } of scripts) expect(body, `legacy polyfills in ${url}`).not.toMatch(legacy);
   });
 
   test("the served tier's enhancer is ready", async ({ page }) => {

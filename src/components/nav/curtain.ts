@@ -9,7 +9,7 @@
  * imports neither and carries no tier marker.
  */
 import type { CurtainDriver } from "@/webgl/core/overlayStage";
-import { registerCurtain } from "./transition";
+import { curtainMounting, registerCurtain } from "./transition";
 
 /** A mounted stage: the driver the controller plays, and its teardown. */
 export interface CurtainStage {
@@ -29,6 +29,7 @@ export function holdCurtain(mount: MountCurtain): () => void {
   holds++;
   if (!stage && !loading) {
     loading = true;
+    curtainMounting(true); // a navigation asked for meanwhile waits for it (tokens.ts kill.curtainWait)
     void mount()
       .then((mounted) => {
         loading = false;
@@ -39,7 +40,8 @@ export function holdCurtain(mount: MountCurtain): () => void {
       })
       .catch(() => {
         loading = false;
-      });
+      })
+      .finally(() => curtainMounting(false));
   }
   let released = false;
   return () => {
@@ -63,7 +65,8 @@ const LISTEN = { capture: true, passive: true } as const;
  * hero's first frames would queue behind, for a transition nobody can ask for yet. So the hold starts `AFTER_SCENE` ms
  * after the page's scenes have drawn their first frame (`data-drawn` on the cube's and the era stage's canvases, or
  * given up: `data-stage` off or lost), at the next idle moment; or at once on the first sign of intent: a press, a key,
- * a pointer over a transition link. A navigation asked for before the stage is up is a cut (transition.ts `modeFor`).
+ * a pointer over a transition link. A navigation asked for while it mounts waits for it, up to `kill.curtainWait`
+ * (tokens.ts); one asked for before it started, or not up by then, is a cut (transition.ts `modeFor`).
  * Returns the release.
  */
 export function holdCurtainAfterScene(mount: MountCurtain): () => void {

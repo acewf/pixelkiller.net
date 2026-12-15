@@ -78,6 +78,9 @@ export function linkProgram(
         resolve(finish());
       } else if (gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) {
         fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        // Sent now: WebKit keeps a fence in the context's queue, never signalled, until something flushes it (a context
+        // that draws nothing else, the curtain's under reduced motion, never would).
+        gl.flush();
         if (fence) requestAnimationFrame(poll);
         else resolve(finish());
       } else {
