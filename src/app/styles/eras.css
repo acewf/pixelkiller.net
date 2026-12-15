@@ -151,8 +151,8 @@ html[data-tier="css"] {
   }
 }
 
-/* The separators are drawn, not typed, so a wrapped line never starts with a dot (it ends on one) and the text stays clean. */
-/* The separator leads the segment it introduces and wraps with it, so no line ever ends on a dot. */
+/* The separators are drawn, not typed: each leads the segment it introduces and wraps with it, so no line ends on a dot.
+   Where the meta would wrap (phones), the segments stack instead and drop their dots (below). */
 .pk-era__meta > span:not(:first-child)::before {
   content: "·";
   margin-inline-end: 0.9em;
