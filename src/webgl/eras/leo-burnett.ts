@@ -12,8 +12,8 @@
  * - Toy: "Next product" swaps trainer and car by a 1.2 s voxel morph (wall clock) on the same pool and program, never
  *   while a hand-over is in flight; pressed again, it runs back (each product's cells come and go on the mesh pass as
  *   a hand-over's would). Each cube flies in the colour of the piece it leaves. Reduced motion swaps the still at once.
- *   Below 900 px the toy sits right under the slot, so the build rises sooner there (`NARROW_RISE`): it is free by the
- *   time the slot is on screen, and a press shows its result at once.
+ *   Below 900 px the toy sits right under the slot: the hand-over in lands as the slot comes wholly on screen
+ *   (`landsInSlot`), and on the way in the morph is free from just past the landing, so a press shows its result at once.
  * - Voxels: nine graphite segments (the orange one orange), the turntable and the product, cut from the model.
  */
 import { site } from "@/content/site";
@@ -52,28 +52,29 @@ export function tableAngle(w: number, progress: number): number {
 /** The build from which a morph may start and runs at its own pace, and the one by which it has finished (a hand-over starts at `ALIVE`). */
 export const MORPH_FREE = 0.86;
 const MORPH_DONE = 0.74;
+/**
+ * The same `early`: below 900 px on the way into the section, where the toy right under the slot is on screen a few
+ * pixels of scroll after the hand-over in has landed (`landsInSlot`). Free from just past the landing; a morph under
+ * way as the visitor scrolls back up has finished by the landing (as `MORPH_DONE`, over a shorter run of scroll).
+ */
+export const MORPH_FREE_EARLY = ALIVE + 0.01;
 /** Below `MORPH_FREE` a morph under way hurries: what is left of it takes this long (wall-clock seconds) at most. */
 const MORPH_HURRY = dur[3] / 1000;
-/**
- * Below 900 px, where the build is full (viewports past the section's top; build.ts `RISE_END` is 0.45). The toy sits
- * right under the slot (`clamp(300px, 64svh, 640px)` tall), so it is on screen as soon as the slot is: at this rise
- * the build is past `MORPH_FREE` once the slot is wholly on screen, on every screen up to 1200 px tall, and the
- * hand-over into the era has landed a little before.
- */
-export const NARROW_RISE = 0.12;
 
 /**
  * Steps the morph `x` (0 the trainer, 1 the car) toward `target` by `real` seconds at build `w`. It starts only while
- * the era is built (`MORPH_FREE`). Under way as the build falls toward a hand-over, it hurries, and what is left of it
- * shrinks with the build, so it has finished by `MORPH_DONE` as the visitor scrolls on: it eases out, never snaps.
- * Only a jump past the hand-over's start (`ALIVE`) can leave it to finish at once.
+ * the era is built (`MORPH_FREE`, or `MORPH_FREE_EARLY` when `early`). Under way as the build falls toward a hand-over,
+ * it hurries, and what is left of it shrinks with the build, so it has finished by `MORPH_DONE` (`ALIVE` when early) as
+ * the visitor scrolls on: it eases out, never snaps. Only a jump past the hand-over's start (`ALIVE`) can leave it to
+ * finish at once.
  */
-export function stepMorph(x: number, target: number, real: number, w: number): number {
-  if (x === target || ((x <= 0 || x >= 1) && w < MORPH_FREE)) return x;
+export function stepMorph(x: number, target: number, real: number, w: number, early = false): number {
+  const [free, done] = early ? [MORPH_FREE_EARLY, ALIVE] : [MORPH_FREE, MORPH_DONE];
+  if (x === target || ((x <= 0 || x >= 1) && w < free)) return x;
   if (w <= ALIVE) return target;
   const d = Math.sign(target - x);
-  const next = x + d * Math.min(Math.abs(target - x), real / (w < MORPH_FREE ? MORPH_HURRY : MORPH_SECONDS));
-  const room = lin(MORPH_DONE, MORPH_FREE, w);
+  const next = x + d * Math.min(Math.abs(target - x), real / (w < free ? MORPH_HURRY : MORPH_SECONDS));
+  const room = lin(done, free, w);
   return Math.abs(target - next) > room ? target - d * room : next;
 }
 
@@ -242,7 +243,7 @@ export const createEra: EraFactory = () => {
     id: "leo-burnett",
     pose: { yaw: -30, pitch: 22, zoom: 0.97, tz: 0, tx: 0.73, ty: -0.1 },
     poseMobile: { yaw: -30, pitch: 28, zoom: 0.99, tz: 0, tx: 0.12, ty: -0.03 },
-    narrowRise: NARROW_RISE,
+    landsInSlot: true,
     glsl: { head: HEAD, seep: SEEP, object: OBJECT, alive: "", take: "step(box, 1.5) * pkPresent(p, uVin, uVout)", accGlow: "1.0 - rest * 0.8" },
     uniforms: ["uAng", "uMorph"],
     get variant() {
@@ -251,11 +252,13 @@ export const createEra: EraFactory = () => {
     update(f: EraFrame) {
       narrow = f.narrow;
       const before = x;
-      x = f.still ? target : stepMorph(x, target, f.real, f.w);
+      // Below 900 px on the way in (the section's top half under the centre), the toy is right under the slot.
+      const early = f.narrow && f.progress < 0.5;
+      x = f.still ? target : stepMorph(x, target, f.real, f.w, early);
       if ((before === 0 || before === 1) && x !== before) leaving = before;
       angle = f.still ? STILL_ANGLE : tableAngle(f.w, f.progress);
       // On with the toy: from the build at which a press shows its result at once.
-      stick = f.still ? 1 : lin(MORPH_FREE, MORPH_FREE + 0.08, f.w);
+      stick = f.still ? 1 : early ? lin(MORPH_FREE_EARLY, MORPH_FREE_EARLY + 0.04, f.w) : lin(MORPH_FREE, MORPH_FREE + 0.08, f.w);
       return (f.w > 0.002 && !f.still && f.quality > 0) || x !== before;
     },
     upload(gl, at) {

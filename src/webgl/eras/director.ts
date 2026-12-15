@@ -32,7 +32,7 @@ import type { createStage, Stage, StageFrame } from "../core/stage";
 import type { QualityLevel, SceneRenderer } from "../core/types";
 import { backAt, killAt } from "../scene/killFx";
 import { MOBILE_DPR, MOBILE_SAMPLES } from "../scene/handoff";
-import { clamp01, FLOOR_FALL, FLOOR_RISE, hAt, hSpan, ss, STAGGER, stages, wAt, type Extent } from "./build";
+import { clamp01, FLOOR_FALL, FLOOR_RISE, hAt, hSpan, landRise, ss, STAGGER, stages, wAt, type Extent } from "./build";
 import { BASE_POSE, blendPoses, clipFeather, dockView, floorAt, lerpSlot, makeCamera, NARROW, NO_CLIP, POINTER_PITCH, POINTER_YAW, project, scissorTo, slotPixels, slotRect, slotView, viewFor, type Camera, type Pose, type SlotRect, type View } from "./camera";
 import { FLOOR_UNIFORMS, FLOOR_VERTEX, floorFragment, type FloorUniform } from "./floor";
 import { LIGHT_ERAS, NO_BAND } from "./ramps";
@@ -289,6 +289,11 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const els = [env.sections[slots.findIndex((s) => s.id === id)], corridor("dawn"), corridor("dusk")].filter((el): el is HTMLElement => !!el);
         return { index, els, band: [0, 0, 0, 0], top: 0, bot: 0 };
       });
+      /** Below 900 px, an era that lands in its slot (`landsInSlot`) has its rise bent to land as the slot is wholly on screen. */
+      const bend = (s: Slot) => {
+        const box = s.module?.landsInSlot && !fixed && phone() ? s.box?.getBoundingClientRect() : undefined;
+        s.ext.rise = box?.height ? landRise(s.ext, box.bottom + window.scrollY - s.ext.top - vh / 2, vh) : undefined;
+      };
       const measure = () => {
         const sy = window.scrollY;
         vh = window.innerHeight;
@@ -307,6 +312,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           const h = s.head?.getBoundingClientRect() ?? r;
           s.headExt.top = h.top + sy;
           s.headExt.bot = h.bottom + sy;
+          bend(s);
         }
         const column = env.sections[0]?.querySelector(".pk-era__col")?.getBoundingClientRect();
         safeX = column ? column.right + 30 : 0;
@@ -492,7 +498,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             quietUntil = performance.now() + LOAD_QUIET_MS;
             slot.ext.lead = mod.lead;
             slot.ext.tail = mod.tail;
-            slot.ext.rise = lastNarrow ? mod.narrowRise : undefined;
+            bend(slot);
             slot.props = mod.props?.(env.props) ?? null;
             // Its model, fetched now (on approach, with the module) at the level of detail the ladder is at.
             if (mod.model) {
@@ -792,7 +798,6 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           lastNarrow = narrow;
           loadedPair = "";
           snap = true;
-          for (const s of slots) s.ext.rise = narrow ? s.module?.narrowRise : undefined;
         }
         const gap = f.time - lastTime;
         lastTime = f.time;

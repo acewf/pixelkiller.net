@@ -58,6 +58,16 @@ export const rise = (e: Extent, x: number, vh: number) => e.top - (e.lead ?? LEA
 /** Where era `e`'s build falls to `x` on the way down. */
 export const fall = (e: Extent, x: number, vh: number) => e.bot - FALL_START * vh + (1 - x) * ((e.tail ?? TAIL) + FALL_START) * vh;
 
+/**
+ * The rise's end (viewports past the section's top) that lands era `e`'s hand-over in, its build at `ALIVE`, with the
+ * centre `at` px past its top (`at`: where a slot of the section is wholly on screen). Only ever sooner than
+ * `RISE_END`, and never before the top.
+ */
+export function landRise(e: Extent, at: number, vh: number): number {
+  const lead = e.lead ?? LEAD;
+  return Math.min(RISE_END, Math.max(0, (lead + at / vh) / ALIVE - lead));
+}
+
 /** The bare floor's side of a hand-over starts (or ends) this deep in the neighbour's build: a shorter run. */
 export const FLOOR_RISE = 0.22;
 export const FLOOR_FALL = 0.2;

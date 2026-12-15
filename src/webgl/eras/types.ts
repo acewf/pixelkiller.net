@@ -179,10 +179,10 @@ export interface EraModule {
   lead?: number;
   tail?: number;
   /**
-   * Below 900 px, where its build is full (viewports past its section's top; 0.45 otherwise), where it bends that: an era
-   * whose toy waits for the build has it up by the time its slot, and the toy right under it, are on screen.
+   * Below 900 px, whether its hand-over in lands as its slot comes wholly on screen (its build's rise bent to it,
+   * build.ts `landRise`): an era whose toy, right under the slot, must never be pressed while its pieces are in the air.
    */
-  narrowRise?: number;
+  landsInSlot?: boolean;
   glsl: EraGlsl;
   /** The uniforms its `head` declares, read with `uniformLocations`. */
   uniforms: readonly string[];

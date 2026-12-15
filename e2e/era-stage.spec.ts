@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
-import { hSpan, type Extent } from "../src/webgl/eras/build";
+import { hSpan, landRise, type Extent } from "../src/webgl/eras/build";
 import { allScripts, collectScripts, ERA_MODULE, ERA_STAGE, path, project } from "./helpers";
 
 /**
@@ -59,8 +59,8 @@ interface Table {
 }
 /** The eras that bend their build (their modules' `lead` and `tail`): the hand-overs are measured with them. */
 const BENDS: Record<string, Partial<Extent>> = { gamesys: { tail: 0.8 }, "nutri-ventures": { lead: 0.9 } };
-/** Below 900 px, where Leo Burnett's build rises sooner (its module's `narrowRise`, leo-burnett.ts `NARROW_RISE`). */
-const NARROW_BENDS: Record<string, Partial<Extent>> = { "leo-burnett": { rise: 0.12 } };
+/** Below 900 px the eras whose hand-over in lands as their slot comes wholly on screen (their modules' `landsInSlot`). */
+const LANDS_IN_SLOT = ["leo-burnett"];
 
 test.beforeEach(async ({ page }) => {
   await page.route(/umami\.undrd\.app/, (route) => route.abort());
@@ -109,10 +109,14 @@ const extents = async (page: Page): Promise<Extent[]> =>
     await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>("#work section[data-era]")].map((s) => {
         const r = s.getBoundingClientRect();
-        return { id: s.dataset.era!, top: r.top + scrollY, bot: r.bottom + scrollY, narrow: innerWidth < 900 };
+        const slot = s.querySelector(":scope > [data-slot]")!.getBoundingClientRect();
+        return { id: s.dataset.era!, top: r.top + scrollY, bot: r.bottom + scrollY, vh: innerHeight, slot: innerWidth < 900 ? slot.bottom - r.top : 0 };
       }),
     )
-  ).map(({ id, narrow, ...e }) => ({ ...e, ...BENDS[id], ...(narrow ? NARROW_BENDS[id] : {}) }));
+  ).map(({ id, vh, slot, ...e }) => {
+    const bent = { ...e, ...BENDS[id] };
+    return slot && LANDS_IN_SLOT.includes(id) ? { ...bent, rise: landRise(bent, slot - vh / 2, vh) } : bent;
+  });
 
 /** The scroll position at the middle of hand-over j (0: floor to Undrd, 1: Undrd to Ledger, ... 9: Novabase to floor). */
 async function handOver(page: Page, j: number, at = 0.5) {
