@@ -468,6 +468,17 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
   };
 
   /**
+   * The empty box that stands in for a section off screen, with copies of its fixed layers: those are on screen wherever their
+   * section is. Work's era stage draws the floor, its grid and the cube's glow under the hero while Work is far below; without
+   * it the assembled home page had a bare ground, and the floor popped in when the canvas let go.
+   */
+  const offscreenBox = (section: Element, freeze: boolean): HTMLElement => {
+    const box = boxLike(section);
+    for (const child of section.children) if (getComputedStyle(child).position === "fixed") box.append(deepCopy(child as HTMLElement, freeze));
+    return box;
+  };
+
+  /**
    * A copy of the page for the instant of a snapshot: one viewport of it, scrolled to where the visitor is. `align`, called
    * once the copy is in the canvas, lays it out and moves it so the anchor (the pressed row, else the first section on
    * screen) sits where the real one does: the stand-ins for what is off screen do not always add up to the real flow, and a
@@ -512,7 +523,7 @@ export async function mountHtmlStage(): Promise<HtmlStage | null> {
       else if (original.matches("main")) {
         const shell = original.cloneNode(false) as HTMLElement;
         scrub(shell);
-        for (const section of original.children) shell.append(offscreen(section, height) ? boxLike(section) : deepCopy(section as HTMLElement, kind === "leaving"));
+        for (const section of original.children) shell.append(offscreen(section, height) ? offscreenBox(section, kind === "leaving") : deepCopy(section as HTMLElement, kind === "leaving"));
         inner.append(shell);
       } else inner.append(deepCopy(original, kind === "leaving"));
     }
