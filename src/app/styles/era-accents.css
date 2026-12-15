@@ -297,10 +297,18 @@
   -webkit-box-decoration-break: clone;
 }
 
-/* Its tracking stays here: it opens label-mono's, which as two utilities would be left to Tailwind's order. */
+/* Its tracking stays here: it opens label-mono's, which as two utilities would be left to Tailwind's order. The strip
+   is cut, never faded (a half-opaque black strip on yellow reads olive): it opens left to right with the build, its ends
+   slanted as the title's band is (skewX(--w * -9deg), so the cut is the band's over the strip's height, 1lh and its
+   padding), and its run starts a slant's width in, so the cut never shaves the first letter. It clips its run without
+   being a scroll container (its utility's `hidden` made it one, the run's view() timeline then read the strip's own
+   scrollport, and the run stood still mid-word): overflow-clip is the class it wants. */
 .pk-adstrip {
+  --cut: calc(tan(calc(var(--w) * 9deg)) * (1lh + 0.75rem));
   letter-spacing: 0.12em;
-  opacity: var(--w);
+  padding-left: calc(tan(9deg) * (1lh + 0.75rem) + 2px);
+  overflow: clip;
+  clip-path: polygon(var(--cut) 0, calc(var(--w) * 100%) 0, calc(var(--w) * 100% - var(--cut)) 100%, 0 100%);
 }
 
 .pk-adstrip::before {
@@ -386,7 +394,7 @@
       animation-range: entry 60% cover 30%;
     }
 
-    /* Ad-speak runs with the scroll. */
+    /* Ad-speak runs with the scroll (pk-strip: at rest it starts on a word). */
     .pk-adstrip::before {
       animation: pk-strip linear both;
       animation-timeline: view();
@@ -427,7 +435,10 @@
   from { background-color: transparent; }
 }
 
+/* The run is four phrases of 30 letters (119 with the spaces between). An era's header at rest from 900 px up (its
+   section's top at the screen's) puts the strip about 47% through its cover range: there the run is 30 letters in, one
+   phrase, so it starts on "New." (a travel of 22% round it stays inside the run on the widest strip, 74 letters). */
 @keyframes pk-strip {
-  from { translate: 0 0; }
-  to { translate: -25% 0; }
+  from { translate: -14.87% 0; }
+  to { translate: -36.87% 0; }
 }
