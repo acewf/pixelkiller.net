@@ -75,6 +75,38 @@ async function boot(page: Page, url = "/?perf") {
 }
 
 /**
+ * Presses an era's toy as a visitor can: below 900 px only once its scene's slot is on screen under the header, where
+ * eras.css lets the toy take a tap (EraInView, `data-scene`). From 900 px up it is a plain click.
+ */
+async function pressToy(page: Page, id: string) {
+  await showToy(page, id);
+  const b = page.locator(`#toy-${id}`);
+  if (page.viewportSize()!.width >= 900) return b.click();
+  // A thumb's press where the button is: Playwright's click() would first scroll the button's scroll margin (its slot,
+  // eras.css) into view, which a tap never does, and move the era off its built position.
+  await expect(b).toBeEnabled();
+  const box = (await b.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+/**
+ * Below 900 px, brings an era's slot on screen where its build has landed (its top just past the header's edge, still
+ * over 90% on screen: a phone's era finishes building as its slot nears the header) and waits for its toy to show;
+ * from 900 px up, nothing.
+ */
+async function showToy(page: Page, id: string) {
+  const b = page.locator(`#toy-${id}`);
+  if (page.viewportSize()!.width < 900) {
+    await page.evaluate((era) => {
+      const slot = document.querySelector(`#era-${era} > [data-slot]`)!.getBoundingClientRect();
+      const head = document.querySelector(".pk-header")!.getBoundingClientRect().bottom;
+      window.scrollTo({ top: slot.top + scrollY - head + 0.08 * slot.height, behavior: "instant" });
+    }, id);
+    await expect.poll(() => b.evaluate((el) => (el.closest(".pk-era__toy") as HTMLElement).dataset.scene), { message: `${id}: slot on screen` }).toBe("in");
+  }
+}
+
+/**
  * Scrolls without a glide and waits for the builds and hand-overs to settle on the position: once the stage has drawn
  * a frame there (where the page moved), and two readings in a row agree.
  */
@@ -375,7 +407,7 @@ test.describe("era stage", () => {
         expect(s.burst).toBe(0);
         const tool = await stateOf<{ cut: number; tool: { pass: number } }>(page, "undrd");
         expect(tool.tool.pass).toBe(Math.min(7, Math.floor(tool.cut * 8)));
-        await page.locator("#toy-undrd").click();
+        await pressToy(page, "undrd");
         await expect.poll(chips, { timeout: 4000 }).toBe(0);
       });
 
@@ -422,18 +454,18 @@ test.describe("era stage", () => {
         // The toys show their result at once, with no cubes: Spin wins with no burst.
         await page.locator("#era-gamesys").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
         await expect.poll(async () => (await hook(page))!.loaded).toContain("gamesys");
-        await page.locator("#toy-gamesys").click();
+        await pressToy(page, "gamesys");
         await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).wins).toBe(1);
         expect((await stateOf<Reels>(page, "gamesys")).line).toEqual([0, 0, 0]);
         expect((await hook(page))!.burst).toBe(0);
         // The relic rises at once; the car replaces the trainer at once, with no morph.
         await page.locator("#era-square-enix").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
         await expect.poll(async () => (await hook(page))!.loaded).toContain("square-enix");
-        await page.locator("#toy-square-enix").click();
+        await pressToy(page, "square-enix");
         await expect.poll(async () => (await stateOf<Quest>(page, "square-enix")).relic).toBe(1);
         await page.locator("#era-leo-burnett").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
         await expect.poll(async () => (await hook(page))!.loaded).toContain("leo-burnett");
-        await page.locator("#toy-leo-burnett").click();
+        await pressToy(page, "leo-burnett");
         await expect.poll(async () => (await stateOf<Table>(page, "leo-burnett")).product).toBe("car");
         expect((await stateOf<Table>(page, "leo-burnett")).morph).toBe(1);
         expect((await hook(page))!.cubes).toBe(0);
@@ -459,7 +491,7 @@ test.describe("era stage", () => {
         await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).pay, { timeout: 8000 }).toBe(1);
         expect((await stateOf<Reels>(page, "gamesys")).line).toEqual([0, 0, 0]);
         // Spin: the reels run, then settle on the line with the toy's win.
-        await page.locator("#toy-gamesys").click();
+        await pressToy(page, "gamesys");
         await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).spin).toBeGreaterThanOrEqual(0);
         await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).wins, { timeout: 4000 }).toBe(1);
         await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).pay, { timeout: 8000 }).toBe(1);
@@ -479,6 +511,7 @@ test.describe("era stage", () => {
           expect((await hook(page))!.burst).toBe(0);
         }
         await scrollTo(page, g.top + 0.2 * vh);
+        await showToy(page, "gamesys");
         await page.locator("#toy-gamesys").focus();
         await page.keyboard.press("Enter");
         // Sample the burst on the page's own clock: its count, and how long it runs.
@@ -513,7 +546,7 @@ test.describe("era stage", () => {
     await boot(page, "/?perf&quality=1");
     const g = (await extents(page))[ERA.gamesys];
     await scrollTo(page, g.top + 0.2 * 900);
-    await page.locator("#toy-gamesys").click();
+    await pressToy(page, "gamesys");
     await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).wins, { timeout: 4000 }).toBe(1);
     for (let i = 0; i < 10; i++) {
       expect((await hook(page))!.burst).toBe(0);
@@ -1019,8 +1052,8 @@ test.describe("era stage", () => {
         await scrollTo(page, y);
         const texts = await page.evaluate(() => {
           const out: { x: number; y: number; w: number; h: number; c: number[]; large: boolean; text: string }[] = [];
-          // The header's bottom, measured (80px, or 88px below 900px, where a fixed 84 read the header's own ground as the
-          // page's), and 4px more.
+          // The header's bottom, measured (80px; a fixed 84 once read the header's own ground as the page's, when the
+          // header was 88px below 900px), and 4px more.
           const top = document.querySelector(".pk-header")!.getBoundingClientRect().bottom + 4;
           const walker = document.createTreeWalker(document.querySelector("#work")!, NodeFilter.SHOW_TEXT);
           for (let n = walker.nextNode(); n; n = walker.nextNode()) {

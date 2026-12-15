@@ -15,8 +15,9 @@ export const SCENE_SHOWN = 0.9;
  *
  * It also marks the toy (`.pk-era__toy`) `data-scene="in"` while the era's slot, where its scene stands below 900 px, is
  * at least `SCENE_SHOWN` on screen under the header, and `"out"` once it starts to leave: a button that acts on the scene
- * is never pressable while what it acts on is off screen (eras.css hides it below 900 px; from 900 px up the scene is a
- * backdrop that is always on screen, the slot has no box and the mark is ignored). Renders nothing.
+ * is never pressable while what it acts on is off screen (eras.css fades it and lets taps through below 900 px; from
+ * 900 px up the scene is a backdrop that is always on screen, the slot has no box and the mark is ignored). Renders
+ * nothing.
  */
 export function EraInView() {
   const mark = useRef<HTMLSpanElement>(null);
@@ -44,26 +45,35 @@ export function EraInView() {
       { rootMargin: "100% 0px" },
     );
     io.observe(section);
-    // The slot's share on screen below the header (read once: the header's height only changes across 900 px, where
-    // the mark stops mattering).
+    // The slot's share on screen below the header: the fixed header's height off the top, none where the header scrolls
+    // away with the page (a short landscape phone, chrome.css). Measured again only as the window is resized.
     const slot = section.querySelector<HTMLElement>(":scope > [data-slot]");
     const toy = section.querySelector<HTMLElement>(".pk-era__toy");
-    const header = document.querySelector<HTMLElement>(".pk-header")?.offsetHeight ?? 0;
-    const seen =
-      slot && toy
-        ? new IntersectionObserver(
-            (entries) => {
-              const e = entries[entries.length - 1];
-              toy.dataset.scene = e.isIntersecting && e.intersectionRatio >= SCENE_SHOWN - 0.001 ? "in" : "out";
-            },
-            { rootMargin: `-${header}px 0px 0px 0px`, threshold: [0, SCENE_SHOWN, 1] },
-          )
-        : null;
-    if (slot) seen?.observe(slot);
+    const head = document.querySelector<HTMLElement>(".pk-header");
+    let seen: IntersectionObserver | null = null;
+    let margin = -1;
+    const watch = () => {
+      if (!slot || !toy) return;
+      const m = head && getComputedStyle(head).position === "fixed" ? head.offsetHeight : 0;
+      if (m === margin) return;
+      margin = m;
+      seen?.disconnect();
+      seen = new IntersectionObserver(
+        (entries) => {
+          const e = entries[entries.length - 1];
+          toy.dataset.scene = e.isIntersecting && e.intersectionRatio >= SCENE_SHOWN - 0.001 ? "in" : "out";
+        },
+        { rootMargin: `-${m}px 0px 0px 0px`, threshold: [0, SCENE_SHOWN, 1] },
+      );
+      seen.observe(slot);
+    };
+    watch();
+    window.addEventListener("resize", watch);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       io.disconnect();
       seen?.disconnect();
+      window.removeEventListener("resize", watch);
       if (toy) delete toy.dataset.scene;
       window.removeEventListener("scroll", onScroll);
       window.clearTimeout(timer);

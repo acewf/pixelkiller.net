@@ -485,7 +485,7 @@ test.describe("phones: each scene in its slot (#28 m1)", () => {
         await page.evaluate(
           ([id, y, under]) => {
             const slot = document.querySelector<HTMLElement>(`[data-slot="${id}"]`)!;
-            scrollTo(0, slot.getBoundingClientRect().top + scrollY - y + under * slot.offsetHeight);
+            scrollTo({ top: slot.getBoundingClientRect().top + scrollY - y + under * slot.offsetHeight, behavior: "instant" });
           },
           [ch.id, header + dy, under] as const,
         );
@@ -494,16 +494,65 @@ test.describe("phones: each scene in its slot (#28 m1)", () => {
             const button = document.getElementById(`toy-${id}`)!;
             const r = button.getBoundingClientRect();
             const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-            return { visibility: getComputedStyle(button).visibility, pressable: !!hit && button.contains(hit) };
+            return { opacity: getComputedStyle(button.closest(".pk-toy-row")!).opacity, pressable: !!hit && button.contains(hit) };
           }, ch.id);
       };
       // Wholly on screen under the header: the toy is there and takes the press.
       const read = await at(8);
-      await expect.poll(read, { message: `${ch.id}: slot on screen` }).toEqual({ visibility: "visible", pressable: true });
+      await expect.poll(read, { message: `${ch.id}: slot on screen` }).toEqual({ opacity: "1", pressable: true });
       // A fifth of the slot gone under the header: the toy has gone with it.
-      await expect.poll(await at(0, 0.2), { message: `${ch.id}: slot leaving` }).toEqual({ visibility: "hidden", pressable: false });
+      await expect.poll(await at(0, 0.2), { message: `${ch.id}: slot leaving` }).toEqual({ opacity: "0", pressable: false });
       // And back.
-      await expect.poll(await at(8), { message: `${ch.id}: slot back` }).toEqual({ visibility: "visible", pressable: true });
+      await expect.poll(await at(8), { message: `${ch.id}: slot back` }).toEqual({ opacity: "1", pressable: true });
     }
+  });
+
+  test("the keyboard still reaches each toy, and focus brings its scene on screen with it", async ({ page }) => {
+    // No smooth scroll (the page's own, off under reduced motion): focus lands at once, so there is no glide to wait out.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(path());
+    await settled(page);
+    const header = await page.evaluate(() => document.querySelector("header")!.getBoundingClientRect().bottom);
+    for (const ch of toyed) {
+      // From above and from below, as Tab and Shift+Tab would come to it.
+      for (const from of ["top", "end"] as const) {
+        await page.evaluate((end) => scrollTo({ top: end ? document.documentElement.scrollHeight : 0, behavior: "instant" }), from === "end");
+        // Focus arrives from elsewhere, as Tab brings it: focusing the element that already has it would not scroll.
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await page.keyboard.press("Shift");
+        await page.locator(`#toy-${ch.id}`).focus();
+        // Focus scrolls the page smoothly: wait for it to come to rest with the whole slot under the header.
+        await expect
+          .poll(
+            () =>
+              page.evaluate(
+                ([id, head]) => {
+                  const slot = document.querySelector(`[data-slot="${id}"]`)!.getBoundingClientRect();
+                  const row = document.getElementById(`toy-${id}`)!.closest(".pk-toy-row")!;
+                  return { opacity: getComputedStyle(row).opacity, slotUnderHeader: slot.top >= head - 1, slotOnScreen: slot.bottom <= innerHeight + 1 };
+                },
+                [ch.id, header] as const,
+              ),
+            { message: `${ch.id} from the ${from}` },
+          )
+          .toEqual({ opacity: "1", slotUnderHeader: true, slotOnScreen: true });
+      }
+    }
+  });
+
+  test("on a short landscape phone, where the header scrolls away, a toy still shows with its slot", async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 740, height: 360 } });
+    const page = await context.newPage();
+    await page.route(/umami\.undrd\.app/, (route) => route.abort());
+    await page.goto(path());
+    await settled(page);
+    for (const ch of toyed) {
+      await page.evaluate((id) => {
+        const slot = document.querySelector<HTMLElement>(`[data-slot="${id}"]`)!;
+        scrollTo({ top: slot.getBoundingClientRect().top + scrollY - 4, behavior: "instant" });
+      }, ch.id);
+      await expect.poll(() => page.locator(`#toy-${ch.id}`).evaluate((b) => (b.closest(".pk-era__toy") as HTMLElement).dataset.scene), { message: ch.id }).toBe("in");
+    }
+    await context.close();
   });
 });

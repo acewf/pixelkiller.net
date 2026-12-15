@@ -191,22 +191,24 @@ html[data-tier="css"] {
     margin-top: 0;
   }
 
-  /* Once the slot starts to leave the screen (EraInView, data-scene="out") the toy goes, so nothing that acts on the
-     scene is pressable while the scene is off screen; it is back as the slot is on screen again. Hidden, not removed:
-     the row keeps its height, so nothing under it moves. */
-  .pk-era__toy[data-scene="out"] .pk-toy-row {
-    visibility: hidden;
+  /* Once the slot starts to leave the screen (EraInView, data-scene="out") the toy fades and takes no tap, so nothing
+     that acts on the scene is pressable while the scene is off screen; it is back as the slot is on screen again. The
+     row keeps its height (nothing under it moves) and stays in the Tab order and the accessibility tree (its status
+     still speaks): reached by the keyboard it shows, and focus scrolls it in with its whole slot above it (the slot,
+     the gap and the header). A tap's focus is not :focus-visible, so a pressed toy still goes as the page moves on. */
+  .pk-era__toy[data-scene="out"] .pk-toy-row:not(:has(:focus-visible)) {
     opacity: 0;
+    pointer-events: none;
+  }
+
+  .pk-era__toy .pk-toy {
+    scroll-margin-top: calc(var(--pk-era-slot) + 112px);
   }
 }
 
 @media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
   .pk-era__toy .pk-toy-row {
-    transition: opacity var(--pk-dur-2) var(--pk-ease-out), visibility 0s;
-  }
-
-  .pk-era__toy[data-scene="out"] .pk-toy-row {
-    transition: opacity var(--pk-dur-2) var(--pk-ease-out), visibility 0s linear var(--pk-dur-2);
+    transition: opacity var(--pk-dur-2) var(--pk-ease-out);
   }
 }
 
