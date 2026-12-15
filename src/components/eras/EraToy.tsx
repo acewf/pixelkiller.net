@@ -174,20 +174,24 @@ function Mobbit() {
   };
   return (
     <Shell era="mobbit" label={c.label} status={status} onPress={press}>
-      {/* The pile has its own line, a ticket tall before the first is taken (an unseen one holds it), so taking a
-          ticket moves nothing under the row. */}
-      <ol className="flex basis-full items-end" aria-hidden="true">
-        {(pile.length ? pile : [null]).map((t) => (
-          <li
-            key={t?.n ?? "none"}
-            className="pk-ticket -ml-1.5 grid gap-1 bg-[#f4f1e8] px-2.5 pt-2 pb-2.5 tracking-[0.06em] text-[#1d2426] first:ml-0 data-[none]:invisible"
-            data-none={t ? undefined : ""}
-          >
-            <b>{fill(c.ticket, { n: ticketNumber(t?.n ?? SERVING) })}</b>
-            <span>{t?.time ?? "00:00"}</span>
-          </li>
-        ))}
-      </ol>
+      {/* The pile has its own line, a ticket tall before the first is taken (an unseen ticket beside the empty list
+          holds it), so taking a ticket moves nothing under the row. */}
+      <div className="flex basis-full items-end" aria-hidden="true">
+        <ol className="flex items-end">
+          {pile.map((t) => (
+            <li key={t.n} className="pk-ticket -ml-1.5 grid gap-1 bg-[#f4f1e8] px-2.5 pt-2 pb-2.5 tracking-[0.06em] text-[#1d2426] first:ml-0">
+              <b>{fill(c.ticket, { n: ticketNumber(t.n) })}</b>
+              <span>{t.time}</span>
+            </li>
+          ))}
+        </ol>
+        {!pile.length && (
+          <span className="pk-ticket invisible grid gap-1 px-2.5 pt-2 pb-2.5 tracking-[0.06em]">
+            <b>{fill(c.ticket, { n: ticketNumber(SERVING) })}</b>
+            <span>00:00</span>
+          </span>
+        )}
+      </div>
     </Shell>
   );
 }
