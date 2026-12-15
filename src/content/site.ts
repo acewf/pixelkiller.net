@@ -224,8 +224,6 @@ export interface SiteContent {
       copied: string;
     };
     cursor: { kill: string; open: string; drag: string };
-    /** The sound toggle beside the readout: `SOUND OFF` / `SOUND ON`. */
-    sound: { label: string; on: string; off: string; /** The button's accessible name; its state is aria-pressed. */ name: string };
   };
   notFound: { title: string; code: string; label: string; heading: string; body: string; cta: Link };
 }
@@ -544,7 +542,6 @@ export const site: SiteContent = {
   chrome: {
     readout: { x: "X", y: "Y", cells: "cells", killed: "killed", cell: "Cell", loading: "Load", era: "Era", datum: "Datum", build: "Build", copied: "Copied" },
     cursor: { kill: "Kill", open: "Open", drag: "Drag" },
-    sound: { label: "Sound", on: "on", off: "off", name: "Sound" },
   },
   footer: {
     line: "Pixelkiller Ltd · United Kingdom · © 2026",

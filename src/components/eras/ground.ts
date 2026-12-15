@@ -36,7 +36,7 @@ export const MIN_CONTRAST = 4.5;
 const PLATE_TARGET = MIN_CONTRAST + 0.4;
 /** The header's veil is this opaque; the rest is the ground under it. */
 export const VEIL = 0.84;
-/** The header's height from 900px up, sampled at its top, middle and bottom (below 900px it is taller: `watchGround` measures it). */
+/** The header's height, sampled at its top, middle and bottom (`watchGround` measures the real one). */
 export const HEADER = 80;
 /** The readout's light ink on a coloured plate (the Signal muted is too dim on the ramps' middle tones). */
 export const READOUT_LIGHT: Hex = "#c9ccd0";
@@ -159,7 +159,7 @@ export function remeasureGround(): void {
   for (const remeasure of watches) remeasure();
 }
 
-/** Where the readout keeps its full line: the hero and Work's eras, whose text stands clear of the bottom right. Anywhere else (the sections' columns, a project page) it shrinks to the kill count and the sound toggle, so it sits over little of what is read. */
+/** Where the readout keeps its full line: the hero and Work's eras, whose text stands clear of the bottom right. Anywhere else (the sections' columns, a project page) the idle line goes and the chip hides, so it sits over nothing that is read (a hovered cell, the loading count and a notice still show on it). */
 const FULL_HUD = ["top", "work"] as const;
 /** Below this width the full line (500px) reaches the era's text column, so Work compacts too. */
 const FULL_HUD_IN_WORK = 1280;
@@ -225,7 +225,7 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
   let readoutEl: Element | null = null;
   let contactTop: number | null = null;
   let view = { w: 0, h: 0 };
-  /** The fixed header's height, measured: 80px from 900px up, 88px below it. */
+  /** The fixed header's height, measured (80px). */
   let headerH = HEADER;
   /** The readout's centre in the viewport, or null until it is measured again (the chip changes size with `data-hud`). */
   let readoutY: number | null = null;
