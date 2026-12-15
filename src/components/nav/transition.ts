@@ -126,9 +126,17 @@ if (typeof window !== "undefined") {
   });
 }
 
-/** The overlay stage registers its curtain here (and removes it with null). */
+/**
+ * The overlay stage registers its curtain here (and removes it with null). `<html data-curtain="ready">` says one is
+ * registered: from then on a navigation plays the transition (before, it is a cut). The stage's canvas is in the page
+ * a few frames before that (its shaders link after it is appended), so readiness is this attribute, not the canvas.
+ */
 export function registerCurtain(next: CurtainDriver | null): void {
   driver = next;
+  const root = typeof document === "undefined" ? null : document.documentElement;
+  if (!root) return;
+  if (next) root.dataset.curtain = "ready";
+  else delete root.dataset.curtain;
 }
 
 /** The host component hands over the app router. */

@@ -49,10 +49,13 @@ async function pressACell(page: Page): Promise<number> {
 }
 
 async function open(page: Page) {
-  await page.goto(path("/?perf"));
+  // The cube's quality pinned at Q2: the kill's debris is a Q2 effect, and a test browser that starts cold beside other
+  // workers can have its ladder step down in the seconds the curtain takes to be ready (curtain.ts holdCurtainAfterScene).
+  await page.goto(path("/?perf&quality=2"));
   const kind = await page.waitForFunction(() => document.documentElement.dataset.enhancer).then((h) => h.jsonValue());
   test.skip(kind === "css", "the css tier has no environment");
-  const stage = () => page.waitForFunction(() => !!document.querySelector("canvas.pk-curtain")); // the stage that plays the transition
+  // The stage that plays the transition, registered (`data-curtain`): its canvas is in the page a few frames earlier.
+  const stage = () => page.waitForFunction(() => document.documentElement.dataset.curtain === "ready");
   await stage();
   // A page whose tier was corrected navigates as a document until its next load: start from a settled one.
   const mismatch = () =>
