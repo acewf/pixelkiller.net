@@ -686,6 +686,18 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const r = el?.getBoundingClientRect();
         return r && r.width > 0 && r.height > 0 ? slotRect(r, o < 1 || o > slots.length ? "cube" : "era", vh) : null;
       };
+      /**
+       * Where hand-over `pair`'s cloud flies from, below 900 px: the slot it leaves, while that slot is on screen as the
+       * hand-over starts (centre `c` at its span's start); else from just under the screen, where the arriving section's
+       * ground comes in. On a phone an era's text and projects stand between two slots, so the slot left is a screen or
+       * more above by then: flown from there, the cloud came down from the top against the scroll; now it rises into its
+       * slot with the page. Decided from the layout, not the frame, so it never flips mid-flight.
+       */
+      const origin = (pair: number, from: SlotRect, to: SlotRect, c: number): SlotRect => {
+        const r = (pair < 1 ? heroBox : slots[pair - 1].box)?.getBoundingClientRect();
+        const [start] = hSpan(pair > 0 ? slots[pair - 1].ext : null, pair < slots.length ? slots[pair].ext : null, vh);
+        return r && r.bottom + (c - start) < 0 ? { ...to, top: vh + 8 } : from;
+      };
       /** The slot this frame draws in (null: the whole canvas), its box in device px, and how far in its edge fades. */
       let anchor: SlotRect | null = null;
       let clipBox: readonly [number, number, number, number] = NO_CLIP;
@@ -922,11 +934,12 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           // The cube's ratio holds until Undrd's pieces are in the air, so the drop lands on a frame full of them, not on a
           // bare plan.
           if ((pair < 0 || fs.h >= 0 || (pair === 0 && hs[0] < 0.15)) && wNow.slice(1).every((w) => w === 0)) heroRatio = fs.ratio;
-          // Below 900 px the object stands in its slot; a hand-over's anchor moves from the slot it leaves to the one it
-          // lands in, once its last cell has let go and before its first lands, so no piece at rest ever slides.
+          // Below 900 px the object stands in its slot; a hand-over's anchor moves from where its cloud comes from (`origin`)
+          // to the slot it lands in, once its last cell has let go and before its first lands, so no piece at rest ever
+          // slides.
           if (narrow) {
             const [from, to] = [slotBox(flying ? pair : cur), flying ? slotBox(pair + 1) : null];
-            view = anchorTo(from && to ? lerpSlot(from, to, ss(STAGGER, 1 - STAGGER, h)) : (from ?? to), view, f);
+            view = anchorTo(from && to ? lerpSlot(origin(pair, from, to, c), to, ss(STAGGER, 1 - STAGGER, h)) : (from ?? to), view, f);
           }
           shot = { cam: null!, view, o: cur };
 

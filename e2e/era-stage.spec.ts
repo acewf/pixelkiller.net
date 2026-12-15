@@ -1181,6 +1181,37 @@ test.describe("phones: each scene stands in its slot and scrolls with it (#28 m1
     });
   }
 
+  test("a hand-over's cloud rises into its slot from under the screen, with the page, never down from the top", async ({ page }) => {
+    test.skip(project() !== "chrome-hic", "one WebGL tier is enough: the anchor is the director's, the same in every engine");
+    test.setTimeout(240_000);
+    await boot(page);
+    const vh = await page.evaluate(() => innerHeight);
+    // Pair j hands over from era j to era j + 1 (1-based): its cloud lands in MODULES[j]'s slot.
+    for (let j = 1; j < MODULES.length; j++) {
+      const id = MODULES[j];
+      const top = await page.locator(`#era-${id} > [data-slot]`).evaluate((el) => el.getBoundingClientRect().top + scrollY);
+      const seen: { h: number; anchor: number; slot: number }[] = [];
+      for (let y = top - 1.5 * vh; y < top + vh; y += 40) {
+        await scrollTo(page, y);
+        const s = await page.evaluate(
+          ([pair, era]) => {
+            const e = (window as unknown as { __pkEra: { h: number[]; anchor: { top: number } | null } }).__pkEra;
+            return { h: e.h[pair], anchor: e.anchor?.top ?? NaN, slot: document.querySelector(`#era-${era} > [data-slot]`)!.getBoundingClientRect().top };
+          },
+          [j, id] as const,
+        );
+        if (s.h > 0 && s.h < 1) seen.push(s);
+        if (s.h >= 1) break;
+      }
+      expect(seen.length, `${id}: frames in flight`).toBeGreaterThan(2);
+      for (const s of seen) {
+        // Never above the slot it lands in (it came down from the top before), and from under the screen at the start.
+        expect(s.anchor, `${id} at h ${s.h.toFixed(2)}`).toBeGreaterThanOrEqual(Math.min(s.slot, vh + 8) - 1);
+        if (s.h < 0.28) expect(s.anchor, `${id} at h ${s.h.toFixed(2)}`).toBeGreaterThanOrEqual(vh);
+      }
+    }
+  });
+
   test("under reduced motion each era's still stands in its slot", async ({ browser }) => {
     const context = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
