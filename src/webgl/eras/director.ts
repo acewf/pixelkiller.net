@@ -606,6 +606,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       // ---------------------------------------------------------------- drawing
       let lastTime = 0;
       let lastReal = performance.now();
+      /** The scroll position the last frame was drawn at. */
+      let lastY = 0;
       let lastNarrow: boolean | null = null;
       let frames = 0;
       /** The ratio the hero's cube is drawn at, while it is (0: the quality's own). */
@@ -707,7 +709,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const nowMs = performance.now();
         const real = Math.min(0.25, Math.max(0, (nowMs - lastReal) / 1000));
         lastReal = nowMs;
-        const sy = window.scrollY;
+        const sy = (lastY = window.scrollY);
         const c = sy + vh / 2;
         const fs = fold.at(sy, vh, view, still || !!fixed);
         let more = fs.easing;
@@ -1044,12 +1046,14 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         // Quality ladder: judged on what a frame costs, not on how often the browser asked for one.
         const gap = f.time - (lastLadder || f.time);
         lastLadder = f.time;
+        const moved = lastY !== ladderY;
+        ladderY = lastY;
         // Not while the hero's cube is drawn: those frames run at the cube's ratio, which the ladder does not set, and a
         // step down mid-fold would change the resolution under the hand-off.
         // Nor just after a module, a model or a cut has landed: a one-time load's hitch is not what the scene costs.
         // A frame not judged starts the window over, so a late-frame streak never spans a gap the ladder did not see.
         if (performance.now() >= quietUntil && !f.still && !pinned && !heroRatio && (quality > 0 || ladder.trialing) && gap > 0) {
-          const verdict = ladder.push({ interval: gap, cpu: performance.now() - t0, gpu: gpu.latest }, quality > 0);
+          const verdict = ladder.push({ interval: gap, cpu: performance.now() - t0, gpu: gpu.latest, moved }, quality > 0);
           if (verdict === "down" && quality > 0) quality = sessionQuality = (quality - 1) as QualityLevel;
           else if (verdict === "up" && quality < 2) quality = sessionQuality = (quality + 1) as QualityLevel;
         } else ladder.reset();
@@ -1058,6 +1062,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         return more ? undefined : false;
       };
       let lastLadder = 0;
+      /** The scroll position at the last frame the ladder saw: a frame it moved in is scroll activity. */
+      let ladderY = 0;
       let quietUntil = 0;
 
       // The test hook (`?perf` only) is its own chunk: no page without the flag downloads it.
