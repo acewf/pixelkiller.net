@@ -3,6 +3,10 @@ import { allScripts, collectScripts, ERA_STAGE, HTML_STAGE, MARKER, path, projec
 import { career } from "../src/content/career";
 import { headingIsVisible } from "./occlusion";
 
+// The cookie records the browser's Chromium major (`<tier>.v1.c<major>`): read it from the running browser, not a pinned
+// number, so a browser update doesn't fail the suite.
+const major = (context: import("@playwright/test").BrowserContext) => Number(context.browser()?.version().split(".")[0]);
+
 // The analytics host is unreachable or irrelevant in tests: keep it off the wire and out of console assertions.
 test.beforeEach(async ({ page }) => {
   await page.route(/umami\.undrd\.app/, (route) => route.abort());
@@ -85,7 +89,7 @@ test.describe("wrong guess, too high", () => {
     expect(await page.evaluate(() => (window as unknown as { __cls: number }).__cls)).toBe(0);
 
     const cookie = (await context.cookies()).find((c) => c.name === "pk-tier");
-    expect(cookie?.value).toMatch(/^overlay\.v1\.c158$/);
+    expect(cookie?.value).toBe(`overlay.v1.c${major(context)}`);
 
     // Chunk isolation: the hic page never loads hic code it cannot run, and loads overlay only via correction.
     const scripts = await allScripts(read);
@@ -138,7 +142,7 @@ test.describe("wrong guess, too low", () => {
     expect(res?.headers()["server-timing"]).toContain('tier;desc="overlay"');
     expect(res?.headers()["server-timing"]).toContain('why;desc="client-hints"');
     await expect(page.locator("html")).toHaveAttribute("data-enhancer", "overlay");
-    await expect.poll(async () => (await context.cookies()).find((c) => c.name === "pk-tier")?.value).toBe("hic.v1.c158");
+    await expect.poll(async () => (await context.cookies()).find((c) => c.name === "pk-tier")?.value).toBe(`hic.v1.c${major(context)}`);
     await expect(page.locator("html")).toHaveAttribute("data-tier", "overlay"); // not switched mid-page
 
     const next = await page.goto("/");
@@ -156,12 +160,12 @@ test.describe("pinned tiers", () => {
     await page.goto("/?tier=css&remember");
     // The probe detects hic here (an upward finding) and must not overwrite the pinned css.
     await expect(page.locator("html")).toHaveAttribute("data-detected", "hic");
-    expect(await cookie(context)).toBe("css.v1.c158");
+    expect(await cookie(context)).toBe(`css.v1.c${major(context)}`);
     const next = await page.goto("/");
     expect(next?.headers()["server-timing"]).toContain('tier;desc="css"');
     expect(next?.headers()["server-timing"]).toContain('why;desc="cookie"');
     await expect(page.locator("html")).toHaveAttribute("data-detected", "hic");
-    expect(await cookie(context)).toBe("css.v1.c158");
+    expect(await cookie(context)).toBe(`css.v1.c${major(context)}`);
   });
 
   test("a plain ?tier=css writes no cookie", async ({ page, context }) => {
