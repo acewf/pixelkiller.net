@@ -300,9 +300,11 @@
 /* Its tracking stays here: it opens label-mono's, which as two utilities would be left to Tailwind's order. The strip
    is cut, never faded (a half-opaque black strip on yellow reads olive): it opens left to right with the build, its ends
    slanted as the title's band is (skewX(--w * -9deg), so the cut is the band's over the strip's height, 1lh and its
-   padding), and its run starts a slant's width in, so the cut never shaves the first letter. It clips its run with
-   `overflow-clip` (EraHeader), not `hidden`: a scroll container's own scrollport is what the run's view() timeline
-   would read, and the run would stand still mid-word. */
+   padding), and its run starts a slant's width in, so the cut never shaves the first letter. That padding stays here,
+   beside the cut it matches (the cut's width at --w 1, and 2px): a utility could only spell tan() of the strip's lh as
+   an escaped calc, which would drift from --cut unseen. It clips its run with `overflow-clip` (EraHeader), not
+   `hidden`: a scroll container's own scrollport is what the run's view() timeline would read, and the run would stand
+   still mid-word. */
 .pk-adstrip {
   --cut: calc(tan(calc(var(--w) * 9deg)) * (1lh + 0.75rem));
   letter-spacing: 0.12em;

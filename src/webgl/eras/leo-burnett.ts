@@ -175,8 +175,6 @@ const STICKERS = {
     [-2.0, 0.45, 2.9],
   ],
 } as const;
-/** The header's height (CSS px), from 900 px up and below: a sticker never goes under it. */
-const HEADER = { wide: 80, narrow: 88 } as const;
 /** The products' boxes on the table (half length, half width, top), for the tag to stay clear of. */
 const PRODUCTS = [
   [1.25, 0.42, 1.0],
@@ -303,8 +301,18 @@ export const createEra: EraFactory = () => {
     props(layer) {
       // An ink plate, its readout in yellow, its edge pink (the title band's).
       const tag = createTag(layer, palette.acc2, { bright: palette.tint, ground: palette.ink });
-      // Docked (a project's page), the layer is the scene's box, not the screen: the header is not over it.
+      // Docked (a project's page), the layer is the scene's box, not the screen: the header is not over it, and the tag
+      // is hidden on a phone by the window's width (the frame's `narrow` is the box's).
       const docked = !!layer.closest(".pk-dock");
+      // The header's height, which a sticker never goes under: read once, then as the header resizes (no read per frame).
+      const head = docked ? null : document.querySelector<HTMLElement>(".pk-header");
+      let headerH = head?.offsetHeight ?? 0;
+      const sized = head && typeof ResizeObserver === "function" ? new ResizeObserver(([e]) => (headerH = e.borderBoxSize[0].blockSize)) : null;
+      if (head) sized?.observe(head);
+      const small = docked ? matchMedia(`(max-width: ${NARROW - 0.02}px)`) : null;
+      let dockedPhone = !!small?.matches;
+      const resmall = (e: MediaQueryListEvent) => (dockedPhone = e.matches);
+      small?.addEventListener("change", resmall);
       const stickers = copy.stickers.map((word, i) => {
         const node = document.createElement("div");
         node.className = "pk-sticker";
@@ -319,7 +327,7 @@ export const createEra: EraFactory = () => {
       return {
         place(cam, view, f, alpha, clear) {
           const show = stickerShow(x);
-          const header = docked ? -Infinity : (f.narrow ? HEADER.narrow : HEADER.wide) + 6;
+          const header = docked ? -Infinity : headerH + 6;
           const anchors = STICKERS[f.narrow ? "narrow" : "wide"];
           for (let i = 0; i < stickers.length; i++) {
             const st = stickers[i];
@@ -334,13 +342,19 @@ export const createEra: EraFactory = () => {
             const held = Math.max(0, header - top);
             put(st.node, at.x - size / 2, top + held, alpha * (pop > 0 ? 1 : 0) * clear(at.y) * (1 - ss(0, 32, held)));
           }
+          // The tag: never on a phone. While it cannot show, its readout is neither written nor measured.
+          const a = f.narrow || dockedPhone ? 0 : alpha * f.stages[2];
+          if (a < 0.004) {
+            tag.hide();
+            return;
+          }
           const deg = Math.round((angle * 180) / Math.PI) % 360;
           if (deg !== saidDeg || takes !== saidTake) {
             saidDeg = deg;
             saidTake = takes;
             tag.set(copy.table.replace("{n}", String(takes).padStart(2, "0")).replace("{deg}", String(deg).padStart(3, "0")));
           }
-          // Beside the rim at its rightmost on screen, clear of it; never over the product, nor on a phone.
+          // Beside the rim at its rightmost on screen, clear of it, and never over the product.
           let rx = -Infinity;
           let ry = 0;
           for (let k = 0; k < 16; k++) {
@@ -351,17 +365,21 @@ export const createEra: EraFactory = () => {
               ry = q.y;
             }
           }
-          // Docked, the box is clear of the rail, so it keeps only the narrow margin (as `place` clamps it).
-          const tx = Math.max(8, Math.min(rx + 16, view.width - tag.width - (docked ? 10 : 64)));
+          // Its width is read from the page only when the readout's count of letters changes (tag.ts): the take and the
+          // angle are padded, so once. Docked, the box is clear of the rail, so it keeps only the narrow margin (as
+          // `place` clamps it).
+          const w = tag.width;
+          const tx = Math.max(8, Math.min(rx + 16, view.width - w - (docked ? 10 : 64)));
           const ty = ry - 10;
-          const phone = f.narrow || (docked && window.innerWidth < NARROW);
-          tag.place(tx, ty, alpha * f.stages[2] * (phone || overProduct(cam, view, tx, ty, tag.width) ? 0 : 1), view.width, docked);
+          tag.place(tx, ty, overProduct(cam, view, tx, ty, w) ? 0 : a, view.width, docked);
         },
         hide() {
           for (const st of stickers) put(st.node, 0, 0, 0);
           tag.hide();
         },
         dispose() {
+          sized?.disconnect();
+          small?.removeEventListener("change", resmall);
           for (const st of stickers) st.node.remove();
           tag.dispose();
         },
