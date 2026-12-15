@@ -349,7 +349,7 @@ test.describe("fixed chrome never covers a toy, a link or a row title", () => {
       await settled(page);
       const hits = await page.evaluate((margin) => {
         document.documentElement.style.scrollBehavior = "auto";
-        const chrome = [...document.querySelectorAll<HTMLElement>(".pk-header, .pk-chrome, .pk-snd, .pk-rail")].filter(
+        const chrome = [...document.querySelectorAll<HTMLElement>(".pk-header, .pk-chrome, .pk-rail")].filter(
           (el) => getComputedStyle(el).display !== "none",
         );
         const targets = [...document.querySelectorAll<HTMLElement>("#work :is(a, button, h4):not(.pk-rail a), #roles a")];

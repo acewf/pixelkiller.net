@@ -72,9 +72,9 @@ describe("the chrome's ink over the light eras and their corridors", () => {
     expect(edge.readout).toBeNull();
   });
 
-  it("samples the header's real height (88px below 900px), not a fixed 80", () => {
+  it("samples the header's measured height, not a fixed 80", () => {
     const bands = layout("novabase");
-    // The dawn starts at 4000: 84px of header reach it, so only an 88px header samples it.
+    // The dawn starts at 4000: 84px of header reach it, so only a taller header (88px here) samples it.
     expect(chromeInks(bands, 4000 - 84, 844, 75, 88).headerOnBand).toBe(true);
     expect(chromeInks(bands, 4000 - 84, 844, 75).headerOnBand).toBe(false);
   });

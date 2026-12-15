@@ -485,7 +485,7 @@ export function transition(input: TransitionRequest, { native = false, wait = tr
 
   const cell = cellOf(request.slug);
   const fresh = cell !== null && killCell(cell);
-  /** `pk:kill` at t = 0 of a new kill, whatever the tier (the sound hook listens), with what the scene needs to play along. */
+  /** `pk:kill` at t = 0 of a new kill, whatever the tier, with what the scene needs to play along. */
   const announce = (mode: KillDetail["mode"], total: number, lead: number) => {
     if (fresh) announceKill({ cell: cell!, slug: request.slug ?? null, mode, total, lead });
   };
