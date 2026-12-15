@@ -92,13 +92,13 @@
 }
 
 .pk-gantt__year {
-  top: round(var(--y), 1px);
+  top: var(--y);
 }
 
 .pk-gantt__year i {
   position: absolute;
   left: 0;
-  top: calc(round(var(--mid), 1px) - round(var(--y), 1px));
+  top: calc(var(--mid) - var(--y));
   translate: 0 -50%;
   font-family: var(--font-mono);
   font-size: 11px;
@@ -115,8 +115,8 @@
 
 .pk-gantt__bars li {
   position: absolute;
-  top: round(var(--y0), 1px);
-  height: calc(round(var(--y1), 1px) - round(var(--y0), 1px));
+  top: var(--y0);
+  height: calc(var(--y1) - var(--y0));
   left: var(--axis);
   right: 0;
 }
@@ -175,7 +175,7 @@
 .pk-gantt__label {
   /* Labels at least 38px apart: one whose bar starts closer under the previous label's (Roles.tsx's --gap, a share of the
      list's height, which is a size container) drops by the shortfall, snapped to whole px. */
-  translate: 0 round(max(0px, 38px - var(--gap, 1) * 100cqh), 1px);
+  translate: 0 max(0px, 38px - var(--gap, 1) * 100cqh);
   left: calc(var(--lane) + var(--flane) + 2 * var(--lane-gap) + 10px);
 }
 
@@ -501,4 +501,26 @@
 
 .pk-readout[data-mode="notice"] > :not(.pk-readout__live) {
   visibility: hidden;
+}
+
+/* Whole-px snapping where round() exists. The plain values above are the fallback: a declaration with var() and an
+   unknown function is invalid at computed-value time, so without this guard Chromium before 125 would drop the Gantt's
+   tops and heights entirely. */
+@supports (top: round(1px, 1px)) {
+  .pk-gantt__year {
+    top: round(var(--y), 1px);
+  }
+
+  .pk-gantt__year i {
+    top: calc(round(var(--mid), 1px) - round(var(--y), 1px));
+  }
+
+  .pk-gantt__bars li {
+    top: round(var(--y0), 1px);
+    height: calc(round(var(--y1), 1px) - round(var(--y0), 1px));
+  }
+
+  .pk-gantt__label {
+    translate: 0 round(max(0px, 38px - var(--gap, 1) * 100cqh), 1px);
+  }
 }

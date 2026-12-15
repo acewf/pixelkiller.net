@@ -117,11 +117,13 @@ html[data-hud="compact"] .pk-hud::before {
    the chip lives in the header. Faded, the toggle takes no click, but it stays a tab stop (the last one on the page) and
    shows again while it has keyboard focus. The readout's answers stay in view (Readout.tsx writes `data-live` while the
    overlay shows): a notice (COPIED, from Contact's email) and a hovered cell of the finale cube. */
-@media (min-width: 900px) {
+@media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
   .pk-hud {
     transition: opacity var(--pk-dur-3) var(--pk-ease-out);
   }
+}
 
+@media (min-width: 900px) {
   .pk-hud[data-end]:not([data-live], :has(:focus-visible)) {
     opacity: 0;
   }
