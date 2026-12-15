@@ -12,7 +12,7 @@ first), and shows the craft through two real-time WebGL2 scenes.
 - Fonts via `next/font/google`: Archivo (variable, `wdth` axis) and JetBrains Mono
 - ESLint 9 flat config (`eslint.config.mjs`) with `eslint-config-next`
 
-Node 26 LTS (Lithium), 26.15.0 or newer: `.nvmrc` pins it and `package.json` `engines` requires it.
+Node 26 LTS (Lithium), 26.15.0 or newer within 26.x: `.nvmrc` pins it, and `package.json` `engines` (`^26.15.0`) requires it. The production deploy on Vercel reads `engines` too, which overrides the project's Node setting and keeps builds on the 26.x line until `engines` changes.
 
 ## Scripts
 
