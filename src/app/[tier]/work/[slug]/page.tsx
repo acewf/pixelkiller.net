@@ -62,7 +62,7 @@ export default async function ProjectPanel({ params }: { params: Promise<Params>
           data-era={ch.id}
           data-swatch={ch.id}
           data-light={ch.light ? "" : undefined}
-          className="pk-era pk-project relative pt-[136px] text-ink max-tab:pt-[100px]"
+          className="pk-era pk-project relative pt-[136px] text-ink max-tab:pt-[108px]"
         >
           <div className="shell pk-project__grid grid gap-9 wide:grid-cols-[minmax(0,1fr)_45%] wide:grid-rows-[auto_1fr] wide:gap-x-[clamp(32px,4vw,72px)] wide:gap-y-3">
             <div className="pk-project__head @container min-w-0">

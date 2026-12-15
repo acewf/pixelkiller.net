@@ -35,7 +35,7 @@ export const MIN_CONTRAST = 4.5;
 const PLATE_TARGET = MIN_CONTRAST + 0.4;
 /** The header's veil is this opaque; the rest is the ground under it. */
 export const VEIL = 0.84;
-/** The header's height, sampled at its top, middle and bottom. */
+/** The header's height from 900px up, sampled at its top, middle and bottom (below 900px it is taller: `watchGround` measures it). */
 export const HEADER = 80;
 /** The readout's light ink on a coloured plate (the Signal muted is too dim on the ramps' middle tones). */
 export const READOUT_LIGHT: Hex = "#c9ccd0";
@@ -104,12 +104,12 @@ export interface ChromeInks {
 }
 
 /** Everything the chrome needs at scroll `y` in a viewport `h` tall. `readoutY` is the readout's centre in the viewport. */
-export function chromeInks(bands: readonly Band[], scrollY: number, h: number, readoutY: number): ChromeInks {
+export function chromeInks(bands: readonly Band[], scrollY: number, h: number, readoutY: number, headerH: number = HEADER): ChromeInks {
   const g = (vy: number) => groundAt(bands, scrollY + vy);
   const ink = (gr: Ground) => inkOn(gr.color, BASE.ink, gr.ink);
   const [top, mid, bot] = [g(24), g(h / 2), g(h - 24)];
   const ro = g(readoutY);
-  const header = [g(0), g(HEADER / 2), g(HEADER)];
+  const header = [g(0), g(headerH / 2), g(headerH)];
   return {
     top: ink(top),
     mid: ink(mid),
@@ -224,6 +224,8 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
   let readoutEl: Element | null = null;
   let contactTop: number | null = null;
   let view = { w: 0, h: 0 };
+  /** The fixed header's height, measured: 80px from 900px up, 88px below it. */
+  let headerH = HEADER;
   /** The readout's centre in the viewport, or null until it is measured again (the chip changes size with `data-hud`). */
   let readoutY: number | null = null;
   /** What the last frame drew from: a frame on the same scroll, viewport and readout draws the same. */
@@ -255,6 +257,7 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
       if (ro) sized?.observe(ro);
     }
     view = { w: window.innerWidth, h: window.innerHeight };
+    headerH = document.querySelector(".pk-header")?.getBoundingClientRect().height || HEADER;
     readoutY = null;
     drawn = "";
   };
@@ -269,7 +272,7 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
     const key = `${scrollY} ${view.h} ${readoutY}`;
     if (key === drawn) return;
     drawn = key;
-    const c = chromeInks(bands, scrollY, view.h, readoutY);
+    const c = chromeInks(bands, scrollY, view.h, readoutY, headerH);
     const vars = chromeVars(c);
     for (const el of targets) for (const name of VARS) write(el, name, vars[name]);
     if (hud) {

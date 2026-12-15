@@ -5,11 +5,11 @@ import { path } from "./helpers";
  * On phones the readout's chip sits in the header's band under the MENU row (components/chrome/Chrome.tsx). It used to sit
  * over the top half of the MENU summary, so a tap there toggled the sound and a click on MENU was intercepted. Neither the
  * chip nor its hit area may lie over the summary, nor, with the menu open, over the menu's first link, nor below the
- * header, where a tap belongs to the page under it. The hit area is the chip's whole band instead: 17px tall, as wide as
+ * header, where a tap belongs to the page under it. The hit area is the chip's whole band instead: 24px tall (WCAG 2.5.8, no spacing exception), as wide as
  * the readout and the toggle together.
  */
 
-/** Where the toggle takes a tap: its rows down the chip's centre, its columns across the band, and the rows below the header (81-109px) that it takes near the right edge. */
+/** Where the toggle takes a tap: its rows down the chip's centre, its columns across the band, and the rows below the header (88-116px) that it takes near the right edge. */
 async function soundTarget(page: Page) {
   return page.evaluate(() => {
     const on = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest(".pk-snd");
@@ -22,7 +22,7 @@ async function soundTarget(page: Page) {
     let columns = 0;
     for (let x = 0; x < innerWidth; x += 1) if (on(x + 0.5, middle)) columns++;
     let below = 0;
-    for (let y = 81; y <= 109; y += 1) for (let x = chip.left - 8; x < innerWidth; x += 2) if (on(x, y + 0.5)) below++;
+    for (let y = 88; y <= 116; y += 1) for (let x = chip.left - 8; x < innerWidth; x += 2) if (on(x, y + 0.5)) below++;
     return { rows: rows.length, last: rows.at(-1) ?? -1, columns, below, headerBottom: header.bottom };
   });
 }
@@ -48,7 +48,7 @@ for (const width of [390, 375, 320])
     await page.mouse.wheel(0, 600);
     await expect(page.locator("header")).toHaveAttribute("data-scrolled", "");
     const target = await soundTarget(page);
-    expect(target.rows).toBeGreaterThanOrEqual(17);
+    expect(target.rows).toBeGreaterThanOrEqual(24);
     expect(target.last).toBeLessThan(target.headerBottom);
     expect(target.columns).toBeGreaterThanOrEqual(44);
     expect(target.below).toBe(0);
@@ -83,9 +83,9 @@ for (const width of [768, 899])
     });
     expect(r.overlap).toBe(false);
     expect(r.covered).toBe(0);
-    expect(r.top).toBeLessThan(90);
+    expect(r.top).toBeLessThan(88);
     const target = await soundTarget(page);
-    expect(target.rows).toBeGreaterThanOrEqual(17);
+    expect(target.rows).toBeGreaterThanOrEqual(24);
     expect(target.last).toBeLessThan(target.headerBottom);
     expect(target.columns).toBeGreaterThanOrEqual(44);
     expect(target.below).toBe(0);
