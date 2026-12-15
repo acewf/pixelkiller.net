@@ -240,7 +240,7 @@ export const createEra: EraFactory = () => {
       time = f.time;
       s3 = f.stages[2];
       hole = holes(f.still ? 1 : f.w);
-      const y = window.scrollY;
+      const y = f.y;
       const v = f.dt > 0 ? (y - lastY) / f.dt : 0;
       lastY = y;
       speed = Math.abs(v) > 12000 ? 0 : speed + (v - speed) * 0.35;

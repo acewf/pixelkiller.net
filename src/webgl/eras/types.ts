@@ -160,6 +160,11 @@ export interface EraFrame {
   cursor: readonly [number, number];
   /** Below 900 px. */
   narrow: boolean;
+  /**
+   * The page's scroll position (CSS px), as the director has it for this frame. Read it here, not from `window`: a read
+   * of the page in the frame, after a write, makes the browser restyle it before it can draw.
+   */
+  y: number;
 }
 
 /** What stands on the floor, as DOM in the props layer, placed from the era's own camera. */

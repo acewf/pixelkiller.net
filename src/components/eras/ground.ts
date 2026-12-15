@@ -12,6 +12,7 @@
  */
 import type { ChapterId } from "@/content/career";
 import { chromeState } from "@/components/chrome/chromeState";
+import { frameScrollY } from "@/motion/frame";
 import { BASE, contrast, ERAS, hexToRgb, RAMP_INSET, rampAt, rgbToCss, type Hex, type Rgb, type Stop } from "@/theme/eras";
 
 /** A stretch of the document with a ground of its own: a light era's section, or a corridor's ramp. */
@@ -268,7 +269,9 @@ export function watchGround(root: HTMLElement = document.documentElement): () =>
   const update = () => {
     frame = 0;
     readoutY ??= readout();
-    const scrollY = window.scrollY;
+    // Read once a frame for every reader (motion/frame): read here, after the era stage had written, it restyled the
+    // page again before the frame's own pass.
+    const scrollY = frameScrollY();
     const key = `${scrollY} ${view.h} ${readoutY}`;
     if (key === drawn) return;
     drawn = key;

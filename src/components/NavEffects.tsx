@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { frameScrollY } from "@/motion/frame";
 
 const SCROLLED_AFTER = 40;
 
@@ -28,8 +29,11 @@ export function NavEffects() {
     // would force the layout of whatever the stages just wrote (a tag's text, a build) before the frame could paint.
     let tops: number[] = [];
     let xs: (number | null)[] = [];
+    // The viewport's height too: `innerHeight` lays the page out as a rect does.
+    let vh = 0;
     const measure = () => {
       const y = window.scrollY;
+      vh = window.innerHeight;
       const left = nav.getBoundingClientRect().left;
       tops = links.map(({ id }) => {
         const section = document.getElementById(id);
@@ -44,11 +48,13 @@ export function NavEffects() {
     let frame = 0;
     const update = () => {
       frame = 0;
-      const y = window.scrollY;
+      // Read once a frame for every reader (motion/frame): read here, after the era stage had written, it restyled the
+      // page again before the frame's own pass.
+      const y = frameScrollY();
       header.toggleAttribute("data-scrolled", y > SCROLLED_AFTER);
 
       // The last section whose top has passed 40% of the viewport is the one being read.
-      const line = y + window.innerHeight * 0.4;
+      const line = y + vh * 0.4;
       let active = -1;
       tops.forEach((top, i) => {
         if (top <= line) active = i;

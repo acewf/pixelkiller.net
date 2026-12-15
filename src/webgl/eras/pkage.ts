@@ -229,7 +229,7 @@ export const createEra: EraFactory = () => {
     uniforms: ["uPad", "uEq", "uBeat"],
     update(f: EraFrame) {
       still = f.still;
-      const y = window.scrollY;
+      const y = f.y;
       const v = f.dt > 0 ? (y - lastY) / f.dt : 0;
       lastY = y;
       speed = Math.abs(v) > 12000 ? 0 : speed + (Math.abs(v) - speed) * 0.2;

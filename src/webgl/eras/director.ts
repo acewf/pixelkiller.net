@@ -22,6 +22,7 @@
  */
 import { career, type ChapterId } from "@/content/career";
 import { chromeState } from "@/components/chrome/chromeState";
+import { frameScrollY } from "@/motion/frame";
 import { backClock, KILL_EVENT, type KillDetail } from "@/motion/kill";
 import { eraCrossfade, kill as killTokens } from "@/motion/tokens";
 import { RAMP_INSET, type Rgb } from "@/theme/eras";
@@ -788,7 +789,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const clearOf = (narrow: boolean, box: SlotRect | null) => (y: number) => {
         if (!narrow) return 1;
         if (box) return ss(box.top - 8, box.top + 28, y) * (1 - ss(box.top + box.height - 28, box.top + box.height + 8, y));
-        const sy = window.scrollY;
+        const sy = lastY;
         let u = 0;
         for (const [a, b] of runs) u = Math.max(u, ss(a - sy - 56, a - sy + 8, y + 40) * (1 - ss(b - sy - 8, b - sy + 56, y + 40)));
         return 1 - u;
@@ -811,7 +812,10 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const nowMs = performance.now();
         const real = Math.min(0.25, Math.max(0, (nowMs - lastReal) / 1000));
         lastReal = nowMs;
-        const sy = (lastY = window.scrollY);
+        // The scroll, read once for the frame and before anything in it is written (motion/frame): every layout read
+        // below (the slots, the modules' rows) comes before this frame's first write, and the chrome's readers that
+        // run after it share the number rather than restyle the page again.
+        const sy = (lastY = frameScrollY());
         const c = sy + vh / 2;
         const fs = fold.at(sy, vh, view, still || !!fixed);
         let more = fs.easing;
@@ -874,7 +878,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const ramp = fixedLight >= 0 ? fixedLight : (light?.index ?? 0);
         lit = light?.index ?? -1;
         const cursor = [pointer.x, pointer.y] as const;
-        const base = { time: f.time, dt: still ? 0 : dt, real, still, quality, pointer: [0, 0, 0] as const, cursor, narrow };
+        const base = { time: f.time, dt: still ? 0 : dt, real, still, quality, pointer: [0, 0, 0] as const, cursor, narrow, y: sy };
 
         gl.viewport(0, 0, width, height);
         gl.enable(gl.DEPTH_TEST);
@@ -1095,10 +1099,12 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
 
         gl.bindVertexArray(null);
 
-        // Props: what stands on the floor, from the era's own picture, seen only in its slot below 900 px.
+        // Props: what stands on the floor, from the era's own picture, seen only in its slot below 900 px. The slots are
+        // read before any prop is written: a read after a write would lay the page out again mid-frame.
+        const boxes = slots.map((s, i) => (narrow && shownProps.some((p) => p.slot === s) ? slotBox(i + 1) : null));
         slots.forEach((s, i) => {
           const shown = shownProps.find((p) => p.slot === s);
-          if (shown) s.props!.place(shown.cam, shown.view, shown.frame, shown.alpha, clearOf(narrow, narrow ? slotBox(i + 1) : null));
+          if (shown) s.props!.place(shown.cam, shown.view, shown.frame, shown.alpha, clearOf(narrow, boxes[i]));
           else s.props?.hide();
         });
         shownProps = [];

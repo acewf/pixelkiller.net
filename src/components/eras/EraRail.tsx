@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { chromeState } from "@/components/chrome/chromeState";
 import { site } from "@/content/site";
+import { frameScrollY } from "@/motion/frame";
 import { pad } from "../SectionLabel";
 import { watchGround } from "./ground";
 
@@ -26,14 +27,26 @@ export function EraRail() {
     if (!nav || !workEl || sections.some((s) => !s)) return;
     const links = Array.from(nav.querySelectorAll<HTMLAnchorElement>("a[data-rail]"));
 
+    // Where Work and each era start in the document, measured as the page's layout changes (a ResizeObserver's callback
+    // comes after layout, where a read is free), and the scroll read once a frame (motion/frame): read on a scroll frame,
+    // after the era stage had written, the rects restyled and laid the page out again before the frame's own pass.
+    let vh = 0;
+    let span = { top: 0, bottom: 0 };
+    let tops: number[] = [];
+    const measure = () => {
+      const y = window.scrollY;
+      vh = window.innerHeight;
+      const box = workEl.getBoundingClientRect();
+      span = { top: box.top + y, bottom: box.bottom + y };
+      tops = sections.map((s) => s!.getBoundingClientRect().top + y);
+    };
     let shown = -2;
     const resolve = () => {
-      const centre = window.innerHeight / 2;
-      const box = workEl.getBoundingClientRect();
-      const inWork = box.top <= centre && box.bottom > centre;
+      const centre = frameScrollY() + vh / 2;
+      const inWork = span.top <= centre && span.bottom > centre;
       let n = 0;
-      sections.forEach((s, i) => {
-        if (s!.getBoundingClientRect().top <= centre) n = i + 1;
+      tops.forEach((top, i) => {
+        if (top <= centre) n = i + 1;
       });
       const at = inWork ? n : -1;
       if (at === shown) return;
@@ -55,15 +68,23 @@ export function EraRail() {
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(() => ((frame = 0), resolve()));
     };
+    const remeasure = () => {
+      measure();
+      resolve();
+    };
+    const sizes = new ResizeObserver(remeasure);
+    sizes.observe(document.body);
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", resolve);
+    window.addEventListener("resize", remeasure);
+    measure();
     resolve();
     const stopGround = watchGround();
     return () => {
       observer.disconnect();
+      sizes.disconnect();
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", resolve);
+      window.removeEventListener("resize", remeasure);
       stopGround();
       chromeState.setEra(null);
     };
