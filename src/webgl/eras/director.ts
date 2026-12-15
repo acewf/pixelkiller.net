@@ -492,6 +492,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             quietUntil = performance.now() + LOAD_QUIET_MS;
             slot.ext.lead = mod.lead;
             slot.ext.tail = mod.tail;
+            slot.ext.rise = lastNarrow ? mod.narrowRise : undefined;
             slot.props = mod.props?.(env.props) ?? null;
             // Its model, fetched now (on approach, with the module) at the level of detail the ladder is at.
             if (mod.model) {
@@ -791,6 +792,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           lastNarrow = narrow;
           loadedPair = "";
           snap = true;
+          for (const s of slots) s.ext.rise = narrow ? s.module?.narrowRise : undefined;
         }
         const gap = f.time - lastTime;
         lastTime = f.time;

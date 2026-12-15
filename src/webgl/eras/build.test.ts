@@ -16,15 +16,17 @@ import {
   wAt,
   type Extent,
 } from "./build";
+import { NARROW_RISE } from "./leo-burnett";
 
 /**
  * Work laid out as shipped: each era at its shortest (its first screen, a screen tall, plus one row), and a corridor
  * after it of 85 svh, or 115 beside a light era (20 and 40 below 720 px). The bends the spec allows for its eras
- * (Gamesys tail 0.8, Nutri-Ventures lead 0.9) are included: they are the worst case.
+ * (Gamesys tail 0.8, Nutri-Ventures lead 0.9, and below 900 px Leo Burnett's sooner rise) are included: they are the
+ * worst case.
  */
 function layout(vh: number, narrow: boolean): Extent[] {
   const { chapters } = career;
-  const bends: Record<string, Partial<Extent>> = { gamesys: { tail: 0.8 }, "nutri-ventures": { lead: 0.9 } };
+  const bends: Record<string, Partial<Extent>> = { gamesys: { tail: 0.8 }, "nutri-ventures": { lead: 0.9 }, ...(narrow ? { "leo-burnett": { rise: NARROW_RISE } } : {}) };
   let y = 2 * vh;
   return chapters.map((ch, i) => {
     const top = y;

@@ -59,6 +59,8 @@ interface Table {
 }
 /** The eras that bend their build (their modules' `lead` and `tail`): the hand-overs are measured with them. */
 const BENDS: Record<string, Partial<Extent>> = { gamesys: { tail: 0.8 }, "nutri-ventures": { lead: 0.9 } };
+/** Below 900 px, where Leo Burnett's build rises sooner (its module's `narrowRise`, leo-burnett.ts `NARROW_RISE`). */
+const NARROW_BENDS: Record<string, Partial<Extent>> = { "leo-burnett": { rise: 0.12 } };
 
 test.beforeEach(async ({ page }) => {
   await page.route(/umami\.undrd\.app/, (route) => route.abort());
@@ -107,10 +109,10 @@ const extents = async (page: Page): Promise<Extent[]> =>
     await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>("#work section[data-era]")].map((s) => {
         const r = s.getBoundingClientRect();
-        return { id: s.dataset.era!, top: r.top + scrollY, bot: r.bottom + scrollY };
+        return { id: s.dataset.era!, top: r.top + scrollY, bot: r.bottom + scrollY, narrow: innerWidth < 900 };
       }),
     )
-  ).map(({ id, ...e }) => ({ ...e, ...BENDS[id] }));
+  ).map(({ id, narrow, ...e }) => ({ ...e, ...BENDS[id], ...(narrow ? NARROW_BENDS[id] : {}) }));
 
 /** The scroll position at the middle of hand-over j (0: floor to Undrd, 1: Undrd to Ledger, ... 9: Novabase to floor). */
 async function handOver(page: Page, j: number, at = 0.5) {
@@ -807,6 +809,66 @@ test.describe("era stage", () => {
       await context.close();
     }
   });
+
+  // Below 900 px the toy sits right under the slot, so a thumb can press it as soon as it comes up from the bottom edge:
+  // the build is up by then, and the press shows its result at once (r2: it waited for a build only scroll could bring).
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 820, height: 1180 },
+  ]) {
+    test.describe(`Leo Burnett's toy at ${viewport.width}`, () => {
+      test.use({ viewport, hasTouch: true });
+
+      test("pressed as it comes into view (its bottom 16 px above the screen's), the car arrives at once, stickers on", async ({ page }) => {
+        await boot(page);
+        // Layout positions (offsetTop), not boxes: the toy's row rises into place as it enters (`.reveal`).
+        const at = await page.evaluate(() => {
+          const top = (el: HTMLElement) => {
+            let y = 0;
+            for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) y += e.offsetTop;
+            return y;
+          };
+          const toy = document.getElementById("toy-leo-burnett")!;
+          const slot = document.querySelector<HTMLElement>("[data-slot='leo-burnett']")!;
+          return { toy: top(toy) + toy.offsetHeight, slot: top(slot) + slot.offsetHeight };
+        });
+        await scrollTo(page, at.toy - viewport.height * 1.5);
+        await expect.poll(async () => (await hook(page))!.loaded, { timeout: 8000 }).toContain("leo-burnett");
+        const y = at.toy - viewport.height + 16;
+        await scrollTo(page, y);
+        // The slot wholly on screen, no hand-over touching the era in flight, the stickers on.
+        expect(at.slot - y).toBeLessThanOrEqual(viewport.height);
+        const { h } = (await hook(page))!;
+        expect([h[ERA.leo], h[ERA.leo + 1]]).toEqual([1, 0]);
+        const rest = await stateOf<Table>(page, "leo-burnett");
+        expect(rest).toMatchObject({ morph: 0, product: "trainer" });
+        expect(rest.stickers).toBeGreaterThan(0.5);
+        // Pressed, it starts at once and runs on the clock to the car.
+        await page.locator("#toy-leo-burnett").evaluate((el) => (el as HTMLButtonElement).click());
+        const run = await page.evaluate(
+          () =>
+            new Promise<{ start: number; car: number }>((resolve) => {
+              const era = (window as unknown as { __pkEra: { state(id: string): { morph: number } } }).__pkEra;
+              const t0 = performance.now();
+              let start = -1;
+              const tick = () => {
+                const { morph } = era.state("leo-burnett");
+                const t = performance.now() - t0;
+                if (start < 0 && morph > 0) start = t;
+                if (morph >= 1 || t > 4000) resolve({ start, car: morph >= 1 ? t : -1 });
+                else requestAnimationFrame(tick);
+              };
+              tick();
+            }),
+        );
+        expect(run.start, `started after ${Math.round(run.start)} ms`).toBeGreaterThanOrEqual(0);
+        expect(run.start).toBeLessThan(400);
+        expect(run.car, `the car after ${Math.round(run.car)} ms`).toBeGreaterThan(0);
+        expect(run.car).toBeLessThan(2000);
+        expect(await stateOf<Table>(page, "leo-burnett")).toMatchObject({ product: "car", stickers: 1 });
+      });
+    });
+  }
 
   test("a light era drops its CSS ground once the stage has drawn it, and takes it back when the stage stops", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });

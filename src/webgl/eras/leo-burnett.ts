@@ -7,10 +7,13 @@
  *   squares its segments; on it a generic trainer or, after the toy, a generic small car, both the model's, cut into
  *   the cubes they fly as.
  * - Alive: scroll turns the table, one turn over the section, only while no hand-over is in flight: at every let-go
- *   and landing it is at angle 0. Starburst stickers pop on at build 0.85, and off while the morph's cubes are in the air.
+ *   and landing it is at angle 0. Starburst stickers pop on as the morph becomes free (build 0.86), and off while the
+ *   morph's cubes are in the air.
  * - Toy: "Next product" swaps trainer and car by a 1.2 s voxel morph (wall clock) on the same pool and program, never
  *   while a hand-over is in flight; pressed again, it runs back (each product's cells come and go on the mesh pass as
  *   a hand-over's would). Reduced motion swaps the still at once.
+ *   Below 900 px the toy sits right under the slot, so the build rises sooner there (`NARROW_RISE`): it is free by the
+ *   time the slot is on screen, and a press shows its result at once.
  * - Voxels: nine graphite segments (the orange one orange), the turntable and the product, cut from the model.
  */
 import { site } from "@/content/site";
@@ -47,10 +50,17 @@ export function tableAngle(w: number, progress: number): number {
 }
 
 /** The build from which a morph may start and runs at its own pace, and the one by which it has finished (a hand-over starts at `ALIVE`). */
-const MORPH_FREE = 0.86;
+export const MORPH_FREE = 0.86;
 const MORPH_DONE = 0.74;
 /** Below `MORPH_FREE` a morph under way hurries: what is left of it takes this long (wall-clock seconds) at most. */
 const MORPH_HURRY = dur[3] / 1000;
+/**
+ * Below 900 px, where the build is full (viewports past the section's top; build.ts `RISE_END` is 0.45). The toy sits
+ * right under the slot (`clamp(300px, 64svh, 640px)` tall), so it is on screen as soon as the slot is: at this rise
+ * the build is past `MORPH_FREE` once the slot is wholly on screen, on every screen up to 1200 px tall, and the
+ * hand-over into the era has landed a little before.
+ */
+export const NARROW_RISE = 0.12;
 
 /**
  * Steps the morph `x` (0 the trainer, 1 the car) toward `target` by `real` seconds at build `w`. It starts only while
@@ -227,6 +237,7 @@ export const createEra: EraFactory = () => {
     id: "leo-burnett",
     pose: { yaw: -30, pitch: 22, zoom: 0.97, tz: 0, tx: 0.73, ty: -0.1 },
     poseMobile: { yaw: -30, pitch: 28, zoom: 0.99, tz: 0, tx: 0.12, ty: -0.03 },
+    narrowRise: NARROW_RISE,
     glsl: { head: HEAD, seep: SEEP, object: OBJECT, alive: "", take: "step(box, 1.5) * pkPresent(p, uVin, uVout)", accGlow: "1.0 - rest * 0.8" },
     uniforms: ["uAng", "uMorph"],
     get variant() {
@@ -237,7 +248,8 @@ export const createEra: EraFactory = () => {
       const before = x;
       x = f.still ? target : stepMorph(x, target, f.real, f.w);
       angle = f.still ? STILL_ANGLE : tableAngle(f.w, f.progress);
-      stick = f.still ? 1 : lin(0.85, 0.93, f.w);
+      // On with the toy: from the build at which a press shows its result at once.
+      stick = f.still ? 1 : lin(MORPH_FREE, MORPH_FREE + 0.08, f.w);
       return (f.w > 0.002 && !f.still && f.quality > 0) || x !== before;
     },
     upload(gl, at) {

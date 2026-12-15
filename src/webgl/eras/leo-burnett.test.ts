@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { career } from "../../content/career";
 import { ALIVE, clamp01, cubeTimes, hAt, hSpan, stages, wAt, type Extent } from "./build";
 import { makeCamera, project, viewFor } from "./camera";
-import { createEra, leoBurnettVoxels, MORPH_SECONDS, stepMorph, stickerShow, tableAngle, toScreen } from "./leo-burnett";
+import { createEra, leoBurnettVoxels, MORPH_FREE, MORPH_SECONDS, NARROW_RISE, stepMorph, stickerShow, tableAngle, toScreen } from "./leo-burnett";
 import type { EraFrame, EraPiece, Vox } from "./types";
 import { STRIDE } from "./voxels";
 
@@ -14,7 +14,8 @@ function layout(vh: number, narrow: boolean): Extent[] {
     const bot = top + vh + 180;
     const light = ch.light || career.chapters[i + 1]?.light;
     y = bot + (light ? (narrow ? 0.4 : 1.15) : narrow ? 0.2 : 0.85) * vh;
-    return { top, bot, ...(ch.id === "gamesys" ? { tail: 0.8 } : ch.id === "nutri-ventures" ? { lead: 0.9 } : {}) };
+    const bend = ch.id === "gamesys" ? { tail: 0.8 } : ch.id === "nutri-ventures" ? { lead: 0.9 } : ch.id === "leo-burnett" && narrow ? { rise: NARROW_RISE } : {};
+    return { top, bot, ...bend };
   });
 }
 
@@ -111,6 +112,39 @@ describe("Leo Burnett: the morph", () => {
     expect(stepMorph(0.4, 1, 0.016, ALIVE)).toBe(1);
     expect(stepMorph(0.4, 0, 0.016, 0.2)).toBe(0);
   });
+
+  // Below 900 px the toy sits right under the slot (scene.css: `clamp(300px, 64svh, 640px)` tall; the button's row 20 px
+  // below it, 48 px tall), so it is on screen as soon as the slot is. Laid out as shipped, from the section's top.
+  for (const [width, vh] of [
+    [390, 844],
+    [360, 640],
+    [820, 1180],
+    [834, 1194],
+  ] as const) {
+    it(`below 900 px, is free by the time the slot is wholly on screen, its hand-over landed (${width} x ${vh})`, () => {
+      const top = 10_000;
+      const e: Extent = { top, bot: top + 3 * vh, rise: NARROW_RISE };
+      const slot = Math.min(640, Math.max(300, 0.64 * vh));
+      const toyBottom = top + slot + 20 + 48;
+      // The centre when the slot's bottom, then the toy's less 16 px, reach the bottom of the screen.
+      for (const c of [top + slot - vh / 2, toyBottom - 16 - vh / 2]) {
+        const w = wAt(e, c, vh);
+        expect(w, `at ${c - top} px past the top`).toBeGreaterThanOrEqual(MORPH_FREE);
+        expect(stepMorph(0, 1, 0.1, w)).toBeGreaterThan(0);
+      }
+      // The hand-over into the era has landed before then: it ends where the build reaches ALIVE.
+      expect(hSpan({ top: top - 1000, bot: top - 0.4 * vh }, e, vh)[1]).toBeLessThan(top + slot - vh / 2);
+    });
+  }
+
+  it("bends only the rise below 900 px: the hand-over in still ends at ALIVE, the fall is the shipped one", () => {
+    const vh = 844;
+    const e: Extent = { top: 10_000, bot: 13_000 };
+    const bent: Extent = { ...e, rise: NARROW_RISE };
+    const [, end] = hSpan({ top: 8000, bot: 9600 }, bent, vh);
+    expect(wAt(bent, end, vh)).toBeCloseTo(ALIVE, 6);
+    for (let c = e.top; c < e.bot + vh; c += 7) if (c > e.top + 0.45 * vh) expect(wAt(bent, c, vh)).toBe(wAt(e, c, vh));
+  });
 });
 
 describe("Leo Burnett: the stickers", () => {
@@ -120,6 +154,24 @@ describe("Leo Burnett: the stickers", () => {
     for (let k = 8; k <= 92; k++) expect(stickerShow(k / 100), `at ${k}%`).toBe(0);
     // They pop off as the first cubes let go and back on as the last land, never jumping.
     for (let k = 0; k < 100; k++) expect(Math.abs(stickerShow((k + 1) / 100) - stickerShow(k / 100))).toBeLessThan(0.3);
+  });
+
+  it("pop on only from the build at which a press shows its result at once", () => {
+    vi.stubGlobal("document", { getElementById: () => null });
+    const era = createEra();
+    const at = (w: number, real = 0.1) =>
+      era.update({ w, stages: stages(w), progress: 0.3, time: 0, dt: real, real, still: false, quality: 2, pointer: [0, 0, 0], cursor: [-1, 0], narrow: true });
+    const state = () => era.debug!() as { morph: number; stickers: number };
+    // The director bends its build by this below 900 px.
+    expect(era.narrowRise).toBe(NARROW_RISE);
+    era.toy!("car");
+    at(MORPH_FREE - 0.005);
+    expect(state()).toMatchObject({ morph: 0, stickers: 0 });
+    at(MORPH_FREE);
+    expect(state().morph).toBeGreaterThan(0);
+    at(1, MORPH_SECONDS);
+    expect(state()).toMatchObject({ morph: 1, stickers: 1 });
+    vi.unstubAllGlobals();
   });
 
   it("are placed with the camera's own projection, without allocating", () => {
