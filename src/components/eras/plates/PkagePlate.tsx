@@ -20,8 +20,8 @@ const front = (x0: number, x1: number, y0: number, y1: number, z: number) => `${
 
 /**
  * The css tier's plate for Pkage (spec #28, 4.11; the artist pyramid): the nine pads, lit in a pattern, the pyramid of
- * artist cubes on them (every third turned to its portrait, the rest showing a blank name plate), the equaliser's light
- * round the plan as a ring, and the player at the front right. Inline SVG, decorative; shown in the css tier only.
+ * artist cubes on them (every third turned to its portrait, the rest showing a blank name plate), and the equaliser's
+ * light round the plan as a ring. Inline SVG, decorative; shown in the css tier only.
  */
 export function PkagePlate() {
   return (
@@ -50,8 +50,6 @@ export function PkagePlate() {
           </Fragment>
         );
       })}
-      <IsoBox b={[1.6, 0, 0.87, 2.4, 0.5, 1.13]} fill="#3a1033" />
-      <polygon points={front(1.66, 2.0, 0.12, 0.42, 1.13)} fill={MAG} />
     </svg>
   );
 }

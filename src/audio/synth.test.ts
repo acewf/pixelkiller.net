@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ASSEMBLE, createSynth, GROOVE, grooveStep, HOVER, KILL, MASTER_CEILING_DBFS, MASTER_GAIN, TICK, tickHz, type ContextLike } from "./synth";
+import { ASSEMBLE, createSynth, HOVER, KILL, MASTER_CEILING_DBFS, MASTER_GAIN, TICK, tickHz, type ContextLike } from "./synth";
 
 type Param = ReturnType<typeof param>;
 function param() {
@@ -83,8 +83,6 @@ describe("master gain", () => {
     synth.hover();
     synth.kill();
     synth.assemble();
-    for (let i = 0; i < GROOVE.steps; i++) synth.groove(i);
-    for (let i = 0; i < GROOVE.turns; i++) synth.turn(i);
     const peaks = of(nodes, "gain")
       .slice(1)
       .flatMap((g) => g.gain!.events.map((e) => e[1]));
@@ -168,71 +166,5 @@ describe("assemble", () => {
     const starts = oscs.map((o) => o.started!);
     expect(starts[0]).toBe(1);
     expect(starts[4]).toBeCloseTo(1 + 4 * ASSEMBLE.gap, 10);
-  });
-});
-
-describe("the Pkage groove", () => {
-  it("is two bars of sixteenths at 124 BPM: a kick on every beat, a hat on every off-beat, a few bass blips", () => {
-    expect(60 / (GROOVE.step * 4)).toBeCloseTo(124, 0);
-    const bars = Array.from({ length: GROOVE.steps }, (_, i) => grooveStep(i));
-    expect(bars.filter((s) => s.kick)).toHaveLength(8);
-    bars.forEach((s, i) => {
-      expect(s.kick, `step ${i}`).toBe(i % 4 === 0);
-      expect(s.hat, `step ${i}`).toBe(i % 4 === 2);
-      // The bass never doubles the kick: it falls between the beats.
-      if (s.bass) expect(i % 4, `step ${i}`).not.toBe(0);
-    });
-    const notes = bars.filter((s) => s.bass);
-    expect(notes.length).toBeGreaterThan(2);
-    expect(notes.length).toBeLessThanOrEqual(GROOVE.steps / 4);
-    for (const s of notes) expect(s.bass).toBeLessThan(120);
-    // It loops, either way round.
-    expect(grooveStep(GROOVE.steps + 3)).toEqual(grooveStep(3));
-    expect(grooveStep(-1)).toEqual(grooveStep(GROOVE.steps - 1));
-  });
-
-  it("kicks with a sine falling in pitch, hats with high-passed noise, and plucks the bass through a closing low-pass", () => {
-    const { ctx, nodes } = fakeContext();
-    const synth = createSynth(ctx);
-    synth.groove(0, 3);
-    const [kick] = of(nodes, "osc");
-    expect(kick.type).toBe("sine");
-    expect(kick.frequency!.events).toEqual([
-      ["set", GROOVE.kick.from, 3],
-      ["exp", GROOVE.kick.to, 3 + GROOVE.kick.seconds * 0.7],
-    ]);
-    expect(kick.started).toBe(3);
-    expect(kick.stopped! - kick.started!).toBeCloseTo(GROOVE.kick.seconds, 10);
-    expect(of(nodes, "source")).toHaveLength(0);
-
-    synth.groove(2, 4);
-    const [hat] = of(nodes, "source");
-    const [high] = of(nodes, "filter");
-    expect(high.type).toBe("highpass");
-    expect(hat.started).toBe(4);
-    expect(hat.stopped! - hat.started!).toBeCloseTo(GROOVE.hat.seconds, 10);
-
-    const note = Object.keys(GROOVE.notes).map(Number)[0];
-    synth.groove(note, 5);
-    const bass = of(nodes, "osc")[1];
-    const low = of(nodes, "filter")[1];
-    expect(bass.type).toBe("square");
-    expect(bass.frequency!.events[0]).toEqual(["set", GROOVE.notes[note], 5]);
-    expect(low.type).toBe("lowpass");
-    expect(low.frequency!.events[1][0]).toBe("exp");
-    expect(low.frequency!.events[1][1]).toBeLessThan(low.frequency!.events[0][1]);
-  });
-
-  it("ticks each cube's turn softly, rising from the first to the last, within the tick's range", () => {
-    const { ctx, nodes } = fakeContext();
-    const synth = createSynth(ctx);
-    for (let i = 0; i < GROOVE.turns; i++) synth.turn(i, 1 + i * GROOVE.step);
-    const oscs = of(nodes, "osc");
-    expect(oscs).toHaveLength(GROOVE.turns);
-    const hz = oscs.map((o) => o.frequency!.events[0][1]);
-    expect(hz).toEqual([...hz].sort((a, b) => a - b));
-    expect(hz[0]).toBe(TICK.min);
-    expect(hz[GROOVE.turns - 1]).toBe(TICK.max);
-    expect(oscs[3].started).toBeCloseTo(1 + 3 * GROOVE.step, 10);
   });
 });

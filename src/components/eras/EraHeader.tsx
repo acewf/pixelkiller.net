@@ -61,7 +61,7 @@ export function EraTitle({
 
 /**
  * An era's first screen: the meta line opened by the orange square, the title with its accent word,
- * the role and its remit, the short roles folded into the era, and the toy.
+ * the role and its remit, the short roles folded into the era, and the toy, where the era has one.
  */
 export function EraHeader({ ch }: { ch: Chapter }) {
   const { work, months, roles } = site;
@@ -104,9 +104,11 @@ export function EraHeader({ ch }: { ch: Chapter }) {
           <b>{r.org}</b>, {r.title}, {formatRange(r.start, r.end, months, roles.present)}. {r.remit}
         </p>
       ))}
-      <div className="reveal">
-        <EraToy era={ch.id} />
-      </div>
+      {ch.id in work.eras.toys && (
+        <div className="reveal">
+          <EraToy era={ch.id} />
+        </div>
+      )}
     </div>
   );
 }

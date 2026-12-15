@@ -112,17 +112,13 @@ for (const narrow of [false, true]) {
       expect(undrd.out.length).toBeLessThan(undrd.inn.length);
       expect(new Set(undrd.out.map((v) => v.part))).toEqual(new Set(["boss", "rim", "vise"]));
       // With their models in, the eras fill the pool from them: the vise, the device, the dais's stones and relic, the
-      // cabinet, the waiting room, the turntable and the product.
+      // cabinet, the waiting room, the turntable and the product, the artist cubes.
       for (const name of ["undrd, landing", "ledger", "square-enix, landing", "gamesys", "mobbit", "leo-burnett, trainer", "leo-burnett, car", "pkage", "novabase"])
         expect(objects[name].length, name).toBe(plan + body);
-      // Pkage's artist cubes leave and land as themselves: fourteen whole cubes, each gated as one, and the player.
-      const cubes = objects.pkage.filter((v) => v.part?.startsWith("artist"));
-      expect(cubes).toHaveLength(14);
-      for (const v of cubes) {
-        expect(v.s).toEqual([0.78, 0.78, 0.78]);
-        expect(v.at).toBeTruthy();
-      }
-      expect(objects.pkage.filter((v) => v.part === "player").length).toBe(body - 14);
+      // Pkage's body is its fourteen artist cubes, cut: every piece carries its cube's gate, so a cube leaves and lands whole.
+      const artists = objects.pkage.slice(plan);
+      expect(new Set(artists.map((v) => v.part))).toEqual(new Set(pkageEra.MODEL.draw));
+      for (const v of artists) expect(v.at, v.part).toEqual(pkageEra.MODEL.gates?.[v.part!]);
       // Round bodies are round: Gamesys's bulbs are blobs.
       expect(objects.gamesys.filter((v) => v.part === "bulb").every((v) => v.k === "blob")).toBe(true);
     });
@@ -154,12 +150,11 @@ for (const narrow of [false, true]) {
       }
     });
 
-    it("lands and lets go of each Pkage artist cube as one cube, never several merging or splitting", () => {
+    it("lands and lets go of every piece of Pkage's artist cubes as one cube, never several merging or splitting", () => {
       for (const [name, a, b] of handOvers) {
         const pairs = pairUp(a, b, narrow);
-        const one = (o: Vox[], end: 0 | 1) => shares(pairs, end, o.length).filter((_, k) => o[k].part?.startsWith("artist"));
-        if (b === objects.pkage) expect(one(b, 1), name).toEqual(Array(14).fill(1));
-        if (a === objects.pkage) expect(one(a, 0), name).toEqual(Array(14).fill(1));
+        if (b === objects.pkage) expect(new Set(shares(pairs, 1, b.length)), name).toEqual(new Set([1]));
+        if (a === objects.pkage) expect(new Set(shares(pairs, 0, a.length)), name).toEqual(new Set([1]));
       }
     });
 

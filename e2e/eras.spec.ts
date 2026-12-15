@@ -11,6 +11,8 @@ import { path } from "./helpers";
  */
 
 const { chapters } = career;
+/** The eras with a toy: those the copy gives one (Pkage has none). */
+const toyed = chapters.filter((c) => c.id in site.work.eras.toys);
 const projectsOf = (id: string) => {
   const main = chapters.find((c) => c.id === id)!.roles[0];
   return career.projects.filter((p) => p.role === main);
@@ -172,7 +174,7 @@ async function activate(page: Page, id: string, how: (button: ReturnType<Page["l
 }
 
 test.describe("toys", () => {
-  for (const ch of chapters) {
+  for (const ch of toyed) {
     test(`${ch.name}: a labelled button that works by Enter, Space and click, and says what it did`, async ({ page }) => {
       await page.goto(hashed(`era-${ch.id}`));
       const button = page.locator(`#toy-${ch.id}`);
@@ -226,12 +228,8 @@ test.describe("toys", () => {
     await expect(page.locator(".pk-cert")).toBeVisible();
     await expect(nova).toHaveText(toys.novabase.alt);
 
-    const pkage = page.locator("#toy-pkage");
-    await reportsState("pkage", toys.pkage.label);
-    await pkage.click();
-    await reportsState("pkage", toys.pkage.alt);
-    await status("pkage", toys.pkage.playing);
-    await expect(page.locator(".pk-preload__text")).toHaveText(/^Loop 01 · 0:0[0-9] \/ 0:48$/);
+    // Pkage has no toy: no button, and no empty row where one would stand.
+    await expect(page.locator("#toy-pkage, #era-pkage .pk-toy-row")).toHaveCount(0);
   });
 
   test("each press fires pk:era-toy for the era stage", async ({ page }) => {
@@ -247,7 +245,7 @@ test.describe("toys", () => {
 
 test.describe("toys by tap", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
-  for (const ch of chapters) {
+  for (const ch of toyed) {
     test(`${ch.name} works by tap`, async ({ page }) => {
       await page.goto(hashed(`era-${ch.id}`));
       await expect(page.locator(`#toy-${ch.id}`)).toBeEnabled();
@@ -257,7 +255,7 @@ test.describe("toys by tap", () => {
 });
 
 test.describe("keyboard", () => {
-  test("from the Work heading, Tab reaches the nine eras, then every era's toy and every project link, in order", async ({ page, browserName }) => {
+  test("from the Work heading, Tab reaches the nine eras, then each era's toy (where it has one) and every project link, in order", async ({ page, browserName }) => {
     await page.goto(path());
     await page.locator("#work-title").evaluate((el) => {
       el.setAttribute("tabindex", "-1");
@@ -278,7 +276,7 @@ test.describe("keyboard", () => {
     }
     expect(seen.slice(0, 9)).toEqual(chapters.map((c) => `#era-${c.id}`));
     const order = seen.filter((s) => s.startsWith("toy-") || s.startsWith("/work/"));
-    const expected = chapters.flatMap((c) => [`toy-${c.id}`, ...projectsOf(c.id).map((p) => `/work/${p.slug}`)]);
+    const expected = chapters.flatMap((c) => [...(toyed.includes(c) ? [`toy-${c.id}`] : []), ...projectsOf(c.id).map((p) => `/work/${p.slug}`)]);
     expect(order.map((s) => s.replace(/\?.*$/, ""))).toEqual(expected);
   });
 });
