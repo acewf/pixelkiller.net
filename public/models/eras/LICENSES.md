@@ -10,7 +10,7 @@ Every model here is original work for this site. Each was built from its own Fre
 | `gamesys.glb`, `gamesys.lo.glb` | Gamesys | bezel, bulbs, housing, lever | `scripts/models/freecad/era_gamesys.py` | Pixelkiller | Own work | 2026-12-13 |
 | `nutri-ventures.glb`, `nutri-ventures.lo.glb` | Nutri-Ventures | critter-curl, critter-twin, critter-leaf, critter-bud, critter-tuft | `scripts/models/freecad/era_nutri_ventures.py` | Pixelkiller | Own work | 2026-12-13 |
 | `mobbit.glb`, `mobbit.lo.glb` | Mobbit | board frame, kiosk, seats, desk | `scripts/models/freecad/era_mobbit.py` | Pixelkiller | Own work | 2026-12-13 |
-| `leo-burnett.glb`, `leo-burnett.lo.glb` | Leo Burnett | turntable, trainer, car, wheel fl/fr/rl/rr | `scripts/models/freecad/era_leo_burnett.py` | Pixelkiller | Own work | 2026-12-13 |
+| `leo-burnett.glb`, `leo-burnett.lo.glb` | Leo Burnett | turntable, trainer, car, wheel fl/fr/rl/rr | `scripts/models/freecad/era_leo_burnett.py` | Pixelkiller | Own work | 2026-12-15 |
 | `pkage.glb`, `pkage.lo.glb` | Pkage | artist 01 to artist 14, player, progress | `scripts/models/freecad/era_pkage.py` | Pixelkiller | Own work | 2026-12-13 |
 | `novabase.glb`, `novabase.lo.glb` | Novabase | frame, monitor, screen, progress, back, next, chart, coins | `scripts/models/freecad/era_novabase.py` | Pixelkiller | Own work | 2026-12-13 |
 

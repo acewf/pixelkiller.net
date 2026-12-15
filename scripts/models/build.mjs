@@ -8,7 +8,8 @@
  * 3. Each part becomes a named node, its positions quantised to int16 and its normals to int8 (KHR_mesh_quantization,
  *    the node's translation and uniform scale carrying the dequantisation), with its pivot and spin axis in `extras`.
  *    No textures, no Draco or meshopt: the site's parser (src/webgl/assets/glb.ts) needs no decoder.
- * 4. Budgets are checked (6k triangles and 80 kB gzipped an era at full quality) and manifest.json is written.
+ * 4. Budgets are checked (6k triangles and 80 kB gzipped an era at full quality; `BUDGET_FOR` raises an era's own) and
+ *    manifest.json is written.
  *
  * Then `npm run models:cuts` bakes each model's pieces (<era>.cuts.json, read by the director instead of cutting the
  * model on the page): `npm test` fails until the baked pieces match the rebuilt models.
@@ -28,6 +29,11 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const outDir = join(root, "public/models/eras");
 const ERAS = ["undrd", "ledger", "square-enix", "gamesys", "nutri-ventures", "mobbit", "leo-burnett", "pkage", "novabase"];
 const BUDGET = { tris: 6000, gzip: 80 * 1024 };
+/**
+ * An era's own budget, where the triangles buy detail the visitor sees. Leo Burnett's product shot is two hero objects
+ * in one file (the trainer and the car it morphs into), each drawn alone: 9k triangles, the same 80 kB gzipped.
+ */
+const BUDGET_FOR = { "leo-burnett": { tris: 9000, gzip: BUDGET.gzip } };
 const FREECAD = process.env.FREECADCMD ?? "/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd";
 
 /** Where each era's file comes from, for LICENSES.md and the manifest: every model is original, built from its script. */
@@ -183,10 +189,12 @@ async function main() {
         const gz = gzipSync(bytes, { level: 9 }).length;
         entry.parts = model.parts.map((p) => p.name);
         entry.files[quality] = { file, triangles: tris, bytes: bytes.length, gzip: gz };
-        const over = quality === "hi" && (tris > BUDGET.tris || gz > BUDGET.gzip);
+        const budget = BUDGET_FOR[era] ?? BUDGET;
+        const over = quality === "hi" && (tris > budget.tris || gz > budget.gzip);
         failed ||= over;
         console.log(`${file.padEnd(26)} ${String(tris).padStart(5)} tris ${(bytes.length / 1024).toFixed(1).padStart(6)} kB ${(gz / 1024).toFixed(1).padStart(6)} kB gz${over ? "  OVER BUDGET" : ""}`);
       }
+      if (BUDGET_FOR[era]) entry.budget = { triangles: BUDGET_FOR[era].tris, gzipBytes: BUDGET_FOR[era].gzip };
       entry.lodRatio = +(entry.files.lo.triangles / entry.files.hi.triangles).toFixed(3);
       manifest.models[era] = entry;
     }
