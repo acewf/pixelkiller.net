@@ -55,7 +55,7 @@ export function Practices() {
                 className="reveal pk-practice flex flex-col border-t border-t-[color-mix(in_srgb,var(--pk-line)_14%,transparent)] pt-6 data-wide:col-span-full data-wide:mt-[clamp(8px,2vw,32px)] data-wide:grid data-wide:gap-x-[clamp(40px,5vw,88px)] data-wide:gap-y-8 data-wide:border-t-accent desk:data-wide:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]"
                 style={{ "--i": i % 3 } as CSSProperties}
               >
-                {/* Every card in a row is as tall as the row, and its "Not when" sits on the same line as its neighbours'. */}
+                {/* "Not when" follows the copy at a fixed gap, so every card reads the same top down. */}
                 <div className="flex flex-1 flex-col">
                   <span className="pk-practice__mark mb-5 flex items-center gap-3.5 font-mono text-[12px] tracking-[0.08em]">
                     <Glyph lit={item.glyph} />
@@ -65,7 +65,7 @@ export function Practices() {
                     {item.title}
                   </h3>
                   <p className="mt-4 mb-6 text-[15px] leading-[24px] text-pretty text-ink-soft">{item.body}</p>
-                  <p className="pk-practice__not mt-auto border-l border-l-accent pl-3.5 text-[15px] leading-[24px] text-pretty text-ink-quiet">
+                  <p className="pk-practice__not border-l border-l-accent pl-3.5 text-[15px] leading-[24px] text-pretty text-ink-quiet">
                     <span className="label-mono mr-2 text-accent">{practices.notWhenLabel}</span>
                     {item.notWhen}
                   </p>

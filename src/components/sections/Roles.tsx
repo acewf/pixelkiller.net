@@ -34,6 +34,17 @@ export function Roles() {
   const last = Math.max(...career.roles.flatMap((r) => [r.start.year, r.end?.year ?? r.start.year]));
   const top = last + 1;
   const y = (t: number) => `${(((top - t) / (top - first)) * 100).toFixed(3)}%`;
+  // A label rides its bar's top edge, so two jobs that start within a few weeks of each other would stack their labels. Each
+  // label carries its distance below the previous label, as a share of the list's height; the CSS turns it into px
+  // (the list is a size container) and pushes the label down to a minimum separation.
+  let prevTop: number | null = null;
+  const gaps = new Map<string, number>();
+  for (const { role, folded } of lines) {
+    if (folded) continue;
+    const t = role.end ? at(role.end) : top;
+    if (prevTop !== null) gaps.set(role.id, (prevTop - t) / (top - first));
+    prevTop = t;
+  }
   const years = Array.from({ length: top - first }, (_, i) => last - i);
 
   return (
@@ -119,7 +130,10 @@ export function Roles() {
                       tabIndex={-1}
                     >
                       {!folded && (
-                        <span className="pk-gantt__label absolute top-0 right-0 flex items-baseline justify-between gap-3 whitespace-nowrap">
+                        <span
+                          className="pk-gantt__label absolute top-[3px] right-0 flex items-baseline justify-between gap-3 whitespace-nowrap"
+                          style={gaps.has(role.id) ? ({ "--gap": gaps.get(role.id)!.toFixed(5) } as CSSProperties) : undefined}
+                        >
                           <span className="pk-gantt__era font-display text-[15px] leading-[1.1] font-bold font-stretch-110% text-ink-soft">
                             {pad(ch.n)} {ch.name}
                           </span>

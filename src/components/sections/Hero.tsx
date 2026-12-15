@@ -50,8 +50,11 @@ export function Hero() {
         </div>
       </div>
       <div className="shell relative z-[2] flex flex-1 flex-col justify-end pt-[168px] pb-[104px]">
-        {/* Below 900 px the cube stands here, above the type, and scrolls away with the hero (CubeStage, eras/fold). */}
-        <div className="pk-slot hidden max-wide:grid max-wide:place-items-center max-wide:pointer-events-none max-wide:w-(--pk-hero-slot) max-wide:aspect-[1] max-wide:mx-auto max-wide:mt-0 max-wide:mb-[28px]" data-slot="hero" aria-hidden="true" />
+        {/* Below 900 px the cube stands here, above the type, and scrolls away with the hero (CubeStage, eras/fold). The scene
+            clips to this box, so it is 0.2 slot-widths taller than the cube's square, below it: the reflection fades out inside
+            the box instead of being cut by its edge. The scene anchors the cube at 0.7 of the box's height, so the margins
+            pull the box up by 0.14 and give back 0.06 below; the type's place is the square's, as before. */}
+        <div className="pk-slot hidden max-wide:grid max-wide:place-items-center max-wide:pointer-events-none max-wide:w-(--pk-hero-slot) max-wide:aspect-[1/1.2] max-wide:mx-auto max-wide:-mt-[calc(var(--pk-hero-slot)*0.14)] max-wide:mb-[calc(28px-var(--pk-hero-slot)*0.06)]" data-slot="hero" aria-hidden="true" />
         <p data-hero-safe className="fade-in label-mono mb-[22px] w-fit text-muted animate-[pk-fade_var(--pk-dur-5)_var(--pk-ease-out)_calc(var(--pk-stagger-line)*5)_both]">{hero.eyebrow}</p>
         <h1
           id="hero-title"

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
  * and then restyles everything the rule's subject could match under the anchor. Two shapes made that every frame, for
  * every <span> on the page (round 2 of the performance work):
  * - an argument that tests `[style…]`: then every inline style write (a prop's transform, an era's `--w`) is such a change;
- * - an html (or :root) anchor whose subject is a bare type or `*`: then the restyle reaches every element of that type.
+ * - an html, :root, body or main anchor whose subject is a bare type or `*`: then the restyle reaches every element of that type.
  */
 
 /** Splits at commas outside parentheses, brackets and strings. */
@@ -100,8 +100,8 @@ function hasProblems(css: string): string[] {
     if (!selector.includes(":has(")) continue;
     if (pseudoArgs(selector, "has").some((arg) => arg.includes("[style"))) problems.push(`${selector}: tests [style] inside :has()`);
     const parts = compounds(selector);
-    const anchoredOnRoot = /^(html|:root)\b/.test(parts[0]) && parts[0].includes(":has(");
-    if (anchoredOnRoot && parts.length > 1 && bare(parts.at(-1)!)) problems.push(`${selector}: html :has() over a bare type`);
+    const anchoredOnRoot = /^(html|:root|body|main)\b/.test(parts[0]) && parts[0].includes(":has(");
+    if (anchoredOnRoot && parts.length > 1 && bare(parts.at(-1)!)) problems.push(`${selector}: root-level :has() over a bare type`);
   }
   return problems;
 }
@@ -119,8 +119,10 @@ describe(":has() rules", () => {
         .pk-snap-in :is(.line-mask > span, .fade-in) { animation-play-state: paused; }
       }
       :root:has(.open) * { color: red; }
-      html:has(.open) p::after { color: red; }`;
-    expect(hasProblems(old)).toHaveLength(4);
+      html:has(.open) p::after { color: red; }
+      body:has(.open) span { color: red; }
+      main:has(.open) * { color: red; }`;
+    expect(hasProblems(old)).toHaveLength(6);
   });
 
   it("lets narrowed subjects and non-root anchors through", () => {
