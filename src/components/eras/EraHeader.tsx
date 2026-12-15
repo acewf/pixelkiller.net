@@ -88,7 +88,7 @@ export function EraHeader({ ch }: { ch: Chapter }) {
         // The text is a CSS `content` (not a node): the run is wider than the strip, and axe measures contrast at the
         // centre of a text node's box, which lies in the clipped part, over whatever the era has behind it.
         <p
-          className="pk-adstrip label-mono mt-1.5 mb-1 overflow-hidden bg-ink py-1.5 font-bold whitespace-nowrap text-ground"
+          className="pk-adstrip label-mono mt-1.5 mb-1 overflow-clip bg-ink py-1.5 font-bold whitespace-nowrap text-ground"
           aria-hidden="true"
           data-speak={Array.from({ length: 4 }, () => decor.adSpeak).join(" ")}
         />
