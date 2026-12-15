@@ -1197,3 +1197,110 @@ test.describe("phones: each scene stands in its slot and scrolls with it (#28 m1
     await context.close();
   });
 });
+
+test.describe("an era's header: a state below 900 px, scrubbed from 900 px up", () => {
+  test.skip(() => !["chrome-hic", "firefox", "webkit"].includes(project()), "WebGL tiers: chrome-hic, firefox and webkit");
+  /** The header's elements that take the build (the director's `W_MARKS`). */
+  const MARKS = ".pk-era__title, .pk-era__chip, .pk-adstrip, .pk-toy";
+  /** Gamesys's header as the page has it: its state, the marks' inline `--w`, the title's `--w` and weight, the build. */
+  const read = (page: Page) =>
+    page.evaluate(
+      ([marks, i]) => {
+        const head = document.querySelector<HTMLElement>("#era-gamesys .pk-era__head")!;
+        const title = head.querySelector<HTMLElement>(".pk-era__title")!;
+        return {
+          head: head.dataset.built ?? null,
+          inline: [...document.querySelectorAll<HTMLElement>(marks)].map((el) => el.style.getPropertyValue("--w")).filter(Boolean),
+          titleW: title.style.getPropertyValue("--w"),
+          weight: Number(getComputedStyle(title).fontWeight),
+          w: (window as unknown as { __pkEra: EraHook }).__pkEra.builds[i],
+        };
+      },
+      [MARKS, ERA.gamesys] as const,
+    );
+  const headTop = (page: Page) => page.locator("#era-gamesys .pk-era__head").evaluate((el) => el.getBoundingClientRect().top + scrollY);
+
+  test("390: no mark is written a scrubbed --w; the header is unbuilt ahead of its era and steps to built once it lands", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await boot(page, project() === "chrome-hic" ? "/?perf" : "/?perf&quality=2");
+    const top = await headTop(page);
+    // Ahead of it: the header a screen and a half down, its era not yet half built.
+    await scrollTo(page, top - 1.5 * 844);
+    let r = await read(page);
+    expect(r.w, "Gamesys is under half built here").toBeLessThan(0.5);
+    expect(r.head).toBe("0");
+    await expect.poll(async () => (await read(page)).weight).toBe(800);
+    // Through the build, a quarter screen at a time, to the header near the top: never a scrubbed --w on any mark.
+    for (let y = top - 1.25 * 844; y <= top - 0.2 * 844; y += 844 / 4) {
+      await scrollTo(page, y);
+      r = await read(page);
+      expect(r.inline, `no inline --w at ${Math.round(y)}`).toEqual([]);
+      expect(r.head, `the header's state follows the build at ${Math.round(y)}`).toBe(r.w >= 0.5 ? "1" : "0");
+    }
+    expect(r.w, "Gamesys is built here").toBeGreaterThanOrEqual(0.5);
+    await expect.poll(async () => (await read(page)).weight).toBe(900);
+  });
+
+  test("390 under reduced motion: the header stands built", async ({ browser }) => {
+    const context = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.route(/umami\.undrd\.app/, (route) => route.abort());
+    await page.addInitScript(() => sessionStorage.setItem("pk-intro", "1"));
+    await boot(page, project() === "chrome-hic" ? "/?perf" : "/?perf&quality=2");
+    const top = await headTop(page);
+    await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), Math.round(top - 1.5 * 844));
+    await expect.poll(async () => (await read(page)).head).toBe("1");
+    const r = await read(page);
+    expect(r.inline).toEqual([]);
+    expect(r.weight).toBe(900);
+    await context.close();
+  });
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ])
+    test(`${viewport.width}: Pkage's beat ${viewport.width < 900 ? "rests while the page scrolls, and picks up once it is still" : "runs on while the page scrolls"}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await boot(page, project() === "chrome-hic" ? "/?perf" : "/?perf&quality=2");
+      const top = await page.locator("#era-pkage .pk-era__head").evaluate((el) => el.getBoundingClientRect().top + scrollY);
+      await scrollTo(page, top - 0.3 * viewport.height);
+      const beat = () =>
+        page.locator("#era-pkage .pk-era__title .a").evaluate((el) => el.getAnimations().find((a) => (a as CSSAnimation).animationName === "pk-beat")?.playState ?? "none");
+      await expect.poll(beat).toBe("running");
+      // A slow scroll, a few px a frame: the beat's state on each frame after the first moves.
+      const states = await page.evaluate(async () => {
+        const el = document.querySelector("#era-pkage .pk-era__title .a")!;
+        const out: string[] = [];
+        for (let i = 0; i < 10; i++) {
+          window.scrollBy(0, 3);
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          out.push(el.getAnimations().find((a) => (a as CSSAnimation).animationName === "pk-beat")?.playState ?? "none");
+        }
+        return out;
+      });
+      expect(new Set(states.slice(1))).toEqual(new Set([viewport.width < 900 ? "paused" : "running"]));
+      await expect.poll(beat).toBe("running");
+    });
+
+  test("1440: the marks scrub with the build, and the header takes no state", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await boot(page, project() === "chrome-hic" ? "/?perf" : "/?perf&quality=2");
+    const top = await headTop(page);
+    let scrubbed = false;
+    for (let y = top - 900; y <= top && !scrubbed; y += 900 / 8) {
+      await scrollTo(page, y);
+      const r = await read(page);
+      expect(r.head, `no header state at ${Math.round(y)}`).toBeNull();
+      if (r.w > 0.05 && r.w < 0.95 && r.titleW) {
+        expect(Number(r.titleW), "the title's --w is the build").toBeCloseTo(r.w, 1);
+        expect(r.weight).toBeGreaterThan(800);
+        expect(r.weight).toBeLessThan(900);
+        scrubbed = true;
+      }
+    }
+    expect(scrubbed, "a place where Gamesys is part built and its title scrubbed with it").toBe(true);
+  });
+});

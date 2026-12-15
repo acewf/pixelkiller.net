@@ -410,6 +410,15 @@
   animation-play-state: paused;
 }
 
+/* Below 900px the beat rests while the page scrolls (EraInView's data-scrolling): each step re-sets the title's type,
+   a re-layout and a re-raster of its glow, on frames the scroll needs. It picks up where it stopped once the page is
+   still. The wobble runs on: it turns and lifts the letters on the compositor, with no layout and no raster. */
+@media (max-width: 899.98px) {
+  .pk-era[data-era="pkage"][data-scrolling] .pk-era__title .a {
+    animation-play-state: paused;
+  }
+}
+
 @keyframes pk-bulbs {
   to { background-position: 16px 0; }
 }

@@ -92,8 +92,11 @@ const POINTER_FOLLOW = 0.12;
 const NEAR = 1.5;
 /** Builds are reported to the chrome to this step. */
 const BUILD_STEP = 100;
-/** The elements of an era's header that take its build as `--w`, scrubbed (eras.css, at `@property --w`). */
-const W_MARKS = ".pk-era__title, .pk-era__chip, .pk-adstrip, .pk-toy";
+/**
+ * The elements of an era's header that take its build as `--w` (eras.css, at `@property --w`): scrubbed from 900 px up;
+ * below it they take the header's state (`data-built` on `.pk-era__head`), which eras.css lists the same way.
+ */
+export const W_MARKS = ".pk-era__title, .pk-era__chip, .pk-adstrip, .pk-toy";
 /** The build from which an era's rows show their accents (`data-built`): half way, where its object starts to land. */
 const BUILT_AT = 0.5;
 /** A docked light era's band: the whole canvas lies past its dawn and before its dusk, on its own ground. */
@@ -168,6 +171,8 @@ interface Slot {
   written: string;
   /** The rows' state as last written (`data-built`), null before the first frame. */
   built: boolean | null;
+  /** The header's state as last written (`data-built` on `.pk-era__head`, below 900 px), null before it is. */
+  headBuilt: boolean | null;
 }
 
 type Lod = "hi" | "lo";
@@ -268,6 +273,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         marks: [...(env.sections[i]?.querySelectorAll<HTMLElement>(W_MARKS) ?? [])],
         written: "",
         built: null,
+        headBuilt: null,
       }));
       const datumColours = eraColours(null);
       /** The docked era, and its place among the light eras (-1 for a dark one). */
@@ -1105,6 +1111,12 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         // off screen above would move what the visitor is reading (a deep link lands, and stays, where it landed); and
         // a build falls while its header is far above, and on a phone rises while it is still below, frames of layout
         // nobody sees. Docked, the page's own `--w` (1) stands, and the chrome reports no builds.
+        // Below 900 px the header steps as the rows do: a scrubbed title was restyled, re-laid out and re-rastered on
+        // every frame of a build (its font axes, stroke, shadows and glow), the frames a phone dropped while scrolling.
+        // There the header takes the same state as its rows (`data-built` on `.pk-era__head`; eras.css eases `--w` into
+        // its marks), written while the header is on screen or up to two screens below, where it steps unseen before it
+        // comes in, and never while it is above (a title re-laid out there would move what the visitor is reading).
+        const stepped = phone();
         slots.forEach((s, i) => {
           if (fixed || !s.marks.length) return;
           const built = wNow[i] >= BUILT_AT;
@@ -1114,6 +1126,19 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           if (near && built !== s.built) {
             s.built = built;
             s.el.dataset.built = built ? "1" : "0";
+          }
+          if (stepped) {
+            // A scrub written from 900 px up (a window narrowed, a tablet turned) would hold the marks over the state.
+            if (s.written) {
+              s.written = "";
+              for (const el of s.marks) el.style.removeProperty("--w");
+            }
+            const ahead = s.headExt.bot > sy - 0.1 * vh && s.headExt.top < sy + 2 * vh;
+            if (s.head && ahead && built !== s.headBuilt) {
+              s.headBuilt = built;
+              s.head.dataset.built = built ? "1" : "0";
+            }
+            return;
           }
           const v = wNow[i].toFixed(2);
           const onScreen = s.headExt.bot > sy - 0.1 * vh && s.headExt.top < sy + 1.1 * vh;
@@ -1232,6 +1257,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           s.props?.dispose();
           for (const el of s.marks) el.style.removeProperty("--w");
           if (s.built !== null) delete s.el.dataset.built;
+          if (s.headBuilt !== null && s.head) delete s.head.dataset.built;
         }
         markLight(-1);
         chromeState.setBuilds(null);
