@@ -1,4 +1,3 @@
-import { site } from "@/content/site";
 import { POINTS } from "../props/stickers";
 import { U } from "./iso";
 import { ISO } from "./UndrdPlate";
@@ -119,7 +118,7 @@ const tile = (x: number, z: number) => `M${(x - 0.43) * U} ${(z - 0.43) * U}h${0
 /** The rim's sixteen ticks as one dashed circle: its length a tick and the gap to the next (every fourth is pink). */
 const TICK_R = 2.18 * U;
 const TICK = (2 * Math.PI * TICK_R) / 16;
-/** The stickers: the word, the burst's colour, the word's, where and how large. */
+/** The stickers: the burst's colour, its mark's, where and how large. */
 const STICKERS = [
   [PINK, "#0b0b0b", 74, -116, 0.56],
   ["#0b0b0b", "#ffe600", -132, -52, 0.48],
@@ -127,8 +126,8 @@ const STICKERS = [
 
 /**
  * The css tier's plate for Leo Burnett (spec #28, 4.10): the graphite turntable with its sixteen ticks, its nine
- * segments (the orange one orange), the trainer standing on it as the model is cut, and the two starburst stickers
- * with their words. Inline SVG, decorative; shown in the css tier only.
+ * segments (the orange one orange), the trainer standing on it as the model is cut, and the two starburst stickers.
+ * Inline SVG, decorative; shown in the css tier only.
  */
 export function LeoBurnettPlate() {
   return (
@@ -162,18 +161,18 @@ export function LeoBurnettPlate() {
       <polygon points={TONGUE} fill={PINK} stroke={PINK} strokeWidth="2" strokeLinejoin="round" />
       <path d={EYELETS} stroke={GRAPHITE} strokeWidth="3.4" strokeLinecap="round" />
       <path d={LACES} fill="none" stroke={WHITE} strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-      {/* The stage's stickers (props/stickers.ts), with its words: the plate is aria-hidden, so they are not read out. */}
-      <g className="font-display text-[23px] font-black tracking-[-0.02em] [font-stretch:112%]" textAnchor="middle">
-        {STICKERS.map(([fill, ink, x, y, k], i) => (
-          <g key={fill} transform={`translate(${x} ${y}) scale(${k})`}>
-            <use href="#pk-plate-burst" x="4" y="5" fill="#0b0b0b" />
-            <use href="#pk-plate-burst" fill={fill} stroke="#0b0b0b" strokeWidth="3" />
-            <text x="50" y="59" fill={ink} transform="rotate(-12 50 50)">
-              {site.work.eras.stage.leo.stickers[i]}
-            </text>
+      {/* The stage's stickers (props/stickers.ts) as bursts with a drawn "!": words here would be page text in the css
+          tier only (main.innerText must match in every tier, e2e/tiers.spec.ts), and find-in-page would hit them. */}
+      {STICKERS.map(([fill, ink, x, y, k]) => (
+        <g key={fill} transform={`translate(${x} ${y}) scale(${k})`}>
+          <use href="#pk-plate-burst" x="4" y="5" fill="#0b0b0b" />
+          <use href="#pk-plate-burst" fill={fill} stroke="#0b0b0b" strokeWidth="3" />
+          <g transform="rotate(-12 50 50)" fill={ink}>
+            <rect x="45.5" y="28" width="9" height="26" rx="2.5" />
+            <circle cx="50" cy="64" r="5" />
           </g>
-        ))}
-      </g>
+        </g>
+      ))}
     </svg>
   );
 }
