@@ -15,13 +15,15 @@ export function chapterYears(ch: Chapter): string {
   return `${r.start.year} – ${r.end ? r.end.year : rolesCopy.present}`;
 }
 
-/** Each project's number across the whole of Work, 01 to 12, in era order. */
-export const projectNumbers: ReadonlyMap<string, number> = new Map(
-  career.chapters.flatMap((ch) => chapterProjects(ch)).map((p, i) => [p.slug, i + 1]),
-);
-
 /** The era a project belongs to: the chapter whose main role it was made in. */
 export const projectChapter = (p: Project): Chapter => career.chapters.find((ch) => ch.roles[0] === p.role)!;
+
+/** The one displayed number for a project: its era's number and its place within the era, `06.1`. Eras are the only top-level numbering. */
+export function projectLabel(slug: string): string {
+  const p = career.projects.find((q) => q.slug === slug)!;
+  const ch = projectChapter(p);
+  return `${String(ch.n).padStart(2, "0")}.${chapterProjects(ch).findIndex((q) => q.slug === slug) + 1}`;
+}
 
 /** Every project in Work's order (era by era, newest first). */
 export const workOrder: readonly Project[] = career.chapters.flatMap((ch) => chapterProjects(ch));

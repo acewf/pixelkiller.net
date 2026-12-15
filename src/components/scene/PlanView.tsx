@@ -4,7 +4,7 @@ import { CENTRE } from "@/content/career";
 import { rgbToCss } from "@/theme/eras";
 import { cellColours } from "@/webgl/scene/cellColours";
 import { TransitionLink } from "../nav/TransitionLink";
-import { projectNumbers } from "../eras/chapters";
+import { projectLabel } from "../eras/chapters";
 import { fill } from "../eras/toys/logic";
 
 const AXES = [0, 1, 2] as const;
@@ -47,8 +47,7 @@ export function PlanView() {
                           aria-label={fill(hero.plan.cellLabel, {
                             title: project.title,
                             year: project.start.year,
-                            n: projectNumbers.get(project.slug) ?? 0,
-                            total: career.projects.length,
+                            label: projectLabel(project.slug),
                           })}
                           className="pk-plan__cell pk-plan__cell--project relative block h-[24px] w-[24px]"
                           style={c ? ({ "--c": rgbToCss(c) } as CSSProperties) : undefined}
