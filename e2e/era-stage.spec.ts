@@ -632,9 +632,11 @@ test.describe("era stage", () => {
             await scrollTo(page, await handOver(page, j, at));
             expect(Math.max(...(await stateOf<Deck>(page, "pkage")).shown), `hand-over ${j} at ${at}`).toBe(0);
           }
-        // Back at the section's top, every cube faces front again.
+        // Back at the section's top (no hand-over in flight), they show what the scroll shows there: the first cubes have
+        // turned to their artists, and the top cube, the last to turn, still faces front.
         await scrollTo(page, k.top);
-        await expect.poll(async () => Math.max(...(await stateOf<Deck>(page, "pkage")).shown), { timeout: 6000 }).toBe(0);
+        await expect.poll(async () => (await stateOf<Deck>(page, "pkage")).shown[0], { timeout: 6000 }).toBe(1);
+        expect((await stateOf<Deck>(page, "pkage")).shown[13]).toBe(0);
       });
 
       test("Pkage: no pad flashes more than three times in any second, at the peak (WCAG 2.3.1)", async ({ page }) => {
@@ -938,6 +940,9 @@ test.describe("era stage", () => {
         await scrollTo(page, y);
         const texts = await page.evaluate(() => {
           const out: { x: number; y: number; w: number; h: number; c: number[]; large: boolean; text: string }[] = [];
+          // The header's bottom, measured (80px, or 88px below 900px, where a fixed 84 read the header's own ground as the
+          // page's), and 4px more.
+          const top = document.querySelector(".pk-header")!.getBoundingClientRect().bottom + 4;
           const walker = document.createTreeWalker(document.querySelector("#work")!, NodeFilter.SHOW_TEXT);
           for (let n = walker.nextNode(); n; n = walker.nextNode()) {
             const t = n.textContent?.trim();
@@ -953,7 +958,6 @@ test.describe("era stage", () => {
             range.selectNodeContents(n);
             const r = range.getBoundingClientRect();
             // Below the header, everywhere: no scene band, and no mask, hides any of an era's text (#28 m1).
-            const top = 84;
             if (r.width < 2 || r.height < 2 || r.bottom < top || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
             const cs = getComputedStyle(el);
             const m = /rgba?\(([^)]+)\)/.exec(cs.color);
