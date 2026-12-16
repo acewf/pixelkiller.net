@@ -695,6 +695,12 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const s = slotRect(r, o < 1 || o > slots.length ? "cube" : "era", vh);
         return lift ? { ...s, top: s.top + lift } : s;
       };
+      /** Whether object o's slot (as `slotBox` numbers them) has any of itself on screen. */
+      const slotShown = (o: number): boolean => {
+        const el = o < 1 ? heroBox : o > slots.length ? closeBox : slots[o - 1].box;
+        const r = el?.getBoundingClientRect();
+        return !!r && r.height > 0 && r.bottom > 0 && r.top < vh;
+      };
       /**
        * Where hand-over `pair`'s cloud flies from, below 900 px: the slot it leaves, while that slot is on screen as the
        * hand-over starts (centre `c` at its span's start); else from just under the screen, where the arriving section's
@@ -725,6 +731,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       };
       /** The slot this frame draws in (null: the whole canvas), its box in device px, and how far in its edge fades. */
       let anchor: SlotRect | null = null;
+      /** Below 900 px, a hand-over's cubes' own anchor while they rise from under the screen (`rise`); null otherwise. */
+      let cloud: SlotRect | null = null;
       let clipBox: readonly [number, number, number, number] = NO_CLIP;
       let feather = 1;
       const anchorTo = (slot: SlotRect | null, view: View, f: StageFrame): View => {
@@ -966,7 +974,22 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           for (let j = 0; j < pairs; j++) if (hs[j] > 0) pair = j;
           const h = pair >= 0 ? hs[pair] : 0;
           const flying = h > 0 && h < 1;
-          const cur = pair < 0 ? 0 : h >= 0.5 ? pair + 1 : pair;
+          // Below 900 px, a hand-over whose cloud comes up from under the screen (`origin`: the slot it leaves is a screen
+          // or more above) stands its floor in the slot it lands in from the moment it starts, seen from that era's own
+          // camera: the floor, the plan and what lands on it scroll with the page like any part of it, and only the
+          // cubes rise into it. Not while the hero's cube is folding (it is drawn on the floor's anchor).
+          const rise = (() => {
+            if (!narrow || !flying || fs.h >= 0) return null;
+            const [from, to] = [slotBox(pair), slotBox(pair + 1)];
+            if (!from || !to) return null;
+            const start = origin(pair, from, to, c);
+            return start === from ? null : { start, to };
+          })();
+          let cur = rise ? pair + 1 : pair < 0 ? 0 : h >= 0.5 ? pair + 1 : pair;
+          // Below 900 px, between hand-overs: once the slot of the era on stage has left the screen and the next one's is on
+          // it, the next era's floor stands in its slot (its plan still empty), so the slot never scrolls in bare and its
+          // floor never pops in as its hand-over starts; the same coming back up.
+          if (narrow && !flying && fs.h < 0 && !slotShown(cur) && slotShown(cur + 1)) cur += 1;
           const curSlot = slotOf(cur);
           // The plan is coloured round the cube (fold.ts PLAN): neutral by the time Undrd's build reaches its hand-over,
           // coloured again as the last era's falls past its own, so no piece leaves or lands on a tinted tile.
@@ -978,14 +1001,30 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           // Below 900 px the object stands in its slot; a hand-over's anchor moves from where its cloud comes from (`origin`)
           // to the slot it lands in, once its last cell has let go and before its first lands, so no piece at rest ever
           // slides.
-          if (narrow) {
+          // With `rise` the floor stays in its slot and the cubes alone take the moving anchor (`cubeView`).
+          let cubeView: View | null = null;
+          cloud = null;
+          if (rise) {
+            cloud = lerpSlot(rise.start, rise.to, ss(STAGGER, 1 - STAGGER, h));
+            cubeView = slotView(view.width, view.height, cloud);
+            view = anchorTo(rise.to, view, f);
+          } else if (narrow) {
             const [from, to] = [slotBox(flying ? pair : cur), flying ? slotBox(pair + 1) : null];
             view = anchorTo(from && to ? lerpSlot(origin(pair, from, to, c), to, ss(STAGGER, 1 - STAGGER, h)) : (from ?? to), view, f);
           }
           shot = { cam: null!, view, o: cur };
 
-          // The camera leans toward each era's own view, and a little toward the pointer.
-          const pose = blendPoses(slots.map((s) => [poseOf(s, narrow), ss(0, 1, s.w)] as const));
+          // The camera leans toward each era's own view as it builds, and a little toward the pointer. Below 900 px it holds
+          // the era's own view whatever its build, so the scene never slides or zooms in its slot as the page scrolls; it
+          // moves only while a hand-over's cubes are all in the air (as the anchor does), from the era left to the one
+          // arriving, so no piece at rest is ever seen from a moving camera.
+          const turn = rise ? 1 : flying ? ss(STAGGER, 1 - STAGGER, h) : 0;
+          const pose = narrow
+            ? blendPoses([
+                [poseOf(slotOf(flying ? pair : cur), true), 1 - turn],
+                [poseOf(slotOf(pair + 1), true), turn],
+              ])
+            : blendPoses(slots.map((s) => [poseOf(s, narrow), ss(0, 1, s.w)] as const));
           pose.zoom *= fs.zoom;
           pose.yaw += pointer.px * POINTER_YAW * fs.par;
           pose.pitch -= pointer.py * POINTER_PITCH * fs.par;
@@ -1034,7 +1073,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             scissor(false);
           }
           // 3. The cubes, while a hand-over is in flight, and an era's own while they fly.
-          const voxelsOn = (burst: boolean) => {
+          const voxelsOn = (burst: boolean, handover = false) => {
             const at = voxels.at;
             gl.useProgram(voxels.program);
             gl.depthFunc(gl.LESS);
@@ -1042,7 +1081,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             gl.uniform3fv(at.uR, cam.r);
             gl.uniform3fv(at.uU, cam.u);
             gl.uniform3fv(at.uF, cam.f);
-            gl.uniform2f(at.uShift, view.shift[0], view.shift[1]);
+            // A hand-over's cubes on their own anchor when they rise from under the screen (`rise`); an era's own on its floor.
+            const shift = (handover && cubeView ? cubeView : view).shift;
+            gl.uniform2f(at.uShift, shift[0], shift[1]);
             gl.uniform2f(at.uRes, width, height);
             gl.uniform1f(at.uH, h);
             gl.uniform1f(at.uTime, time);
@@ -1068,7 +1109,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
               loadedPair = key;
             }
             const n = loaded.pairs.length;
-            voxelsOn(false);
+            voxelsOn(false, true);
             voxels.draw(n);
             cubes = n;
             if (quality > 0) more = true;
@@ -1287,6 +1328,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             },
             // On screen, as the tests read the page: the canvas's own coordinates less its lift.
             anchor: () => anchor && { ...anchor, top: anchor.top - lift },
+            cloud: () => cloud && { ...cloud, top: cloud.top - lift },
             bounds: () => {
               if (!shot?.cam) return null;
               const { cam, view, o } = shot;

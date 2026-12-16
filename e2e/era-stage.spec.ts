@@ -1218,7 +1218,7 @@ test.describe("phones: each scene stands in its slot and scrolls with it (#28 m1
     });
   }
 
-  test("a hand-over's cloud rises into its slot from under the screen, with the page, never down from the top", async ({ page }) => {
+  test("a hand-over's cubes rise into their slot from under the screen, never down from the top, and its floor stands in the slot all through", async ({ page }) => {
     test.skip(project() !== "chrome-hic", "one WebGL tier is enough: the anchor is the director's, the same in every engine");
     test.setTimeout(240_000);
     await boot(page);
@@ -1227,24 +1227,33 @@ test.describe("phones: each scene stands in its slot and scrolls with it (#28 m1
     for (let j = 1; j < MODULES.length; j++) {
       const id = MODULES[j];
       const top = await page.locator(`#era-${id} > [data-slot]`).evaluate((el) => el.getBoundingClientRect().top + scrollY);
-      const seen: { h: number; anchor: number; slot: number }[] = [];
+      const seen: { h: number; anchor: number; cloud: number; slot: number }[] = [];
+      const ahead: { anchor: number; slot: number }[] = [];
       for (let y = top - 1.5 * vh; y < top + vh; y += 40) {
         await scrollTo(page, y);
         const s = await page.evaluate(
-          ([pair, era]) => {
-            const e = (window as unknown as { __pkEra: { h: number[]; anchor: { top: number } | null } }).__pkEra;
-            return { h: e.h[pair], anchor: e.anchor?.top ?? NaN, slot: document.querySelector(`#era-${era} > [data-slot]`)!.getBoundingClientRect().top };
+          ([pair, era, before]) => {
+            const e = (window as unknown as { __pkEra: { h: number[]; anchor: { top: number } | null; cloud: { top: number } | null } }).__pkEra;
+            const slot = document.querySelector(`#era-${era} > [data-slot]`)!.getBoundingClientRect().top;
+            const gone = document.querySelector(`#era-${before} > [data-slot]`)!.getBoundingClientRect().bottom < 0;
+            return { h: e.h[pair], anchor: e.anchor?.top ?? NaN, cloud: e.cloud?.top ?? NaN, slot, gone };
           },
-          [j, id] as const,
+          [j, id, MODULES[j - 1]] as const,
         );
         if (s.h > 0 && s.h < 1) seen.push(s);
+        else if (s.h === 0 && s.gone && s.slot < vh) ahead.push(s);
         if (s.h >= 1) break;
       }
+      // Before its hand-over, once the era before has gone and this slot is on screen, its floor already stands in it.
+      for (const s of ahead) expect(Math.abs(s.anchor - s.slot), `${id} ahead of its hand-over: floor`).toBeLessThanOrEqual(1);
       expect(seen.length, `${id}: frames in flight`).toBeGreaterThan(2);
       for (const s of seen) {
-        // Never above the slot it lands in (it came down from the top before), and from under the screen at the start.
-        expect(s.anchor, `${id} at h ${s.h.toFixed(2)}`).toBeGreaterThanOrEqual(Math.min(s.slot, vh + 8) - 1);
-        if (s.h < 0.28) expect(s.anchor, `${id} at h ${s.h.toFixed(2)}`).toBeGreaterThanOrEqual(vh);
+        const at = `${id} at h ${s.h.toFixed(2)}`;
+        // The floor stands in the slot it lands in (held just under the screen while the slot is below it), never sliding.
+        expect(Math.abs(s.anchor - Math.min(s.slot, vh + 8)), `${at}: floor`).toBeLessThanOrEqual(1);
+        // The cubes: never above that slot (they came down from the top once), and from under the screen at the start.
+        expect(s.cloud, `${at}: cubes`).toBeGreaterThanOrEqual(Math.min(s.slot, vh + 8) - 1);
+        if (s.h < 0.28) expect(s.cloud, `${at}: cubes`).toBeGreaterThanOrEqual(vh);
       }
     }
   });
