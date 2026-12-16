@@ -434,23 +434,27 @@ test.describe("era stage", () => {
         test.setTimeout(90_000);
         await page.emulateMedia({ reducedMotion: "reduce" });
         await boot(page);
+        const hide = await page.addStyleTag({ content: "main *:not(.pk-era-stage), .pk-chrome, .pk-header, .pk-grain, [data-pk-perf] { visibility: hidden !important; }" });
         const eras = await extents(page);
         const vh = size.viewport.height;
         const peaks = Object.values(ERA).map((i) => (eras[i].top + eras[i].bot) / 2 - vh / 2);
         for (const y of [...peaks, ...(await Promise.all([1, 2, 3, 4, 5, 6, 7, 8, 9].map((j) => handOver(page, j))))]) {
           await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), Math.round(y));
           await page.waitForTimeout(900);
-          const canvas = page.locator("canvas.pk-era-stage");
-          const a = await canvas.screenshot();
+          // The screen with only the stage on it, not the canvas's own screenshot: below 900 px the canvas is part of the
+          // page and taller than the screen, and Playwright would scroll it into view, which is a new position to draw.
+          const stage = () => page.screenshot();
+          const a = await stage();
           const frames = (await hook(page))!.frames;
           await page.waitForTimeout(1000);
-          const b = await canvas.screenshot();
+          const b = await stage();
           expect(a.equals(b), `still at ${Math.round(y)}`).toBe(true);
           const s = (await hook(page))!;
           expect(s.frames).toBe(frames);
           expect(s.cubes).toBe(0);
           expect(s.burst).toBe(0);
         }
+        await hide.evaluate((el) => (el as Element).remove());
         // The toys show their result at once, with no cubes: Spin wins with no burst.
         await page.locator("#era-gamesys").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
         await expect.poll(async () => (await hook(page))!.loaded).toContain("gamesys");

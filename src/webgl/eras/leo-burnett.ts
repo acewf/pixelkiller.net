@@ -361,7 +361,8 @@ export const createEra: EraFactory = () => {
       return {
         place(cam, view, f, alpha, clear) {
           const show = stickerShow(x);
-          const header = docked ? -Infinity : headerH + 6;
+          // The header's foot in the view: the screen's top stands `f.top` into the canvas on a phone (director, `lift`).
+          const header = docked ? -Infinity : f.top + headerH + 6;
           const anchors = STICKERS[f.narrow ? "narrow" : "wide"];
           for (let i = 0; i < stickers.length; i++) {
             const st = stickers[i];

@@ -141,10 +141,13 @@ export function CubeStage() {
         },
       };
 
-      const ndc = (x: number, y: number): [number, number] => [
-        ((x - box.left) / box.width) * 2 - 1,
-        1 - ((y - box.top) / box.height) * 2,
-      ];
+      // Below 900 px the canvas is the hero's box and moves with the page (scene.css), so a pointer is read against where it
+      // stands now; a fixed canvas keeps the box measured on resize.
+      const ndc = (x: number, y: number): [number, number] => {
+        // 900: the site's `wide:` breakpoint (eras/camera NARROW, not imported here: the css tier ships no WebGL code).
+        const b = window.innerWidth < 900 ? canvas.getBoundingClientRect() : box;
+        return [((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2];
+      };
 
       const onCell = (event: CellEvent) => {
         const { index } = event.cell;

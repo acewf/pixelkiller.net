@@ -100,6 +100,12 @@ export interface StageOptions {
   attributes?: WebGLContextAttributes;
   /** Cap on devicePixelRatio. */
   maxDpr?: number;
+  /**
+   * What must be on screen for frames to be drawn: the canvas itself by default. A canvas that is part of the page and is
+   * moved over the screen by its own frames (the era stage below 900 px) names what it draws instead, or a jump that left
+   * it off screen would never draw the frame that brings it back.
+   */
+  watch?: readonly Element[];
 }
 
 /**
@@ -315,9 +321,11 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {
     still = motion.matches;
     invalidate();
   };
+  const onScreen = new Set<Element>();
   const visibility = new IntersectionObserver((entries) => {
     const wasVisible = visible;
-    for (const entry of entries) visible = entry.isIntersecting;
+    for (const entry of entries) onScreen[entry.isIntersecting ? "add" : "delete"](entry.target);
+    visible = onScreen.size > 0;
     if (visible !== wasVisible) rebaseIfStale();
     if (visible) invalidate();
   });
@@ -354,7 +362,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions = {
 
   motion.addEventListener("change", onMotionChange);
   document.addEventListener("visibilitychange", onDocumentVisibility);
-  visibility.observe(canvas);
+  for (const el of options.watch ?? [canvas]) visibility.observe(el);
   resize.observe(canvas);
   watchRatio();
   canvas.addEventListener("webglcontextlost", onLost);

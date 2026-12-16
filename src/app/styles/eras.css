@@ -580,6 +580,44 @@ main {
   z-index: 1;
 }
 
+/* Below 900px the stage is part of the page, not fixed over it: a fixed canvas is drawn where the page was when the
+   frame began, and a phone scrolls the page on without it until the next frame, so the scene trailed and wobbled behind
+   the text it stands among. Here the canvas and the props layer sit in Work, taller than the screen by --pk-glue-over at
+   each end; the director moves them over the screen with each frame it draws into them (`--pk-glue-y`, their offset in
+   Work), and between frames the browser scrolls them with the text. Still in main's stacking context, under its content,
+   as the fixed canvas was. Registered and not inherited, so the move restyles the two layers, never the props in them. */
+@property --pk-glue-y {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+:root {
+  --pk-glue-over: 128px;
+}
+
+@media (max-width: 899.98px) {
+  #work > :is(.pk-era-stage, .pk-era-props) {
+    position: absolute;
+    inset: 0 0 auto;
+    height: calc(100lvh + 2 * var(--pk-glue-over));
+    translate: 0 calc(var(--pk-glue-y) * 1px);
+    /* Never the scroll anchor: Firefox took the moving canvas for one, and scrolled the page by each move it made. */
+    overflow-anchor: none;
+  }
+
+  /* The hero's cube the same way, more simply: its canvas is the hero's own box (which clips it), and the cube stands in
+     the slot inside it, so it never moves at all (renderers/cubeScene, its slot read in the canvas). Contact's finale
+     stands on the screen instead: fixed for it (data-finale). */
+  .pk-hero > .pk-stage:not([data-finale]) {
+    position: absolute;
+    inset: 0;
+    overflow-anchor: none;
+    /* Not auto: a canvas is a replaced element, and auto would take its buffer's ratio rather than the hero's box. */
+    height: 100%;
+  }
+}
+
 main > #work ~ section {
   background-color: var(--pk-ground);
 }

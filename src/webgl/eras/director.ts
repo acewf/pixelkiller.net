@@ -225,7 +225,14 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       performance.mark(MARKER);
       const pinned = options.quality !== undefined;
       let quality: QualityLevel = options.quality ?? sessionQuality;
-      const created = env.createStage(canvas, { attributes: eraAttributes(), maxDpr: dprAt(quality) });
+      // Drawn while Work or the hero is on screen, not while the canvas is: below 900 px the canvas is part of the page and
+      // follows the screen only as frames are drawn (`glue`), so after a jump it stands where the last frame left it.
+      const top = env.fixed ? null : document.getElementById("top");
+      const created = env.createStage(canvas, {
+        attributes: eraAttributes(),
+        maxDpr: dprAt(quality),
+        watch: env.fixed ? undefined : [env.work, ...(top ? [top] : [])],
+      });
       if (!created) return false;
       stage = created;
       const gl = created.gl;
@@ -684,7 +691,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const slotBox = (o: number): SlotRect | null => {
         const el = o < 1 ? heroBox : o > slots.length ? closeBox : slots[o - 1].box;
         const r = el?.getBoundingClientRect();
-        return r && r.width > 0 && r.height > 0 ? slotRect(r, o < 1 || o > slots.length ? "cube" : "era", vh) : null;
+        if (!r || r.width <= 0 || r.height <= 0) return null;
+        const s = slotRect(r, o < 1 || o > slots.length ? "cube" : "era", vh);
+        return lift ? { ...s, top: s.top + lift } : s;
       };
       /**
        * Where hand-over `pair`'s cloud flies from, below 900 px: the slot it leaves, while that slot is on screen as the
@@ -699,7 +708,20 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const r = (pair < 1 ? heroBox : slots[pair - 1].box)?.getBoundingClientRect();
         if (!r || (r.bottom > 0 && r.top < vh)) return from;
         const [start] = hSpan(pair > 0 ? slots[pair - 1].ext : null, pair < slots.length ? slots[pair].ext : null, vh);
-        return r.bottom + (c - start) < 0 ? { ...to, top: vh + 8 } : from;
+        return r.bottom + (c - start) < 0 ? { ...to, top: lift + vh + 8 } : from;
+      };
+      /** Below 900 px (not docked) the canvas and the props layer are part of the page (render: `lift`). */
+      const glued = () => !fixed && phone();
+      /** How far the canvas's top stands above the screen's this frame (CSS px), and its offset in Work (`--pk-glue-y`). */
+      let lift = 0;
+      let glueY = 0;
+      let gluedAt = Number.NaN;
+      /** Moves the canvas and the props layer to the frame just drawn into them, and never without one. */
+      const glue = () => {
+        if (glueY === gluedAt) return;
+        gluedAt = glueY;
+        canvas.style.setProperty("--pk-glue-y", String(glueY));
+        env.props.style.setProperty("--pk-glue-y", String(glueY));
       };
       /** The slot this frame draws in (null: the whole canvas), its box in device px, and how far in its edge fades. */
       let anchor: SlotRect | null = null;
@@ -806,7 +828,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         if (box) return ss(box.top - 8, box.top + 28, y) * (1 - ss(box.top + box.height - 28, box.top + box.height + 8, y));
         const sy = lastY;
         let u = 0;
-        for (const [a, b] of runs) u = Math.max(u, ss(a - sy - 56, a - sy + 8, y + 40) * (1 - ss(b - sy - 8, b - sy + 56, y + 40)));
+        const top = sy - lift;
+        for (const [a, b] of runs) u = Math.max(u, ss(a - top - 56, a - top + 8, y + 40) * (1 - ss(b - top - 8, b - top + 56, y + 40)));
         return 1 - u;
       };
 
@@ -832,6 +855,21 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         // run after it share the number rather than restyle the page again.
         const sy = (lastY = frameScrollY());
         const c = sy + vh / 2;
+        // Below 900 px the canvas is part of the page (eras.css, `#work > .pk-era-stage`): placed over the screen as each
+        // frame is drawn, a little taller than it, and scrolled with the page by the browser until the next frame, so the
+        // scene never trails the text it stands among. `lift` is how far the canvas's top stands above the screen's.
+        if (glued()) {
+          const over = height / dpr - vh;
+          // Centred on the screen, but never past the page's end: a canvas hanging below it would make the page longer.
+          lift = Math.min(over, Math.max(over / 2, height / dpr - (document.documentElement.scrollHeight - sy)));
+          // Whole pixels: a canvas on a fractional offset is resampled, and its edges soften.
+          const workTop = env.work.getBoundingClientRect().top;
+          glueY = Math.round(-workTop - lift);
+          lift = -workTop - glueY;
+        } else {
+          lift = 0;
+          glueY = 0;
+        }
         const fs = fold.at(sy, vh, view, still || !!fixed);
         let more = fs.easing;
         heroRatio = 0;
@@ -872,8 +910,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           let n = 0;
           for (const [a, b] of runs) {
             if (b - sy > -80 && a - sy < vh + 80 && n < 2) {
-              text[n * 2] = (a - sy) * dpr;
-              text[n * 2 + 1] = (b - sy) * dpr;
+              text[n * 2] = (a - sy + lift) * dpr;
+              text[n * 2 + 1] = (b - sy + lift) * dpr;
               n++;
             }
           }
@@ -889,11 +927,11 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           }
         }
         const band: readonly [number, number, number, number] =
-          fixedLight >= 0 ? FULL_BAND : light ? (light.band.map((y) => (y - sy) * dpr) as [number, number, number, number]) : NO_BAND;
+          fixedLight >= 0 ? FULL_BAND : light ? (light.band.map((y) => (y - sy + lift) * dpr) as [number, number, number, number]) : NO_BAND;
         const ramp = fixedLight >= 0 ? fixedLight : (light?.index ?? 0);
         lit = light?.index ?? -1;
         const cursor = [pointer.x, pointer.y] as const;
-        const base = { time: f.time, dt: still ? 0 : dt, real, still, quality, pointer: [0, 0, 0] as const, cursor, narrow, y: sy };
+        const base = { time: f.time, dt: still ? 0 : dt, real, still, quality, pointer: [0, 0, 0] as const, cursor, narrow, y: sy, top: lift };
 
         gl.viewport(0, 0, width, height);
         gl.enable(gl.DEPTH_TEST);
@@ -953,7 +991,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           pose.pitch -= pointer.py * POINTER_PITCH * fs.par;
           const cam = makeCamera(pose, view);
           shot.cam = cam;
-          const fl = pointer.x >= 0 ? floorAt(cam, view, pointer.x, pointer.y) : null;
+          const fl = pointer.x >= 0 ? floorAt(cam, view, pointer.x, pointer.y + lift) : null;
           const ptr: [number, number, number] = fl ? [fl[0], fl[1], pointer.on] : [0, 0, 0];
           const glowOf = (o: number) => (slotOf(o)?.colours ?? datumColours).glow;
           const glow = pair >= 0 ? lerp3(glowOf(pair), glowOf(pair + 1), h) : datumColours.glow;
@@ -1090,7 +1128,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             const cam = makeCamera(pose, view);
             shot = { cam, view, o };
             if (live) {
-              const fl = pointer.x >= 0 ? floorAt(cam, view, pointer.x, pointer.y) : null;
+              const fl = pointer.x >= 0 ? floorAt(cam, view, pointer.x, pointer.y + lift) : null;
               shared.ptr = fl ? [fl[0], fl[1], pointer.on] : [0, 0, 0];
             }
             if (blend) {
@@ -1184,6 +1222,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         created.setSamples(px > 4e6 ? Math.min(2, samplesAt(quality)) : samplesAt(quality));
         timer?.begin();
         const more = created.redraw(() => render(f));
+        glue();
         timer?.end();
         frames++;
         // The frame counts (and the canvas shows) once the era on stage is drawn whole, its module and its model in, or the
@@ -1242,8 +1281,12 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             state: (id) => slots.find((s) => s.id === id && s.full)?.module?.debug?.() ?? null,
             gl,
             frame: (): StageFrame => ({ time: lastTime, shaderTime: lastTime, width: gl.drawingBufferWidth, height: gl.drawingBufferHeight, dpr: gl.drawingBufferWidth / Math.max(1, canvas.clientWidth), still: false }),
-            render: (f) => created.redraw(() => void render(f)),
-            anchor: () => anchor,
+            render: (f) => {
+              created.redraw(() => void render(f));
+              glue();
+            },
+            // On screen, as the tests read the page: the canvas's own coordinates less its lift.
+            anchor: () => anchor && { ...anchor, top: anchor.top - lift },
             bounds: () => {
               if (!shot?.cam) return null;
               const { cam, view, o } = shot;
@@ -1253,7 +1296,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
                   const q = project(cam, view, v.p[0] + v.s[0] * k, v.p[1] + v.s[1] * k, v.p[2] + v.s[2] * k);
                   [x0, y0, x1, y1] = [Math.min(x0, q.x), Math.min(y0, q.y), Math.max(x1, q.x), Math.max(y1, q.y)];
                 }
-              return Number.isFinite(x0) ? { left: x0, top: y0, right: x1, bottom: y1 } : null;
+              return Number.isFinite(x0) ? { left: x0, top: y0 - lift, right: x1, bottom: y1 - lift } : null;
             },
             pause: (on) => {
               paused = on;

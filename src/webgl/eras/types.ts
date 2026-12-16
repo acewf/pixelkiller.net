@@ -165,6 +165,11 @@ export interface EraFrame {
    * of the page in the frame, after a write, makes the browser restyle it before it can draw.
    */
   y: number;
+  /**
+   * Below 900 px, where the screen's top stands in the canvas (CSS px): the canvas is part of the page there, a little
+   * taller than the screen, so a screen position is this much lower in the view. 0 elsewhere.
+   */
+  top: number;
 }
 
 /** What stands on the floor, as DOM in the props layer, placed from the era's own camera. */
