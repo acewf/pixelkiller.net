@@ -4,12 +4,10 @@ const frameTime = (): number => {
   return typeof t === "number" ? t : performance.now();
 };
 
-/** A reading is shared only this long (ms) after it was taken: the callbacks of one frame run within it. */
-const SHARED_FOR = 8;
+const read = { at: Number.NaN, y: 0 };
 
-const read = { at: Number.NaN, wall: Number.NEGATIVE_INFINITY, y: 0 };
-
-// A scroll (the visitor's, or a programmatic one now reported) makes the last reading stale at once.
+// A scroll (the visitor's, or a programmatic one: Back's restore, a deep link) makes the last reading stale at once. Its
+// event comes before the next frame's readers, which the timeline alone would have handed the position before the jump.
 if (typeof window !== "undefined") {
   window.addEventListener("scroll", () => void (read.at = Number.NaN), { capture: true, passive: true });
 }
@@ -20,16 +18,13 @@ if (typeof window !== "undefined") {
  * them in turn, after the one before had written, the frame was restyled once per reader before its own pass. The first
  * reader of a frame pays for the frame's pending style (its animations, at worst), the rest share that number.
  *
- * Shared only within the frame and the few milliseconds its callbacks take: the document timeline's time stands still
- * between frames, so a call from a promise or a timer after a jump (Back's scroll restored, a deep link) reads afresh
- * rather than the position before it.
+ * Not a window of time: on a slow frame (software GL draws one in 50 to 130 ms) a reader late in the frame would read
+ * again, restyling the page between the others, which is what the sharing is for.
  */
 export function frameScrollY(): number {
   const now = frameTime();
-  const wall = performance.now();
-  if (now !== read.at || wall - read.wall > SHARED_FOR) {
+  if (now !== read.at) {
     read.at = now;
-    read.wall = wall;
     read.y = window.scrollY;
   }
   return read.y;

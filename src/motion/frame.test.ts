@@ -7,7 +7,7 @@ afterEach(() => {
 });
 
 describe("frameScrollY", () => {
-  it("shares a reading within a frame, and reads afresh after a scroll or once the frame is past", async () => {
+  it("shares a reading within a frame, however long it takes, and reads afresh after a scroll or in the next frame", async () => {
     const listeners: Record<string, () => void> = {};
     const win = { scrollY: 100, addEventListener: (type: string, fn: () => void) => void (listeners[type] = fn) };
     let frame = 1000;
@@ -24,9 +24,12 @@ describe("frameScrollY", () => {
     // A scroll: read afresh.
     listeners.scroll();
     expect(frameScrollY()).toBe(300);
-    // The timeline stands still between frames, but a call from a timer or a promise after a jump is no longer in it.
+    // A slow frame: a reader 50 ms later in it still shares the reading (no restyle between the frame's readers).
     win.scrollY = 500;
     wall = 50;
+    expect(frameScrollY()).toBe(300);
+    // A jump reported by its scroll event, before the next frame's readers: read afresh.
+    listeners.scroll();
     expect(frameScrollY()).toBe(500);
     // The next frame.
     win.scrollY = 700;
