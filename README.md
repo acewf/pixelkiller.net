@@ -12,7 +12,7 @@ first), and shows the craft through two real-time WebGL2 scenes.
 - Fonts via `next/font/google`: Archivo (variable, `wdth` axis) and JetBrains Mono
 - ESLint 9 flat config (`eslint.config.mjs`) with `eslint-config-next`
 
-Node 20.9 or newer (`.nvmrc` pins 20.11).
+Node 26 LTS (Lithium), 26.15.0 or newer within 26.x: `.nvmrc` pins it, and `package.json` `engines` (`^26.15.0`) requires it. The production deploy on Vercel reads `engines` too, which overrides the project's Node setting and keeps builds on the 26.x line until `engines` changes.
 
 ## Scripts
 
@@ -182,7 +182,7 @@ picks the variant on each request (from the `pk-tier` cookie, `Sec-CH-UA`,
 `User-Agent` and `Save-Data`) and rewrites to it, so the public URL is the
 same for everyone and the HTML must never be cached by that URL.
 
-1. **Build** on the server (Node 20.9 or newer), with the git SHA as the
+1. **Build** on the server (Node 26.15.0 or newer, the version in `.nvmrc`), with the git SHA as the
    deployment id so an open page notices a new deploy and reloads instead of
    mixing old and new assets:
 
@@ -206,7 +206,7 @@ same for everyone and the HTML must never be cached by that URL.
    User=pixelkiller
    ```
 
-   or Docker: a `node:20` image that copies the repo, runs the build above and
+   or Docker: a `node:26` image (26.15.0 or newer) that copies the repo, runs the build above and
    starts with `npm run start -- -p 3000`, publishing the port to the host's
    `127.0.0.1` only (`-p 127.0.0.1:3000:3000`).
 

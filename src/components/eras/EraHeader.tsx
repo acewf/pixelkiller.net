@@ -61,7 +61,7 @@ export function EraTitle({
 
 /**
  * An era's first screen: the meta line opened by the orange square, the title with its accent word,
- * the role and its remit, the short roles folded into the era, and the toy.
+ * the role and its remit, the short roles folded into the era, and the toy, where the era has one.
  */
 export function EraHeader({ ch }: { ch: Chapter }) {
   const { work, months, roles } = site;
@@ -88,7 +88,7 @@ export function EraHeader({ ch }: { ch: Chapter }) {
         // The text is a CSS `content` (not a node): the run is wider than the strip, and axe measures contrast at the
         // centre of a text node's box, which lies in the clipped part, over whatever the era has behind it.
         <p
-          className="pk-adstrip label-mono mt-1.5 mb-1 overflow-hidden bg-ink py-1.5 font-bold whitespace-nowrap text-ground"
+          className="pk-adstrip label-mono mt-1.5 mb-1 overflow-clip bg-ink py-1.5 font-bold whitespace-nowrap text-ground"
           aria-hidden="true"
           data-speak={Array.from({ length: 4 }, () => decor.adSpeak).join(" ")}
         />
@@ -104,9 +104,14 @@ export function EraHeader({ ch }: { ch: Chapter }) {
           <b>{r.org}</b>, {r.title}, {formatRange(r.start, r.end, months, roles.present)}. {r.remit}
         </p>
       ))}
-      <div className="reveal">
-        <EraToy era={ch.id} />
-      </div>
+      {ch.id in work.eras.toys && (
+        // Below 900px the toy leads the column, right under the era's slot, so what it does on the stage is on screen
+        // when a thumb presses it (after the text it sat a screen below the scene). The DOM order, and so the reading
+        // and Tab order, still puts it after the text.
+        <div className="pk-era__toy reveal max-wide:order-first max-wide:mb-6">
+          <EraToy era={ch.id} />
+        </div>
+      )}
     </div>
   );
 }

@@ -126,9 +126,38 @@ if (typeof window !== "undefined") {
   });
 }
 
-/** The overlay stage registers its curtain here (and removes it with null). */
+/**
+ * The overlay stage registers its curtain here (and removes it with null). `<html data-curtain="ready">` says one is
+ * registered: from then on a navigation plays the transition (before, it is a cut). The stage's canvas is in the page
+ * a few frames before that (its shaders link after it is appended), so readiness is this attribute, not the canvas.
+ */
 export function registerCurtain(next: CurtainDriver | null): void {
   driver = next;
+  const root = typeof document === "undefined" ? null : document.documentElement;
+  if (!root) return;
+  if (next) root.dataset.curtain = "ready";
+  else delete root.dataset.curtain;
+}
+
+/**
+ * A curtain stage is mounting (curtain.ts reports it). The first sign of intent starts the mount, so a tap's click comes
+ * ~100 ms into it: the navigation waits for the stage (`kill.curtainWait`), plays the transition if it is up in time, and
+ * is a cut at the cap otherwise. Input is not held meanwhile, and nothing on the page changes.
+ */
+let mounting = false;
+/** The navigation waiting for it: its timer, and what runs it. */
+let waiting: { timer: number; run: () => void; input: TransitionRequest } | null = null;
+
+/** curtain.ts reports a stage mounting (true), and its end (false), after registering the driver if it came up. */
+export function curtainMounting(on: boolean): void {
+  mounting = on;
+  if (!on) waiting?.run();
+}
+
+/** Drops the navigation waiting for the stage (the visitor went elsewhere, or the page was restored from the bfcache). */
+function dropWaiting(): void {
+  if (waiting) window.clearTimeout(waiting.timer);
+  waiting = null;
 }
 
 /** The host component hands over the app router. */
@@ -428,20 +457,45 @@ function cancel(): void {
 /** The absolute URL a document navigation goes to (an absolute string, so the router rules do not apply). */
 const absolute = (href: string) => new URL(href, location.href).href;
 
+/** The stage this tier plays is mounting, and nothing else would make this navigation a cut. */
+function curtainPending(): boolean {
+  const tier = enhancer();
+  return mounting && !driver && (tier === "hic" || tier === "overlay") && (!reducedMotion() || tier === "hic") && !tierWillSwitch();
+}
+
 /**
  * Plays a navigation. With `native` (a link's onNavigate), a navigation with nothing to play returns
- * `native` and the link does it itself.
+ * `native` and the link does it itself. While the curtain's stage is mounting it waits for it, up to `kill.curtainWait`.
  */
-export function transition(input: TransitionRequest, { native = false } = {}): Outcome {
+export function transition(input: TransitionRequest, { native = false, wait = true } = {}): Outcome {
   const request = { ...input, href: keepTier(input.href) };
   const target = pathOf(request.href);
   if (active && !slow) return "ignored"; // input is held while pixels fly; a second click is dropped
-  if (target === location.pathname) return "native";
+  if (target === location.pathname) {
+    dropWaiting(); // a link on this page, pressed while another waits for the stage: this one is the visitor's choice
+    return "native";
+  }
+  if (waiting) {
+    // One navigation already waits for the stage: the newer request takes its place (the visitor changed their mind).
+    waiting.input = input;
+    return "started";
+  }
+  if (wait && !active && curtainPending()) {
+    const entry = { input, timer: 0, run: () => {} };
+    entry.run = () => {
+      const next = entry.input;
+      dropWaiting();
+      transition(next, { wait: false });
+    };
+    entry.timer = window.setTimeout(entry.run, killTokens.curtainWait);
+    waiting = entry;
+    return "started";
+  }
   if (active) cancel(); // the route is slow and the visitor asked for another: the newer wins
 
   const cell = cellOf(request.slug);
   const fresh = cell !== null && killCell(cell);
-  /** `pk:kill` at t = 0 of a new kill, whatever the tier (the sound hook listens), with what the scene needs to play along. */
+  /** `pk:kill` at t = 0 of a new kill, whatever the tier, with what the scene needs to play along. */
   const announce = (mode: KillDetail["mode"], total: number, lead: number) => {
     if (fresh) announceKill({ cell: cell!, slug: request.slug ?? null, mode, total, lead });
   };
@@ -585,6 +639,7 @@ export function routeChanged(to: string): void {
   const from = currentPath;
   currentPath = to;
   if (from === to) return;
+  dropWaiting(); // the visitor went elsewhere (Back) before the stage was up: that navigation is theirs
   if (active) {
     if (ownPush === null || to !== ownPush) {
       userNavigated = to; // Back or Forward during the run
@@ -662,5 +717,6 @@ function revealAfterPop(from: string, to: string): void {
 
 /** Puts everything back after a bfcache restore: a page frozen mid-transition must not stay covered or inert. */
 export function resetTransition(): void {
+  dropWaiting();
   cancel();
 }

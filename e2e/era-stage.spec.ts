@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
-import { hSpan, type Extent } from "../src/webgl/eras/build";
+import { hSpan, landRise, type Extent } from "../src/webgl/eras/build";
 import { allScripts, collectScripts, ERA_MODULE, ERA_STAGE, path, project } from "./helpers";
 
 /**
@@ -59,6 +59,8 @@ interface Table {
 }
 /** The eras that bend their build (their modules' `lead` and `tail`): the hand-overs are measured with them. */
 const BENDS: Record<string, Partial<Extent>> = { gamesys: { tail: 0.8 }, "nutri-ventures": { lead: 0.9 } };
+/** Below 900 px the eras whose hand-over in lands as their slot comes wholly on screen (their modules' `landsInSlot`). */
+const LANDS_IN_SLOT = ["leo-burnett"];
 
 test.beforeEach(async ({ page }) => {
   await page.route(/umami\.undrd\.app/, (route) => route.abort());
@@ -70,6 +72,38 @@ async function boot(page: Page, url = "/?perf") {
   await page.goto(url);
   await page.evaluate(() => document.fonts.ready);
   await expect.poll(() => page.evaluate(() => !!(window as unknown as { __pkEra?: unknown }).__pkEra), { timeout: 8000 }).toBe(true);
+}
+
+/**
+ * Presses an era's toy as a visitor can: below 900 px only once its scene's slot is on screen under the header, where
+ * eras.css lets the toy take a tap (EraInView, `data-scene`). From 900 px up it is a plain click.
+ */
+async function pressToy(page: Page, id: string) {
+  await showToy(page, id);
+  const b = page.locator(`#toy-${id}`);
+  if (page.viewportSize()!.width >= 900) return b.click();
+  // A thumb's press where the button is: Playwright's click() would first scroll the button's scroll margin (its slot,
+  // eras.css) into view, which a tap never does, and move the era off its built position.
+  await expect(b).toBeEnabled();
+  const box = (await b.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+/**
+ * Below 900 px, brings an era's slot on screen where its build has landed (its top just past the header's edge, still
+ * over 90% on screen: a phone's era finishes building as its slot nears the header) and waits for its toy to show;
+ * from 900 px up, nothing.
+ */
+async function showToy(page: Page, id: string) {
+  const b = page.locator(`#toy-${id}`);
+  if (page.viewportSize()!.width < 900) {
+    await page.evaluate((era) => {
+      const slot = document.querySelector(`#era-${era} > [data-slot]`)!.getBoundingClientRect();
+      const head = document.querySelector(".pk-header")!.getBoundingClientRect().bottom;
+      window.scrollTo({ top: slot.top + scrollY - head + 0.08 * slot.height, behavior: "instant" });
+    }, id);
+    await expect.poll(() => b.evaluate((el) => (el.closest(".pk-era__toy") as HTMLElement).dataset.scene), { message: `${id}: slot on screen` }).toBe("in");
+  }
 }
 
 /**
@@ -107,10 +141,14 @@ const extents = async (page: Page): Promise<Extent[]> =>
     await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>("#work section[data-era]")].map((s) => {
         const r = s.getBoundingClientRect();
-        return { id: s.dataset.era!, top: r.top + scrollY, bot: r.bottom + scrollY };
+        const slot = s.querySelector(":scope > [data-slot]")!.getBoundingClientRect();
+        return { id: s.dataset.era!, top: r.top + scrollY, bot: r.bottom + scrollY, vh: innerHeight, slot: innerWidth < 900 ? slot.bottom - r.top : 0 };
       }),
     )
-  ).map(({ id, ...e }) => ({ ...e, ...BENDS[id] }));
+  ).map(({ id, vh, slot, ...e }) => {
+    const bent = { ...e, ...BENDS[id] };
+    return slot && LANDS_IN_SLOT.includes(id) ? { ...bent, rise: landRise(bent, slot - vh / 2, vh) } : bent;
+  });
 
 /** The scroll position at the middle of hand-over j (0: floor to Undrd, 1: Undrd to Ledger, ... 9: Novabase to floor). */
 async function handOver(page: Page, j: number, at = 0.5) {
@@ -369,7 +407,7 @@ test.describe("era stage", () => {
         expect(s.burst).toBe(0);
         const tool = await stateOf<{ cut: number; tool: { pass: number } }>(page, "undrd");
         expect(tool.tool.pass).toBe(Math.min(7, Math.floor(tool.cut * 8)));
-        await page.locator("#toy-undrd").click();
+        await pressToy(page, "undrd");
         await expect.poll(chips, { timeout: 4000 }).toBe(0);
       });
 
@@ -396,38 +434,42 @@ test.describe("era stage", () => {
         test.setTimeout(90_000);
         await page.emulateMedia({ reducedMotion: "reduce" });
         await boot(page);
+        const hide = await page.addStyleTag({ content: "main *:not(.pk-era-stage), .pk-chrome, .pk-header, .pk-grain, [data-pk-perf] { visibility: hidden !important; }" });
         const eras = await extents(page);
         const vh = size.viewport.height;
         const peaks = Object.values(ERA).map((i) => (eras[i].top + eras[i].bot) / 2 - vh / 2);
         for (const y of [...peaks, ...(await Promise.all([1, 2, 3, 4, 5, 6, 7, 8, 9].map((j) => handOver(page, j))))]) {
           await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), Math.round(y));
           await page.waitForTimeout(900);
-          const canvas = page.locator("canvas.pk-era-stage");
-          const a = await canvas.screenshot();
+          // The screen with only the stage on it, not the canvas's own screenshot: below 900 px the canvas is part of the
+          // page and taller than the screen, and Playwright would scroll it into view, which is a new position to draw.
+          const stage = () => page.screenshot();
+          const a = await stage();
           const frames = (await hook(page))!.frames;
           await page.waitForTimeout(1000);
-          const b = await canvas.screenshot();
+          const b = await stage();
           expect(a.equals(b), `still at ${Math.round(y)}`).toBe(true);
           const s = (await hook(page))!;
           expect(s.frames).toBe(frames);
           expect(s.cubes).toBe(0);
           expect(s.burst).toBe(0);
         }
+        await hide.evaluate((el) => (el as Element).remove());
         // The toys show their result at once, with no cubes: Spin wins with no burst.
         await page.locator("#era-gamesys").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
         await expect.poll(async () => (await hook(page))!.loaded).toContain("gamesys");
-        await page.locator("#toy-gamesys").click();
+        await pressToy(page, "gamesys");
         await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).wins).toBe(1);
         expect((await stateOf<Reels>(page, "gamesys")).line).toEqual([0, 0, 0]);
         expect((await hook(page))!.burst).toBe(0);
         // The relic rises at once; the car replaces the trainer at once, with no morph.
         await page.locator("#era-square-enix").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
         await expect.poll(async () => (await hook(page))!.loaded).toContain("square-enix");
-        await page.locator("#toy-square-enix").click();
+        await pressToy(page, "square-enix");
         await expect.poll(async () => (await stateOf<Quest>(page, "square-enix")).relic).toBe(1);
         await page.locator("#era-leo-burnett").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
         await expect.poll(async () => (await hook(page))!.loaded).toContain("leo-burnett");
-        await page.locator("#toy-leo-burnett").click();
+        await pressToy(page, "leo-burnett");
         await expect.poll(async () => (await stateOf<Table>(page, "leo-burnett")).product).toBe("car");
         expect((await stateOf<Table>(page, "leo-burnett")).morph).toBe(1);
         expect((await hook(page))!.cubes).toBe(0);
@@ -453,7 +495,7 @@ test.describe("era stage", () => {
         await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).pay, { timeout: 8000 }).toBe(1);
         expect((await stateOf<Reels>(page, "gamesys")).line).toEqual([0, 0, 0]);
         // Spin: the reels run, then settle on the line with the toy's win.
-        await page.locator("#toy-gamesys").click();
+        await pressToy(page, "gamesys");
         await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).spin).toBeGreaterThanOrEqual(0);
         await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).wins, { timeout: 4000 }).toBe(1);
         await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).pay, { timeout: 8000 }).toBe(1);
@@ -473,6 +515,7 @@ test.describe("era stage", () => {
           expect((await hook(page))!.burst).toBe(0);
         }
         await scrollTo(page, g.top + 0.2 * vh);
+        await showToy(page, "gamesys");
         await page.locator("#toy-gamesys").focus();
         await page.keyboard.press("Enter");
         // Sample the burst on the page's own clock: its count, and how long it runs.
@@ -507,7 +550,7 @@ test.describe("era stage", () => {
     await boot(page, "/?perf&quality=1");
     const g = (await extents(page))[ERA.gamesys];
     await scrollTo(page, g.top + 0.2 * 900);
-    await page.locator("#toy-gamesys").click();
+    await pressToy(page, "gamesys");
     await expect.poll(async () => (await stateOf<Reels>(page, "gamesys")).wins, { timeout: 4000 }).toBe(1);
     for (let i = 0; i < 10; i++) {
       expect((await hook(page))!.burst).toBe(0);
@@ -616,14 +659,14 @@ test.describe("era stage", () => {
         expect((await stateOf<Table>(page, "leo-burnett")).product).toBe("trainer");
       });
 
-      test("Pkage: the cubes turn to their artists through the section and face front at every let-go and landing; Play turns them all", async ({ page }) => {
+      test("Pkage: the cubes turn to their artists through the section and face front at every let-go and landing", async ({ page }) => {
         test.setTimeout(90_000);
         await boot(page);
         const vh = size.viewport.height;
         const k = (await extents(page))[ERA.pkage];
         await scrollTo(page, k.top);
         await expect.poll(async () => (await hook(page))!.loaded).toContain("pkage");
-        type Deck = { playing: boolean; shown: number[]; loop: number; pads: number[] };
+        type Deck = { shown: number[]; pads: number[] };
         // Through the section the cubes turn one after another, and turn back before the next era.
         await scrollTo(page, k.top + 0.7 * (k.bot - k.top) - vh / 2);
         await expect.poll(async () => Math.min(...(await stateOf<Deck>(page, "pkage")).shown), { timeout: 4000 }).toBe(1);
@@ -632,18 +675,14 @@ test.describe("era stage", () => {
             await scrollTo(page, await handOver(page, j, at));
             expect(Math.max(...(await stateOf<Deck>(page, "pkage")).shown), `hand-over ${j} at ${at}`).toBe(0);
           }
-        // Play: the player runs, and every cube turns to its artist, one after another.
+        // Back at the section's top (no hand-over in flight), they show what the scroll shows there: the first cubes have
+        // turned to their artists, and the top cube, the last to turn, still faces front.
         await scrollTo(page, k.top);
-        await page.locator("#toy-pkage").evaluate((el) => (el as HTMLButtonElement).click());
-        await expect.poll(async () => (await stateOf<Deck>(page, "pkage")).playing).toBe(true);
-        await expect.poll(async () => Math.min(...(await stateOf<Deck>(page, "pkage")).shown), { timeout: 6000 }).toBe(1);
-        expect((await stateOf<Deck>(page, "pkage")).loop).toBeGreaterThan(0);
-        await page.locator("#toy-pkage").evaluate((el) => (el as HTMLButtonElement).click());
-        // Paused, they turn back to what the scroll shows: the top cube, the last to turn by scroll, faces front here.
-        await expect.poll(async () => (await stateOf<Deck>(page, "pkage")).shown[13], { timeout: 6000 }).toBe(0);
+        await expect.poll(async () => (await stateOf<Deck>(page, "pkage")).shown[0], { timeout: 6000 }).toBe(1);
+        expect((await stateOf<Deck>(page, "pkage")).shown[13]).toBe(0);
       });
 
-      test("Pkage: no pad flashes more than three times in any second, at the peak and after Play (WCAG 2.3.1)", async ({ page }) => {
+      test("Pkage: no pad flashes more than three times in any second, at the peak (WCAG 2.3.1)", async ({ page }) => {
         test.setTimeout(60_000);
         await boot(page);
         const k = (await extents(page))[ERA.pkage];
@@ -684,10 +723,8 @@ test.describe("era stage", () => {
         const peak = await capture();
         expect(peak.length).toBeGreaterThan(20);
         expect(worst(peak)).toBeLessThanOrEqual(3);
-        await page.locator("#toy-pkage").evaluate((el) => (el as HTMLButtonElement).click());
-        const played = await capture();
-        expect(worst(played)).toBeLessThanOrEqual(3);
-        expect(Math.max(...played.map((f) => f.pads[4]))).toBeGreaterThan(0.5);
+        // The beat runs: the kick lights the centre pad well above its rest.
+        expect(Math.max(...peak.map((f) => f.pads[4]))).toBeGreaterThan(0.3);
       });
 
       test("Novabase: the tiles complete by scroll, Next lesson completes one more, and the chart is drawn once it is built", async ({ page }) => {
@@ -743,10 +780,17 @@ test.describe("era stage", () => {
       await boot(page, "/?perf#era-ledger");
       const press = async (id: string, how: "Enter" | "Space" | "click" | "tap") => {
         const b = page.locator(`#toy-${id}`);
-        await b.scrollIntoViewIfNeeded();
+        // On a phone the toy takes a tap only with its scene on screen: bring the slot in, as a visitor's scroll would.
+        if (page.viewportSize()!.width < 900) await showToy(page, id);
+        else await b.scrollIntoViewIfNeeded();
         await expect(b).toBeEnabled();
         if (how === "click") await b.click();
-        else if (how === "tap") await b.tap();
+        else if (how === "tap") {
+          // A finger's tap where the button is: Playwright's tap() first scrolls the button into view again, and in
+          // Firefox that left the slot partly off screen, where the toy takes no tap (eras.css), so it waited for ever.
+          const box = (await b.boundingBox())!;
+          await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+        }
         else {
           await b.focus();
           await page.keyboard.press(how === "Space" ? " " : "Enter");
@@ -813,6 +857,66 @@ test.describe("era stage", () => {
       await context.close();
     }
   });
+
+  // Below 900 px the toy sits right under the slot, so a thumb can press it as soon as it comes up from the bottom edge:
+  // the build is up by then, and the press shows its result at once (r2: it waited for a build only scroll could bring).
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 820, height: 1180 },
+  ]) {
+    test.describe(`Leo Burnett's toy at ${viewport.width}`, () => {
+      test.use({ viewport, hasTouch: true });
+
+      test("pressed as it comes into view (its bottom 16 px above the screen's), the car arrives at once, stickers on", async ({ page }) => {
+        await boot(page);
+        // Layout positions (offsetTop), not boxes: the toy's row rises into place as it enters (`.reveal`).
+        const at = await page.evaluate(() => {
+          const top = (el: HTMLElement) => {
+            let y = 0;
+            for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) y += e.offsetTop;
+            return y;
+          };
+          const toy = document.getElementById("toy-leo-burnett")!;
+          const slot = document.querySelector<HTMLElement>("[data-slot='leo-burnett']")!;
+          return { toy: top(toy) + toy.offsetHeight, slot: top(slot) + slot.offsetHeight };
+        });
+        await scrollTo(page, at.toy - viewport.height * 1.5);
+        await expect.poll(async () => (await hook(page))!.loaded, { timeout: 8000 }).toContain("leo-burnett");
+        const y = at.toy - viewport.height + 16;
+        await scrollTo(page, y);
+        // The slot wholly on screen, no hand-over touching the era in flight, the stickers on.
+        expect(at.slot - y).toBeLessThanOrEqual(viewport.height);
+        const { h } = (await hook(page))!;
+        expect([h[ERA.leo], h[ERA.leo + 1]]).toEqual([1, 0]);
+        const rest = await stateOf<Table>(page, "leo-burnett");
+        expect(rest).toMatchObject({ morph: 0, product: "trainer" });
+        expect(rest.stickers).toBeGreaterThan(0.5);
+        // Pressed, it starts at once and runs on the clock to the car.
+        await page.locator("#toy-leo-burnett").evaluate((el) => (el as HTMLButtonElement).click());
+        const run = await page.evaluate(
+          () =>
+            new Promise<{ start: number; car: number }>((resolve) => {
+              const era = (window as unknown as { __pkEra: { state(id: string): { morph: number } } }).__pkEra;
+              const t0 = performance.now();
+              let start = -1;
+              const tick = () => {
+                const { morph } = era.state("leo-burnett");
+                const t = performance.now() - t0;
+                if (start < 0 && morph > 0) start = t;
+                if (morph >= 1 || t > 4000) resolve({ start, car: morph >= 1 ? t : -1 });
+                else requestAnimationFrame(tick);
+              };
+              tick();
+            }),
+        );
+        expect(run.start, `started after ${Math.round(run.start)} ms`).toBeGreaterThanOrEqual(0);
+        expect(run.start).toBeLessThan(400);
+        expect(run.car, `the car after ${Math.round(run.car)} ms`).toBeGreaterThan(0);
+        expect(run.car).toBeLessThan(2000);
+        expect(await stateOf<Table>(page, "leo-burnett")).toMatchObject({ product: "car", stickers: 1 });
+      });
+    });
+  }
 
   test("a light era drops its CSS ground once the stage has drawn it, and takes it back when the stage stops", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -892,13 +996,21 @@ test.describe("era stage", () => {
       expect(kept).toBe(tier === "hic");
       const before = await page.evaluate(() => scrollY);
       const era = row === NUTRI_ROW ? "#era-nutri-ventures" : "#era-undrd";
-      const w = () => page.locator(era).evaluate((el) => (el as HTMLElement).style.getPropertyValue("--w"));
-      await expect.poll(w).not.toBe("");
-      const settledW = await w();
+      // The state the stage gives the era's rows from its build (`data-built`: the page that returns has no `?perf`, so
+      // no hook to read the build from).
+      await expect(page.locator(era)).toHaveAttribute("data-built", "1");
       await page.locator(`#project-${row} h4 a`).click();
       await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
       await expect(page.locator("html")).not.toHaveAttribute("data-transition", /.+/);
       await page.waitForTimeout(400);
+      // From here on, every state the stage gives an era's rows (`data-built`), by section.
+      await page.evaluate(() => {
+        const w = window as unknown as { __built: string[] };
+        w.__built = [];
+        new MutationObserver((records) => {
+          for (const r of records) w.__built.push(`${(r.target as HTMLElement).id}=${(r.target as HTMLElement).dataset.built ?? ""}`);
+        }).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ["data-built"] });
+      });
       // The panel's back link (a pinned tier keeps its `?tier=` on it).
       await page.locator("main a[data-transition-link]:is([href='/'], [href^='/?'])").first().click();
       await expect(page.locator("#work")).toBeAttached();
@@ -909,8 +1021,13 @@ test.describe("era stage", () => {
       expect(shown.length, "the page was shown").toBeGreaterThan(0);
       expect(shown[shown.length - 1].drawn, "the era canvas had drawn when the page showed").toBe(true);
       if (row === NUTRI_ROW) expect(["stage", "rgb(255, 243, 214)"], "the light era's ground when the page showed").toContain(shown[shown.length - 1].light);
-      // The era is settled where it was (its build, a function of the scroll, drives --w on the section): nothing replays.
-      await expect.poll(w).toBe(settledW);
+      // The era is settled where it was (its build, a function of the scroll, drives its type accents): nothing replays.
+      // The stage starts before the scroll is back, and must not take the rows' accents through 0 on the way.
+      await expect(page.locator(era)).toHaveAttribute("data-built", "1");
+      await page.waitForTimeout(400);
+      const built = await page.evaluate(() => (window as unknown as { __built: string[] }).__built);
+      expect(built, "the era's rows were given their state").toContain(`${era.slice(1)}=1`);
+      expect(built, "the era's rows never went unbuilt").not.toContain(`${era.slice(1)}=0`);
     });
   }
 
@@ -946,6 +1063,9 @@ test.describe("era stage", () => {
         await scrollTo(page, y);
         const texts = await page.evaluate(() => {
           const out: { x: number; y: number; w: number; h: number; c: number[]; large: boolean; text: string }[] = [];
+          // The header's bottom, measured (80px; a fixed 84 once read the header's own ground as the page's, when the
+          // header was 88px below 900px), and 4px more.
+          const top = document.querySelector(".pk-header")!.getBoundingClientRect().bottom + 4;
           const walker = document.createTreeWalker(document.querySelector("#work")!, NodeFilter.SHOW_TEXT);
           for (let n = walker.nextNode(); n; n = walker.nextNode()) {
             const t = n.textContent?.trim();
@@ -961,7 +1081,6 @@ test.describe("era stage", () => {
             range.selectNodeContents(n);
             const r = range.getBoundingClientRect();
             // Below the header, everywhere: no scene band, and no mask, hides any of an era's text (#28 m1).
-            const top = 84;
             if (r.width < 2 || r.height < 2 || r.bottom < top || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
             const cs = getComputedStyle(el);
             const m = /rgba?\(([^)]+)\)/.exec(cs.color);
@@ -1106,6 +1225,50 @@ test.describe("phones: each scene stands in its slot and scrolls with it (#28 m1
     });
   }
 
+  test("a hand-over's cubes rise into their slot from under the screen, never down from the top, and its floor stands in the slot all through", async ({ page }) => {
+    test.skip(project() !== "chrome-hic", "one WebGL tier is enough: the anchor is the director's, the same in every engine");
+    test.setTimeout(240_000);
+    await boot(page);
+    const vh = await page.evaluate(() => innerHeight);
+    // Pair j hands over from era j to era j + 1 (1-based): its cloud lands in MODULES[j]'s slot.
+    for (let j = 1; j < MODULES.length; j++) {
+      const id = MODULES[j];
+      const top = await page.locator(`#era-${id} > [data-slot]`).evaluate((el) => el.getBoundingClientRect().top + scrollY);
+      const seen: { h: number; anchor: number; cloud: number; slot: number; edge: number }[] = [];
+      const ahead: { anchor: number; slot: number }[] = [];
+      for (let y = top - 1.5 * vh; y < top + vh; y += 40) {
+        await scrollTo(page, y);
+        const s = await page.evaluate(
+          ([pair, era, before]) => {
+            const e = (window as unknown as { __pkEra: { h: number[]; anchor: { top: number } | null; cloud: { top: number } | null } }).__pkEra;
+            const slot = document.querySelector(`#era-${era} > [data-slot]`)!.getBoundingClientRect().top;
+            const gone = document.querySelector(`#era-${before} > [data-slot]`)!.getBoundingClientRect().bottom < 0;
+            // The canvas's foot on screen: a slot below it stands just past it, one in its margin where it is.
+            const edge = document.querySelector("canvas.pk-era-stage")!.getBoundingClientRect().bottom + 8;
+            return { h: e.h[pair], anchor: e.anchor?.top ?? NaN, cloud: e.cloud?.top ?? NaN, slot, gone, edge };
+          },
+          [j, id, MODULES[j - 1]] as const,
+        );
+        if (s.h > 0 && s.h < 1) seen.push(s);
+        else if (s.h === 0 && s.gone && s.slot < vh) ahead.push(s);
+        if (s.h >= 1) break;
+      }
+      // Before its hand-over, once the era before has gone and this slot is on screen, its floor already stands in it.
+      expect(ahead.length, `${id}: frames with its slot on screen ahead of its hand-over`).toBeGreaterThan(0);
+      for (const s of ahead) expect(Math.abs(s.anchor - s.slot), `${id} ahead of its hand-over: floor`).toBeLessThanOrEqual(1);
+      expect(seen.length, `${id}: frames in flight`).toBeGreaterThan(2);
+      for (const s of seen) {
+        const at = `${id} at h ${s.h.toFixed(2)}`;
+        // The floor stands in the slot it lands in, in the canvas's margin too (held just past the canvas while the slot is
+        // below it), never sliding.
+        expect(Math.abs(s.anchor - Math.min(s.slot, s.edge)), `${at}: floor`).toBeLessThanOrEqual(1);
+        // The cubes: never above that slot (they came down from the top once), and from under the screen at the start.
+        expect(s.cloud, `${at}: cubes`).toBeGreaterThanOrEqual(Math.min(s.slot, vh + 8) - 1);
+        if (s.h < 0.28) expect(s.cloud, `${at}: cubes`).toBeGreaterThanOrEqual(vh);
+      }
+    }
+  });
+
   test("under reduced motion each era's still stands in its slot", async ({ browser }) => {
     const context = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
@@ -1120,5 +1283,112 @@ test.describe("phones: each scene stands in its slot and scrolls with it (#28 m1
       expect(s.b!.bottom, id).toBeLessThanOrEqual(s.slot.bottom + 1);
     }
     await context.close();
+  });
+});
+
+test.describe("an era's header: a state below 900 px, scrubbed from 900 px up", () => {
+  test.skip(() => !["chrome-hic", "firefox", "webkit"].includes(project()), "WebGL tiers: chrome-hic, firefox and webkit");
+  /** The header's elements that take the build (the director's `W_MARKS`). */
+  const MARKS = ".pk-era__title, .pk-era__chip, .pk-adstrip, .pk-toy";
+  /** Gamesys's header as the page has it: its state, the marks' inline `--w`, the title's `--w` and weight, the build. */
+  const read = (page: Page) =>
+    page.evaluate(
+      ([marks, i]) => {
+        const head = document.querySelector<HTMLElement>("#era-gamesys .pk-era__head")!;
+        const title = head.querySelector<HTMLElement>(".pk-era__title")!;
+        return {
+          head: head.dataset.built ?? null,
+          inline: [...document.querySelectorAll<HTMLElement>(marks)].map((el) => el.style.getPropertyValue("--w")).filter(Boolean),
+          titleW: title.style.getPropertyValue("--w"),
+          weight: Number(getComputedStyle(title).fontWeight),
+          w: (window as unknown as { __pkEra: EraHook }).__pkEra.builds[i],
+        };
+      },
+      [MARKS, ERA.gamesys] as const,
+    );
+  const headTop = (page: Page) => page.locator("#era-gamesys .pk-era__head").evaluate((el) => el.getBoundingClientRect().top + scrollY);
+
+  test("390: no mark is written a scrubbed --w; the header is unbuilt ahead of its era and steps to built once it lands", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await boot(page, project() === "chrome-hic" ? "/?perf" : "/?perf&quality=2");
+    const top = await headTop(page);
+    // Ahead of it: the header a screen and a half down, its era not yet half built.
+    await scrollTo(page, top - 1.5 * 844);
+    let r = await read(page);
+    expect(r.w, "Gamesys is under half built here").toBeLessThan(0.5);
+    expect(r.head).toBe("0");
+    await expect.poll(async () => (await read(page)).weight).toBe(800);
+    // Through the build, a quarter screen at a time, to the header near the top: never a scrubbed --w on any mark.
+    for (let y = top - 1.25 * 844; y <= top - 0.2 * 844; y += 844 / 4) {
+      await scrollTo(page, y);
+      r = await read(page);
+      expect(r.inline, `no inline --w at ${Math.round(y)}`).toEqual([]);
+      expect(r.head, `the header's state follows the build at ${Math.round(y)}`).toBe(r.w >= 0.5 ? "1" : "0");
+    }
+    expect(r.w, "Gamesys is built here").toBeGreaterThanOrEqual(0.5);
+    await expect.poll(async () => (await read(page)).weight).toBe(900);
+  });
+
+  test("390 under reduced motion: the header stands built", async ({ browser }) => {
+    const context = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.route(/umami\.undrd\.app/, (route) => route.abort());
+    await page.addInitScript(() => sessionStorage.setItem("pk-intro", "1"));
+    await boot(page, project() === "chrome-hic" ? "/?perf" : "/?perf&quality=2");
+    const top = await headTop(page);
+    await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), Math.round(top - 1.5 * 844));
+    await expect.poll(async () => (await read(page)).head).toBe("1");
+    const r = await read(page);
+    expect(r.inline).toEqual([]);
+    expect(r.weight).toBe(900);
+    await context.close();
+  });
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ])
+    test(`${viewport.width}: Pkage's beat ${viewport.width < 900 ? "rests while the page scrolls, and picks up once it is still" : "runs on while the page scrolls"}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await boot(page, project() === "chrome-hic" ? "/?perf" : "/?perf&quality=2");
+      const top = await page.locator("#era-pkage .pk-era__head").evaluate((el) => el.getBoundingClientRect().top + scrollY);
+      await scrollTo(page, top - 0.3 * viewport.height);
+      const beat = () =>
+        page.locator("#era-pkage .pk-era__title .a").evaluate((el) => el.getAnimations().find((a) => (a as CSSAnimation).animationName === "pk-beat")?.playState ?? "none");
+      await expect.poll(beat).toBe("running");
+      // A slow scroll, a few px a frame: the beat's state on each frame after the first moves.
+      const states = await page.evaluate(async () => {
+        const el = document.querySelector("#era-pkage .pk-era__title .a")!;
+        const out: string[] = [];
+        for (let i = 0; i < 10; i++) {
+          window.scrollBy(0, 3);
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          out.push(el.getAnimations().find((a) => (a as CSSAnimation).animationName === "pk-beat")?.playState ?? "none");
+        }
+        return out;
+      });
+      expect(new Set(states.slice(1))).toEqual(new Set([viewport.width < 900 ? "paused" : "running"]));
+      await expect.poll(beat).toBe("running");
+    });
+
+  test("1440: the marks scrub with the build, and the header takes no state", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await boot(page, project() === "chrome-hic" ? "/?perf" : "/?perf&quality=2");
+    const top = await headTop(page);
+    let scrubbed = false;
+    for (let y = top - 900; y <= top && !scrubbed; y += 900 / 8) {
+      await scrollTo(page, y);
+      const r = await read(page);
+      expect(r.head, `no header state at ${Math.round(y)}`).toBeNull();
+      if (r.w > 0.05 && r.w < 0.95 && r.titleW) {
+        expect(Number(r.titleW), "the title's --w is the build").toBeCloseTo(r.w, 1);
+        expect(r.weight).toBeGreaterThan(800);
+        expect(r.weight).toBeLessThan(900);
+        scrubbed = true;
+      }
+    }
+    expect(scrubbed, "a place where Gamesys is part built and its title scrubbed with it").toBe(true);
   });
 });

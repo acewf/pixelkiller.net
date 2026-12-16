@@ -13,8 +13,9 @@ const AXES = [0, 1, 2] as const;
 /**
  * A project's era, docked beside its panel: the era stage drawing that era alone at its peak build where WebGL runs
  * (EraStage with `era`), over the era's plate, which is the scene itself in the css tier and wherever the stage is off or
- * has not drawn yet. Under it, the project's cell on its layer of the plan, lit in the era's accent, and the era's toy,
- * which plays on the stage as it does in Work. The scene and the plan are decorative (aria-hidden); the toy is a button.
+ * has not drawn yet. Under it, the project's cell on its layer of the plan, lit in the era's accent, and the era's toy
+ * where it has one, which plays on the stage as it does in Work. The scene and the plan are decorative (aria-hidden);
+ * the toy is a button.
  */
 export function EraDock({ project }: { project: Project }) {
   const ch = projectChapter(project);

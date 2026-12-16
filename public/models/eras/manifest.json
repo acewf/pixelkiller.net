@@ -180,7 +180,7 @@
       "source": "scripts/models/freecad/era_leo_burnett.py (FreeCAD 1.1, built by npm run models)",
       "author": "Pixelkiller (original work for this site)",
       "licence": "Own work: no third-party assets",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "parts": [
         "turntable",
         "trainer",
@@ -193,24 +193,24 @@
       "files": {
         "hi": {
           "file": "leo-burnett.glb",
-          "triangles": 5478,
-          "bytes": 127728,
-          "gzip": 46106
+          "triangles": 8900,
+          "bytes": 220152,
+          "gzip": 79759
         },
         "lo": {
           "file": "leo-burnett.lo.glb",
-          "triangles": 2452,
-          "bytes": 81244,
-          "gzip": 22340
+          "triangles": 4084,
+          "bytes": 137216,
+          "gzip": 39081
         }
       },
-      "lodRatio": 0.448
+      "lodRatio": 0.459
     },
     "pkage": {
       "source": "scripts/models/freecad/era_pkage.py (FreeCAD 1.1, built by npm run models)",
       "author": "Pixelkiller (original work for this site)",
       "licence": "Own work: no third-party assets",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "parts": [
         "artist 01",
         "artist 02",
@@ -225,25 +225,23 @@
         "artist 11",
         "artist 12",
         "artist 13",
-        "artist 14",
-        "player",
-        "progress"
+        "artist 14"
       ],
       "files": {
         "hi": {
           "file": "pkage.glb",
-          "triangles": 5396,
-          "bytes": 229680,
-          "gzip": 30864
+          "triangles": 4408,
+          "bytes": 195480,
+          "gzip": 20300
         },
         "lo": {
           "file": "pkage.lo.glb",
-          "triangles": 3256,
-          "bytes": 183072,
-          "gzip": 21751
+          "triangles": 2728,
+          "bytes": 158020,
+          "gzip": 15628
         }
       },
-      "lodRatio": 0.603
+      "lodRatio": 0.619
     },
     "novabase": {
       "source": "scripts/models/freecad/era_novabase.py (FreeCAD 1.1, built by npm run models)",
@@ -278,7 +276,7 @@
     }
   },
   "budget": {
-    "trianglesPerEra": 6000,
+    "trianglesPerEra": 9000,
     "gzipBytesPerEra": 81920
   },
   "format": "glb 2.0, KHR_mesh_quantization (int16 positions, int8 normals), indexed, one flat-coloured primitive per colour, named node per part, extras.pivot and extras.axis; no textures, no Draco, no meshopt"

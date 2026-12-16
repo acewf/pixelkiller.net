@@ -78,7 +78,7 @@
   to { translate: 0 calc(100cqh - 2px); }
 }
 
-/* The 404 has no cells to kill and no sound: no readout or toggle. The page's <main> and the chip are siblings in <body>
+/* The 404 has no cells to kill: no readout. The page's <main> and the chip are siblings in <body>
    (app/[tier]/layout.tsx, app/global-not-found.tsx), so no :has() on <html> is needed to tell. */
 main[data-not-found] ~ .pk-hud {
   display: none;
@@ -88,7 +88,7 @@ main:focus {
   outline: none;
 }
 
-/* The readout and the sound toggle share one chip (components/chrome/Chrome.tsx): the ground at 85% (the plate
+/* The readout sits on a chip (components/chrome/Chrome.tsx): the ground at 85% (the plate
    ground.ts writes over a light era or a ramp). Over the hero and Work's eras (data-hud="full") nothing is read
    under it, so a little of the scene may show through. */
 .pk-hud::before {
@@ -114,9 +114,8 @@ html[data-hud="compact"] .pk-hud::before {
 }
 
 /* Over Contact and the footer (ground.ts writes `data-end`) the chip fades out, so it never reads as a line of the footer. Desktop only: below 900px
-   the chip lives in the header. Faded, the toggle takes no click, but it stays a tab stop (the last one on the page) and
-   shows again while it has keyboard focus. The readout's answers stay in view (Readout.tsx writes `data-live` while the
-   overlay shows): a notice (COPIED, from Contact's email) and a hovered cell of the finale cube. */
+   the chip lives in the header. The readout's answers stay in view (Readout.tsx writes `data-live` while the overlay
+   shows): a notice (COPIED, from Contact's email) and a hovered cell of the finale cube. */
 @media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
   .pk-hud {
     transition: opacity var(--pk-dur-3) var(--pk-ease-out);
@@ -124,12 +123,8 @@ html[data-hud="compact"] .pk-hud::before {
 }
 
 @media (min-width: 900px) {
-  .pk-hud[data-end]:not([data-live], :has(:focus-visible)) {
+  .pk-hud[data-end]:not([data-live]) {
     opacity: 0;
-  }
-
-  .pk-hud[data-end]:not([data-live], :has(:focus-visible)) .pk-snd {
-    pointer-events: none;
   }
 }
 
@@ -175,67 +170,37 @@ html[data-hud="compact"] .pk-hud::before {
 }
 
 /* Compact (r5 #7): outside the hero and Work's eras (ground.ts writes `data-hud`) the line would sit on the columns people read
-   (the Gantt, Craft, a project page's stack; Work too below 1280px), so it drops to the sound toggle alone (r7: the kill count goes too; it returns in Contact's finale line), and the chip shrinks to fit.
-   A hovered cell, the loading count and a notice still take the full overlay. */
+   (the Gantt, Craft, a project page's stack; Work too below 1280px), so the idle line goes (r7: the kill count too; it
+   returns in Contact's finale line), and with nothing left on it the chip hides, plate and all, rather than leave an
+   empty plate over the copy. A hovered cell, the loading count and a notice (`data-live`) still take the full overlay. */
 @media (min-width: 900px) {
   html[data-hud="compact"] .pk-readout:not([data-mode], [data-loading]) :is(.pk-readout__main, .pk-readout__cells, .pk-readout__killed, .pk-readout__era, .pk-readout__era-name, .pk-readout__build) {
     display: none;
   }
-}
 
-/* Compact: the chip is the sound toggle alone and keeps its plate (above, hugging the 6px padding): body copy scrolls
-   under a fixed chip, and text over text is worse than a small plate over text. */
-
-/* The sound toggle: the one clickable thing in the chrome layer, at the end of the readout's line, in the
-   readout's ink. The `background` shorthand stays here: no utility resets the position the way it does. */
-.pk-snd {
-  background: none;
-  color: var(--ro-ink, var(--pk-muted));
-}
-
-/* A larger touch target than the 11px text: the hit area reaches 44px tall. */
-.pk-snd::after {
-  content: "";
-  position: absolute;
-  inset: -9px -4px;
+  html[data-hud="compact"] .pk-hud:not([data-live]) {
+    visibility: hidden;
+  }
 }
 
 /* Phones and tablets: the chip sits in the header's band under the MENU row (Chrome.tsx), on the header's veil. No plate
    of its own (it showed as a hard dark box on the project pages' grounds), and while the veil is over a light era or a
    ramp (ground.ts writes `data-veil` from the same samples it picks the veil from) it takes the header's ink, picked for
-   that veil. The toggle's hit area is the chip's whole band (the toggle is `static` there, so ::after is placed in the
-   chip): 24px tall (WCAG 2.5.8 without the spacing exception), from the readout's left edge to 4px past the toggle, inside the header. It cannot grow up (the MENU
-   summary or the nav links fill the row above) nor down (the page under the header takes its own taps). */
+   that veil. */
 @media (max-width: 899.98px) {
   .pk-hud::before {
     display: none;
   }
 
-  .pk-hud[data-veil] :is(.pk-readout, .pk-snd) {
+  .pk-hud[data-veil] .pk-readout {
     --ro-ink: var(--hdr-ink);
   }
-
-  .pk-snd::after {
-    inset: 0 -4px;
-  }
 }
 
-.pk-snd[aria-pressed="true"] {
-  color: var(--ro-ink, var(--pk-ink));
-}
-
-.pk-snd:hover {
-  color: var(--ro-ink, var(--pk-ink));
-}
-
-.pk-snd:focus-visible {
-  outline: 1px solid var(--ro-ink, var(--pk-ink));
-}
-
-/* A short viewport (a desktop zoomed to 200% or more): the readout would sit on the headline, so only the sound toggle stays;
+/* A short viewport (a desktop zoomed to 200% or more): the readout would sit on the headline, so the chip goes;
    below 400px tall (zoom 400%) the header scrolls away with the page instead of taking 40% of the screen. */
 @media (max-height: 600px) {
-  .pk-readout {
+  .pk-hud {
     display: none;
   }
 }

@@ -361,9 +361,14 @@ export function createCubeSceneRenderer(): SceneRenderer {
   let heroP = 0;
   let safe: readonly NdcRect[] = [];
   const safeFlat = new Float32Array(MAX_ZONES * 4);
+  /** No zone at all (3 is off the screen): in the hero's slot the type stands clear below it, and the slot's clip holds. */
+  const noZones = new Float32Array(MAX_ZONES * 4).fill(3);
   let framing: readonly NdcRect[] = [];
   let framingVersion = 0;
   const ladder = createLadder();
+  /** The page's scroll position at this frame, and at the last one the ladder saw. */
+  let pageY = 0;
+  let ladderY = 0;
   let timer: ReturnType<typeof createGpuTimer> = null;
   let paused = false;
   let pickable = true;
@@ -409,6 +414,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
   let framingChoice = { stacked: false, fit: 1, lift: 0 };
   /** Contact's finale (#28): where the cube stands, in NDC, while it is on screen; null elsewhere. */
   let finale: NdcRect | null = null;
+  /** The canvas mounted, for its fixed/in-page mark (`data-finale`). */
+  let host: HTMLCanvasElement | null = null;
 
   /** The camera seen through a move of the picture: scaled by `s` about the centre of the viewport, then moved by (x, y) (NDC). */
   const moved = (cam: CameraState, s: number, x: number, y: number): CameraState => {
@@ -486,13 +493,21 @@ export function createCubeSceneRenderer(): SceneRenderer {
     return framingChoice;
   };
 
-  /** Below 900 px the hero's slot (`[data-slot="hero"]`), which the cube stands in and scrolls with; read every frame. */
+  /**
+   * Below 900 px the hero's slot (`[data-slot="hero"]`), which the cube stands in and scrolls with, in the canvas's own
+   * coordinates; read every frame. There the canvas is the hero's box (scene.css), part of the page, so the browser
+   * scrolls the cube with the text and no frame trails it; a fixed canvas (Contact's finale, or a wider window) is the
+   * screen, at 0.
+   */
   let heroSlot: HTMLElement | null | undefined;
-  const slotOnScreen = (cssHeight: number): SlotRect | null => {
+  const slotInCanvas = (canvas: HTMLCanvasElement, cssHeight: number): SlotRect | null => {
     heroSlot ??= document.querySelector<HTMLElement>("#top [data-slot='hero']");
     const box = heroSlot?.getBoundingClientRect();
-    return box && box.width > 0 && box.height > 0 ? slotRect(box, "cube", cssHeight) : null;
+    if (!box || box.width <= 0 || box.height <= 0) return null;
+    const at = canvas.getBoundingClientRect();
+    return slotRect({ left: box.left - at.left, top: box.top - at.top, width: box.width, height: box.height }, "cube", cssHeight);
   };
+
 
   /** The era stage is up: from the hand-off it draws the cube, and this canvas lets go of it. */
   let eraStage: HTMLElement | null = null;
@@ -506,6 +521,9 @@ export function createCubeSceneRenderer(): SceneRenderer {
 
   return {
     async mount(canvas, options) {
+      host = canvas;
+      // A remount (a context restored) starts with no finale: never with the last renderer's mark on the canvas.
+      canvas.removeAttribute("data-finale");
       const { palette } = options;
       onCell = options.onCell;
       intro = options.intro;
@@ -607,7 +625,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
           killed() {
             return [...killed];
           },
-          /** The cube's bounding box on screen, as fractions of the viewport (0..1, y down). */
+          /** The cube's bounding box on screen, as fractions of the viewport (0..1, y down; across, of the canvas, as wide). */
           bounds() {
             if (!camera) return null;
             const half = PITCH + 0.5;
@@ -617,7 +635,10 @@ export function createCubeSceneRenderer(): SceneRenderer {
               const [x, y] = projectToNdc(camera, [sx * half, bob + sy * half, sz * half]);
               x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
             }
-            return { left: (x0 + 1) / 2, right: (x1 + 1) / 2, top: (1 - y1) / 2, bottom: (1 - y0) / 2 };
+            // Down the screen, not the canvas: below 900 px the canvas is the hero's box, which scrolls.
+            const at = canvas.getBoundingClientRect();
+            const down = (f: number) => (at.top + f * at.height) / window.innerHeight;
+            return { left: (x0 + 1) / 2, right: (x1 + 1) / 2, top: down((1 - y1) / 2), bottom: down((1 - y0) / 2) };
           },
           /** The kill's environment as the last frame drew it; `t` is ms since the kill, null when none is playing. */
           fx() {
@@ -652,7 +673,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         sampler?.begin(quality);
         frames++;
         still = frame.still;
-        heroP = !still && heroH > 0 ? Math.min(1, heroScroll(window.scrollY, frameNow(), frames > 1 ? window.innerHeight : 0) / heroH) : scroll;
+        heroP = !still && heroH > 0 ? Math.min(1, heroScroll((pageY = window.scrollY), frameNow(), frames > 1 ? window.innerHeight : 0) / heroH) : scroll;
         const { width, height, dpr } = frame;
         const cssWidth = width / dpr;
         const mobile = cssWidth < MOBILE_WIDTH;
@@ -733,7 +754,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
         // The hand-off's progress: the light lets go, and the cube comes to rest in the era stage's camera.
         const effectiveScroll = still || finale ? 0 : Math.min(1, heroP / handoff);
         const rest = 1 - effectiveScroll;
-        const slot = narrow && !finale ? slotOnScreen(height / dpr) : null;
+        const slot = narrow && !finale ? slotInCanvas(canvas, height / dpr) : null;
+        const zones = slot ? noZones : safeFlat;
         /** What this frame draws is kept to the slot's box: scissored, its light and floor faded in from its edge. */
         const clip: readonly [number, number, number, number] = slot ? slotPixels(slot, dpr, height) : NO_CLIP;
         const feather = slot ? clipFeather(slot, dpr) : 1;
@@ -882,7 +904,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
           gl.uniform1f(bg.u.uLight, envAt);
           gl.uniform3fv(bg.u.uInk, ink);
           gl.uniform3fv(bg.u.uAcc, acc);
-          gl.uniform4fv(bg.u.uSafe, safeFlat);
+          gl.uniform4fv(bg.u.uSafe, zones);
           gl.uniform4f(bg.u.uClip, ...clip);
           gl.uniform1f(bg.u.uClipF, feather);
           gl.bindVertexArray(emptyVao);
@@ -895,7 +917,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
           gl.uniform3fv(fl.u.uAcc, acc);
           gl.uniform3f(fl.u.uAccPos, accentCentre[0], accentCentre[1], accentCentre[2]);
           gl.uniform4f(fl.u.uCur, torch.x, torch.z, torch.k, 0);
-          gl.uniform4fv(fl.u.uSafe, safeFlat);
+          gl.uniform4fv(fl.u.uSafe, zones);
           gl.uniform4f(fl.u.uHot, hot ? hot.x : -9, hot ? hot.z : -9, hotAmount, 0);
           gl.uniform2f(fl.u.uRes, width, height);
           gl.uniform2f(fl.u.uAccColumn, accent ? accent.x : -9, accent ? accent.z : -9);
@@ -930,7 +952,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
         gl.uniform3fv(cb.u.uInk, ink);
         gl.uniform3fv(cb.u.uAcc, acc);
         gl.uniform3f(cb.u.uAccPos, accentCentre[0], accentCentre[1], accentCentre[2]);
-        gl.uniform4fv(cb.u.uSafe, safeFlat);
+        gl.uniform4fv(cb.u.uSafe, zones);
         gl.uniform2f(cb.u.uRes, width, height);
         gl.uniform1f(cb.u.uAccOn, accOn);
         gl.uniform1f(cb.u.uFogK, 0.06);
@@ -965,7 +987,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
           gl.uniform1f(du.u.uFade, iv.fade);
           gl.uniform1f(du.u.uKick, kick);
           gl.uniform3fv(du.u.uCam, cam.eye);
-          gl.uniform4fv(du.u.uSafe, safeFlat);
+          gl.uniform4fv(du.u.uSafe, zones);
           gl.uniform3fv(du.u.uInk, ink);
           gl.uniform4f(du.u.uClip, ...clip);
           gl.uniform1f(du.u.uClipF, feather);
@@ -981,20 +1003,20 @@ export function createCubeSceneRenderer(): SceneRenderer {
         // A frame is in the canvas and the environment is not mid-return: the html-in-canvas stage may copy it (a kept buffer holds it).
         if (canvas.dataset.drawn === undefined && !relight && !environmentDipped()) canvas.dataset.drawn = "";
 
+
         // Quality ladder: judged on what the frame cost, not on how often the browser asked for one.
         // The intro is not judged: its first frames pay for shader start-up.
         if (playIntro) loader.complete("frame");
         if (!still && !pinned && !introRunning && (quality > 0 || ladder.trialing) && gap > 0) {
-          const verdict = ladder.push({ interval: gap, cpu: performance.now() - drawStart, gpu: gpuDone.latest }, quality > 0);
-          if (verdict === "down" && quality > 0) {
-            quality = (quality - 1) as QualityLevel;
-            sessionQuality = quality;
-          } else if (verdict === "up" && quality < 2) {
-            // A trial step-down that did not help: the cadence is the device's, not the scene's.
-            quality = (quality + 1) as QualityLevel;
-            sessionQuality = quality;
-          }
+          // `moved`: the hero scrolling away is the page's cost as much as the cube's (core/ladder, scroll activity).
+          const verdict = ladder.push({ interval: gap, cpu: performance.now() - drawStart, gpu: gpuDone.latest, moved: pageY !== ladderY }, quality > 0);
+          if (verdict === "down" && quality > 0) quality = (quality - 1) as QualityLevel;
+          // A trial step-down that did not help: the cadence is the device's, not the scene's.
+          else if (verdict === "up" && quality < 2) quality = (quality + 1) as QualityLevel;
+          // The session keeps a level only once it is settled: a scene made mid-trial would never put the step back.
+          if (!ladder.trialing) sessionQuality = quality;
         } else ladder.reset(); // A frame not judged starts the window over: no late-frame streak across it.
+        ladderY = pageY;
 
         if (!still && parked()) {
           sampler?.rest();
@@ -1048,6 +1070,9 @@ export function createCubeSceneRenderer(): SceneRenderer {
     setFinale(rect) {
       const same = rect && finale && rect.x0 === finale.x0 && rect.y0 === finale.y0 && rect.x1 === finale.x1 && rect.y1 === finale.y1;
       if (same || rect === finale) return;
+      // Contact's finale stands on the screen, not in the page: below 900 px the canvas is otherwise the hero's box
+      // (scene.css), off screen by now, where no frame would be drawn to fix it. Set here, so the next frame is drawn fixed.
+      if (!!rect !== !!finale) host?.toggleAttribute("data-finale", !!rect);
       finale = rect;
       wake();
     },
@@ -1127,6 +1152,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
     },
 
     dispose() {
+      host?.removeAttribute("data-finale");
       abort.abort(stage?.contextLost ? "context-lost" : "disposed");
       delete (window as unknown as { __pkScene?: unknown }).__pkScene;
       sampler?.dispose();

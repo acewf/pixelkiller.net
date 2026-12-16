@@ -4,7 +4,8 @@
    Work is told in nine eras (src/components/eras). Each era section re-scopes a few tokens: a dark era
    only --acc, --acc2 and --pk-muted (it stays on the Signal ground and ink), a light era the full set, as
    a theme does. src/theme/eras.ts is the source; eras.test.ts fails if these blocks drift from it.
-   --w is an era's build, 0..1: 1 here, so without the era stage every type accent shows in full. */
+   --w is an era's build, 0..1, registered below with 1 as its initial value: without the era stage every type accent
+   shows in full. */
 :root {
   /* An empty corridor between two eras: 85 svh between two dark eras and 115 svh beside a light one, where the era
      stage runs (it needs about a screen to build an era and hand it over); 20 and 40 below 720px. The css tier has
@@ -46,30 +47,30 @@ html[data-tier="css"] {
 [data-era="mobbit"] { --acc: #ffb000; --acc2: #ff8a7a; --pk-muted: #c9b48a; }
 [data-era="leo-burnett"] {
   color-scheme: light;
-  --pk-ground: #ffe600;
+  --pk-ground: #d9a400;
   --pk-ink: #0b0b0b;
   --pk-ink-soft: #262300;
   --pk-ink-quiet: #262300;
   --pk-muted: #3b3700;
   --pk-faint: #3b3700;
   --pk-line: #0b0b0b;
-  --pk-accent: #b00048;
-  --pk-on-accent: #ffe600;
+  --pk-accent: #6b002e;
+  --pk-on-accent: #d9a400;
   --acc: #0b0b0b;
   --acc2: #ff3d8b;
 }
 [data-era="pkage"] { --acc: #ff2ea6; --acc2: #c6ff00; --pk-muted: #d9a3c8; }
 [data-era="novabase"] {
   color-scheme: light;
-  --pk-ground: #eef2f7;
+  --pk-ground: #dde3eb;
   --pk-ink: #10233f;
   --pk-ink-soft: #23385a;
   --pk-ink-quiet: #23385a;
   --pk-muted: #4a5b78;
   --pk-faint: #4a5b78;
   --pk-line: #10233f;
-  --pk-accent: #b23a12;
-  --pk-on-accent: #eef2f7;
+  --pk-accent: #9e320f;
+  --pk-on-accent: #dde3eb;
   --acc: #0b4fb8;
   --acc2: #8a4600;
 }
@@ -83,9 +84,9 @@ html[data-tier="css"] {
 [data-swatch="gamesys"] { --dot: #e43229; --tint: #1c0607; }
 [data-swatch="nutri-ventures"] { --dot: #ff8a5c; --tint: #fff3d6; }
 [data-swatch="mobbit"] { --dot: #ffb000; --tint: #14110a; }
-[data-swatch="leo-burnett"] { --dot: #ff3d8b; --tint: #ffe600; }
+[data-swatch="leo-burnett"] { --dot: #ff3d8b; --tint: #d9a400; }
 [data-swatch="pkage"] { --dot: #ff2ea6; --tint: #2a0026; }
-[data-swatch="novabase"] { --dot: #5b7fb8; --tint: #eef2f7; }
+[data-swatch="novabase"] { --dot: #5b7fb8; --tint: #dde3eb; }
 
 /* A light era's dawn and dusk ramps, on any element that carries data-ramp and data-ramp-era (a corridor, a Next
    band): `corridorGradient` in src/theme/eras.ts, checked by eras.test.ts. */
@@ -96,21 +97,75 @@ html[data-tier="css"] {
   --pk-ramp: linear-gradient(to top, #07080a 10%, #161433 34%, #4b3a7a 51.6%, #c77f9b 66%, #ffd2a6 78.8%, #fff3d6 90%);
 }
 [data-ramp-era="leo-burnett"][data-ramp="dawn"] {
-  --pk-ramp: linear-gradient(to bottom, #07080a 10%, #241b00 34%, #6e5a00 50%, #b89d00 64.4%, #f0d400 77.2%, #ffe600 90%);
+  --pk-ramp: linear-gradient(to bottom, #07080a 10%, #241700 34%, #5e4300 50%, #9a7200 64.4%, #c89400 77.2%, #d9a400 90%);
 }
 [data-ramp-era="leo-burnett"][data-ramp="dusk"] {
-  --pk-ramp: linear-gradient(to top, #07080a 10%, #2a0026 34%, #8f1a5a 51.6%, #ff3d8b 66%, #ffa87a 78.8%, #ffe600 90%);
+  --pk-ramp: linear-gradient(to top, #07080a 10%, #2a0026 34%, #8f1a5a 51.6%, #e0407a 66%, #e8804a 78.8%, #d9a400 90%);
 }
 [data-ramp-era="novabase"][data-ramp="dawn"] {
-  --pk-ramp: linear-gradient(to bottom, #07080a 10%, #0d1a33 34%, #1f3d6e 50%, #5b7fb8 64.4%, #a9c0e0 77.2%, #eef2f7 90%);
+  --pk-ramp: linear-gradient(to bottom, #07080a 10%, #0d1a33 34%, #1f3d6e 50%, #5b7fb8 64.4%, #a9c0e0 77.2%, #dde3eb 90%);
 }
 [data-ramp-era="novabase"][data-ramp="dusk"] {
-  --pk-ramp: linear-gradient(to top, #07080a 10%, #11152a 34%, #2a3558 51.6%, #6a7fa6 66%, #b8c6dc 78.8%, #eef2f7 90%);
+  --pk-ramp: linear-gradient(to top, #07080a 10%, #11152a 34%, #2a3558 51.6%, #6a7fa6 66%, #b8c6dc 78.8%, #dde3eb 90%);
+}
+
+/* An era's build, 0..1. Registered and not inherited: 1 wherever nothing sets it (a docked page, the css tier, reduced
+   motion), and a change restyles the element it is set on, not the section under it (on a phone a section's restyle,
+   some 290 elements, was 6 to 14 ms on every frame of a build). It reaches the accents two ways:
+   - from 900px up, scrubbed with the scroll, written by the era stage (eras/director) on the header's own elements, the
+     title, the chip, the ad strip and the toy (its `W_MARKS`), and passed down inside them;
+   - as a state, on the rows: 0 while the section is `data-built="0"`, eased to 1 when its build passes half way, so a
+     scroll frame never repaints a list of rows. The stage sets it only while the section is near the screen. Below
+     900px the header takes the same state (`data-built` on `.pk-era__head`, below). */
+@property --w {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
 }
 
 .pk-era {
-  --w: 1;
   --on-acc: var(--pk-ground);
+}
+
+.pk-era__title *,
+.pk-era__title::after,
+.pk-era__chip::before,
+.pk-row > article,
+.pk-row::after,
+.pk-row > article::before,
+.pk-row > article::after {
+  --w: inherit;
+}
+
+.pk-era[data-built="0"] .pk-row {
+  --w: 0;
+}
+
+/* Eased only near the screen (EraInView): a section far off takes its state at once, with no frames. */
+@media (prefers-reduced-motion: no-preference) {
+  .pk-era[data-inview="1"] .pk-row {
+    transition: --w var(--pk-dur-3) var(--pk-ease-out);
+  }
+}
+
+/* Below 900px the header's accents step too, with the rows: scrubbed, a title's font axes, stroke, shadows and glow
+   restyled, re-laid out and re-rastered it on every frame of a build, the frames a phone dropped while scrolling. The
+   stage writes the header's state (eras/director) while it is on screen or ahead of it; its marks take `--w` from it,
+   unbuilt until the era's object lands, then eased to built. Screen only: a page printed mid-build prints built. */
+@media screen and (max-width: 899.98px) {
+  .pk-era__head[data-built="0"] {
+    --w: 0;
+  }
+
+  .pk-era__head :is(.pk-era__title, .pk-era__chip, .pk-adstrip, .pk-toy) {
+    --w: inherit;
+  }
+}
+
+@media screen and (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+  .pk-era[data-inview="1"] .pk-era__head {
+    transition: --w var(--pk-dur-3) var(--pk-ease-out);
+  }
 }
 
 /* A light era stands on its own ground until the era stage has drawn it there (data-drawn), and gets it back
@@ -127,6 +182,56 @@ html[data-tier="css"] {
 
 .pk-era__head .reveal {
   animation-range: entry 0px entry 90px;
+}
+
+/* Below 900px the toy leads the header, right under the slot (EraHeader): its row's top margin, set for a row that
+   follows the text, would only push it away from the scene. */
+@media (max-width: 899.98px) {
+  .pk-era__toy .pk-toy-row {
+    margin-top: 0;
+  }
+
+  /* Once the slot starts to leave the screen (EraInView, data-scene="out") the toy fades and takes no tap, so nothing
+     that acts on the scene is pressable while the scene is off screen; it is back as the slot is on screen again. The
+     row keeps its height (nothing under it moves) and stays in the Tab order and the accessibility tree (its status
+     still speaks): reached by the keyboard it shows, and focus scrolls it in with its whole slot above it (the slot,
+     the gap and the header). A tap's focus is not :focus-visible, so a pressed toy still goes as the page moves on. */
+  .pk-era__toy[data-scene="out"] .pk-toy-row:not(:has(:focus-visible)) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Keyboard focus only: a tap focuses the button too, and with the margin a tap near the slot's edge scrolled the page. */
+  .pk-era__toy .pk-toy:focus-visible {
+    scroll-margin-top: calc(var(--pk-era-slot) + 112px);
+  }
+}
+
+/* The toy's going and coming are seen, slow enough to read on a page that is moving: it sinks 16px, shrinks a little
+   and fades as its scene starts to leave, eased in, and rises back into place as the scene is on screen again, eased
+   out, the way out in about 60% of the way in (motion tokens). On the row as a whole, so the button's own colour,
+   press and border transitions stay its own. Under reduced motion it only fades. */
+@media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+  .pk-era__toy .pk-toy-row {
+    transform-origin: 0 50%;
+    transition:
+      opacity var(--pk-dur-5) var(--pk-ease-out),
+      translate var(--pk-dur-5) var(--pk-ease-out),
+      scale var(--pk-dur-5) var(--pk-ease-out);
+  }
+
+  .pk-era__toy[data-scene="out"] .pk-toy-row:not(:has(:focus-visible)) {
+    translate: 0 16px;
+    scale: 0.94;
+    transition-duration: var(--pk-dur-4);
+    transition-timing-function: var(--pk-ease-in);
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: reduce) {
+  .pk-era__toy .pk-toy-row {
+    transition: opacity var(--pk-dur-3) linear;
+  }
 }
 
 /* A project row rises 24px and fades in as 15% of it is in view, so it never stands grey at the fold. The
@@ -476,6 +581,44 @@ main {
   z-index: 1;
 }
 
+/* Below 900px the stage is part of the page, not fixed over it: a fixed canvas is drawn where the page was when the
+   frame began, and a phone scrolls the page on without it until the next frame, so the scene trailed and wobbled behind
+   the text it stands among. Here the canvas and the props layer sit in Work, taller than the screen by twice
+   --pk-glue-over; the director moves them over the screen with each frame it draws into them (`--pk-glue-y`, their
+   offset in Work), most of that margin ahead of the scroll, and between frames the browser scrolls them with the text. Still in main's stacking context, under its content,
+   as the fixed canvas was. Registered and not inherited, so the move restyles the two layers, never the props in them. */
+@property --pk-glue-y {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+:root {
+  --pk-glue-over: 128px;
+}
+
+@media (max-width: 899.98px) {
+  #work > :is(.pk-era-stage, .pk-era-props) {
+    position: absolute;
+    inset: 0 0 auto;
+    height: calc(100lvh + 2 * var(--pk-glue-over));
+    translate: 0 calc(var(--pk-glue-y) * 1px);
+    /* Never the scroll anchor: Firefox took the moving canvas for one, and scrolled the page by each move it made. */
+    overflow-anchor: none;
+  }
+
+  /* The hero's cube the same way, more simply: its canvas is the hero's own box (which clips it), and the cube stands in
+     the slot inside it, so it never moves at all (renderers/cubeScene, its slot read in the canvas). Contact's finale
+     stands on the screen instead: fixed for it (data-finale). */
+  .pk-hero > .pk-stage:not([data-finale]) {
+    position: absolute;
+    inset: 0;
+    overflow-anchor: none;
+    /* Not auto: a canvas is a replaced element, and auto would take its buffer's ratio rather than the hero's box. */
+    height: 100%;
+  }
+}
+
 main > #work ~ section {
   background-color: var(--pk-ground);
 }
@@ -526,6 +669,10 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
 .pk-tag b {
   font-weight: 400;
   color: var(--th, var(--pk-ink));
+}
+
+.pk-tag[data-solid] {
+  background: var(--tb, var(--pk-ground));
 }
 
 /* Nutri-Ventures' creatures: each clipped by its hole's rim, so it comes up out of the ground. They blink, and
@@ -634,6 +781,16 @@ html:not([data-tier="css"]) #work > .shell .pk-sep > span:last-child {
       animation: pk-plate linear both;
       animation-timeline: view();
       animation-range: entry 0% cover 35%;
+    }
+  }
+
+  /* From 900px the plate is lifted by half its height (`translate-y-[-50%]`, EraSection), which a view timeline does not
+     see: read on its box as laid out, the fade ended only once the plate stood at mid-screen, so it was still a third
+     clear (an olive table, a khaki trainer) with the era's title wholly on screen. It ends where the plate as drawn is
+     wholly on screen: half its height into the entry of the box as laid out. */
+  @media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
+    .pk-plate {
+      animation-range: entry 0% entry 50%;
     }
   }
 }

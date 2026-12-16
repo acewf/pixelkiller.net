@@ -11,6 +11,8 @@ import { path } from "./helpers";
  */
 
 const { chapters } = career;
+/** The eras with a toy: those the copy gives one (Pkage has none). */
+const toyed = chapters.filter((c) => c.id in site.work.eras.toys);
 const projectsOf = (id: string) => {
   const main = chapters.find((c) => c.id === id)!.roles[0];
   return career.projects.filter((p) => p.role === main);
@@ -103,7 +105,7 @@ test.describe("structure", () => {
     await page.goto(path());
     const bg = (sel: string) => page.locator(sel).evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(await bg("#era-nutri-ventures")).toBe("rgb(255, 243, 214)");
-    expect(await bg("#era-novabase")).toBe("rgb(238, 242, 247)");
+    expect(await bg("#era-novabase")).toBe("rgb(221, 227, 235)");
     expect(await bg("#era-gamesys")).toBe("rgba(0, 0, 0, 0)");
     const ramps = await page.locator(".pk-corridor[data-ramp]").evaluateAll((els) =>
       els.map((el) => `${(el as HTMLElement).dataset.ramp} ${(el as HTMLElement).dataset.rampEra} ${getComputedStyle(el).backgroundImage.startsWith("linear-gradient")}`),
@@ -172,7 +174,7 @@ async function activate(page: Page, id: string, how: (button: ReturnType<Page["l
 }
 
 test.describe("toys", () => {
-  for (const ch of chapters) {
+  for (const ch of toyed) {
     test(`${ch.name}: a labelled button that works by Enter, Space and click, and says what it did`, async ({ page }) => {
       await page.goto(hashed(`era-${ch.id}`));
       const button = page.locator(`#toy-${ch.id}`);
@@ -226,12 +228,8 @@ test.describe("toys", () => {
     await expect(page.locator(".pk-cert")).toBeVisible();
     await expect(nova).toHaveText(toys.novabase.alt);
 
-    const pkage = page.locator("#toy-pkage");
-    await reportsState("pkage", toys.pkage.label);
-    await pkage.click();
-    await reportsState("pkage", toys.pkage.alt);
-    await status("pkage", toys.pkage.playing);
-    await expect(page.locator(".pk-preload__text")).toHaveText(/^Loop 01 · 0:0[0-9] \/ 0:48$/);
+    // Pkage has no toy: no button, and no empty row where one would stand.
+    await expect(page.locator("#toy-pkage, #era-pkage .pk-toy-row")).toHaveCount(0);
   });
 
   test("each press fires pk:era-toy for the era stage", async ({ page }) => {
@@ -247,7 +245,7 @@ test.describe("toys", () => {
 
 test.describe("toys by tap", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
-  for (const ch of chapters) {
+  for (const ch of toyed) {
     test(`${ch.name} works by tap`, async ({ page }) => {
       await page.goto(hashed(`era-${ch.id}`));
       await expect(page.locator(`#toy-${ch.id}`)).toBeEnabled();
@@ -256,8 +254,39 @@ test.describe("toys by tap", () => {
   }
 });
 
+// Below 900 px the toy leads its era's text: a row that grew on a press pushed the meta line and the title down (r2).
+test.describe("toy rows keep their height", () => {
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 820, height: 1180 },
+  ]) {
+    test(`at ${viewport.width}, no press of any toy changes its row's height, busy, settled or complete`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize(viewport);
+      await page.goto(path());
+      await settled(page);
+      for (const ch of toyed) {
+        const toy = page.locator(`#toy-${ch.id}`);
+        const height = () => page.locator(`#era-${ch.id} .pk-toy-row`).evaluate((el) => (el as HTMLElement).offsetHeight);
+        await toy.scrollIntoViewIfNeeded();
+        await expect(toy).toBeEnabled();
+        const rest = await height();
+        const seen: number[] = [];
+        // Novabase round its course: to complete (the certificate) and back to none.
+        for (let i = 0; i < (ch.id === "novabase" ? 10 : 4); i++) {
+          await toy.evaluate((el) => (el as HTMLButtonElement).click());
+          seen.push(await height());
+          await expect(toy).not.toHaveAttribute("data-state", /confirming|spinning/, { timeout: 4000 });
+          seen.push(await height());
+        }
+        expect(seen, `${ch.id}: row ${rest} px at rest`).toEqual(seen.map(() => rest));
+      }
+    });
+  }
+});
+
 test.describe("keyboard", () => {
-  test("from the Work heading, Tab reaches the nine eras, then every era's toy and every project link, in order", async ({ page, browserName }) => {
+  test("from the Work heading, Tab reaches the nine eras, then each era's toy (where it has one) and every project link, in order", async ({ page, browserName }) => {
     await page.goto(path());
     await page.locator("#work-title").evaluate((el) => {
       el.setAttribute("tabindex", "-1");
@@ -278,7 +307,7 @@ test.describe("keyboard", () => {
     }
     expect(seen.slice(0, 9)).toEqual(chapters.map((c) => `#era-${c.id}`));
     const order = seen.filter((s) => s.startsWith("toy-") || s.startsWith("/work/"));
-    const expected = chapters.flatMap((c) => [`toy-${c.id}`, ...projectsOf(c.id).map((p) => `/work/${p.slug}`)]);
+    const expected = chapters.flatMap((c) => [...(toyed.includes(c) ? [`toy-${c.id}`] : []), ...projectsOf(c.id).map((p) => `/work/${p.slug}`)]);
     expect(order.map((s) => s.replace(/\?.*$/, ""))).toEqual(expected);
   });
 });
@@ -320,7 +349,7 @@ test.describe("fixed chrome never covers a toy, a link or a row title", () => {
       await settled(page);
       const hits = await page.evaluate((margin) => {
         document.documentElement.style.scrollBehavior = "auto";
-        const chrome = [...document.querySelectorAll<HTMLElement>(".pk-header, .pk-chrome, .pk-snd, .pk-rail")].filter(
+        const chrome = [...document.querySelectorAll<HTMLElement>(".pk-header, .pk-chrome, .pk-rail")].filter(
           (el) => getComputedStyle(el).display !== "none",
         );
         const targets = [...document.querySelectorAll<HTMLElement>("#work :is(a, button, h4):not(.pk-rail a), #roles a")];
@@ -416,5 +445,116 @@ test.describe("phones: each scene in its slot (#28 m1)", () => {
       expect(cube.dy).toBeLessThanOrEqual(1);
       expect(cube.fits).toBe(true);
     }
+  });
+
+  test("each toy stands right under its era's scene, so the scene is on screen when a thumb presses it", async ({ page }) => {
+    await page.goto(path());
+    await settled(page);
+    for (const ch of toyed) {
+      // Layout positions (offsetTop), not boxes: the header's reveal may still be rising when the button comes in.
+      const at = await page.evaluate((id) => {
+        const top = (el: HTMLElement) => {
+          let y = 0;
+          for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) y += e.offsetTop;
+          return y;
+        };
+        const slot = document.querySelector<HTMLElement>(`[data-slot="${id}"]`)!;
+        const button = document.getElementById(`toy-${id}`)!;
+        const header = document.querySelector("header")!.getBoundingClientRect().bottom;
+        const slotTop = top(slot);
+        const slotBottom = slotTop + slot.offsetHeight;
+        const buttonTop = top(button);
+        // Where a thumb presses: the button's middle three quarters down the screen.
+        const scroll = buttonTop + button.offsetHeight / 2 - innerHeight * 0.75;
+        const seen = Math.min(slotBottom, scroll + innerHeight) - Math.max(slotTop, scroll + header);
+        return { gap: buttonTop - slotBottom, seen: seen / slot.offsetHeight };
+      }, ch.id);
+      expect(at.gap, `${ch.id}: toy to scene`).toBeGreaterThanOrEqual(0);
+      expect(at.gap, `${ch.id}: toy to scene`).toBeLessThanOrEqual(32);
+      expect(at.seen, `${ch.id}: share of the scene on screen`).toBeGreaterThanOrEqual(0.85);
+    }
+  });
+
+  test("a toy shows only while its scene's slot is on screen, and goes as the slot starts to leave", async ({ page }) => {
+    // Seven toys, each out and back in with its 0.56 s exit and 0.9 s entrance.
+    test.setTimeout(90_000);
+    await page.goto(path());
+    await settled(page);
+    const header = await page.evaluate(() => document.querySelector("header")!.getBoundingClientRect().bottom);
+    for (const ch of toyed) {
+      /** Scrolls so the slot's top stands `dy` px below the header, less `under` of its height gone under it, then reads the toy as a thumb would find it. */
+      const at = async (dy: number, under = 0) => {
+        await page.evaluate(
+          ([id, y, under]) => {
+            const slot = document.querySelector<HTMLElement>(`[data-slot="${id}"]`)!;
+            scrollTo({ top: slot.getBoundingClientRect().top + scrollY - y + under * slot.offsetHeight, behavior: "instant" });
+          },
+          [ch.id, header + dy, under] as const,
+        );
+        return () =>
+          page.evaluate((id) => {
+            const button = document.getElementById(`toy-${id}`)!;
+            const r = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return { opacity: getComputedStyle(button.closest(".pk-toy-row")!).opacity, pressable: !!hit && button.contains(hit) };
+          }, ch.id);
+      };
+      // Wholly on screen under the header: the toy is there and takes the press.
+      const read = await at(8);
+      await expect.poll(read, { message: `${ch.id}: slot on screen` }).toEqual({ opacity: "1", pressable: true });
+      // A fifth of the slot gone under the header: the toy has gone with it.
+      await expect.poll(await at(0, 0.2), { message: `${ch.id}: slot leaving` }).toEqual({ opacity: "0", pressable: false });
+      // And back.
+      await expect.poll(await at(8), { message: `${ch.id}: slot back` }).toEqual({ opacity: "1", pressable: true });
+    }
+  });
+
+  test("the keyboard still reaches each toy, and focus brings its scene on screen with it", async ({ page }) => {
+    // No smooth scroll (the page's own, off under reduced motion): focus lands at once, so there is no glide to wait out.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(path());
+    await settled(page);
+    const header = await page.evaluate(() => document.querySelector("header")!.getBoundingClientRect().bottom);
+    for (const ch of toyed) {
+      // From above and from below, as Tab and Shift+Tab would come to it.
+      for (const from of ["top", "end"] as const) {
+        await page.evaluate((end) => scrollTo({ top: end ? document.documentElement.scrollHeight : 0, behavior: "instant" }), from === "end");
+        // Focus arrives from elsewhere, as Tab brings it: focusing the element that already has it would not scroll.
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await page.keyboard.press("Shift");
+        await page.locator(`#toy-${ch.id}`).focus();
+        // Focus scrolls the page smoothly: wait for it to come to rest with the whole slot under the header.
+        await expect
+          .poll(
+            () =>
+              page.evaluate(
+                ([id, head]) => {
+                  const slot = document.querySelector(`[data-slot="${id}"]`)!.getBoundingClientRect();
+                  const row = document.getElementById(`toy-${id}`)!.closest(".pk-toy-row")!;
+                  return { opacity: getComputedStyle(row).opacity, slotUnderHeader: slot.top >= head - 1, slotOnScreen: slot.bottom <= innerHeight + 1 };
+                },
+                [ch.id, header] as const,
+              ),
+            { message: `${ch.id} from the ${from}` },
+          )
+          .toEqual({ opacity: "1", slotUnderHeader: true, slotOnScreen: true });
+      }
+    }
+  });
+
+  test("on a short landscape phone, where the header scrolls away, a toy still shows with its slot", async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 740, height: 360 } });
+    const page = await context.newPage();
+    await page.route(/umami\.undrd\.app/, (route) => route.abort());
+    await page.goto(path());
+    await settled(page);
+    for (const ch of toyed) {
+      await page.evaluate((id) => {
+        const slot = document.querySelector<HTMLElement>(`[data-slot="${id}"]`)!;
+        scrollTo({ top: slot.getBoundingClientRect().top + scrollY - 4, behavior: "instant" });
+      }, ch.id);
+      await expect.poll(() => page.locator(`#toy-${ch.id}`).evaluate((b) => (b.closest(".pk-era__toy") as HTMLElement).dataset.scene), { message: ch.id }).toBe("in");
+    }
+    await context.close();
   });
 });

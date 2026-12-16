@@ -32,10 +32,10 @@ const FOCUS = {
   "nutri-ventures": [["critter-leaf"], ["critter-tuft", "critter-bud"]],
   mobbit: [["kiosk"], ["desk", "seats"]],
   "leo-burnett": [["trainer"], ["car", "wheel fl", "wheel fr", "wheel rl", "wheel rr"]],
-  pkage: [["artist 06", "artist 13", "artist 14"], ["player", "progress"]],
+  pkage: [["artist 06", "artist 13", "artist 14"]],
   novabase: [["monitor", "screen", "progress", "back", "next"], ["coins", "chart"]],
 };
-const GROUND = { undrd: "#0b1114", ledger: "#0e0b1a", "square-enix": "#0a1230", gamesys: "#1c0607", "nutri-ventures": "#fff3d6", mobbit: "#14110a", "leo-burnett": "#ffe600", pkage: "#2a0026", novabase: "#eef2f7" };
+const GROUND = { undrd: "#0b1114", ledger: "#0e0b1a", "square-enix": "#0a1230", gamesys: "#1c0607", "nutri-ventures": "#fff3d6", mobbit: "#14110a", "leo-burnett": "#d9a400", pkage: "#2a0026", novabase: "#dde3eb" };
 
 /** Pieces as boxes (12 triangles each, slightly shrunk so the cuts show). */
 function boxesOf(pieces) {

@@ -10,8 +10,8 @@ Every model here is original work for this site. Each was built from its own Fre
 | `gamesys.glb`, `gamesys.lo.glb` | Gamesys | bezel, bulbs, housing, lever | `scripts/models/freecad/era_gamesys.py` | Pixelkiller | Own work | 2026-12-13 |
 | `nutri-ventures.glb`, `nutri-ventures.lo.glb` | Nutri-Ventures | critter-curl, critter-twin, critter-leaf, critter-bud, critter-tuft | `scripts/models/freecad/era_nutri_ventures.py` | Pixelkiller | Own work | 2026-12-13 |
 | `mobbit.glb`, `mobbit.lo.glb` | Mobbit | board frame, kiosk, seats, desk | `scripts/models/freecad/era_mobbit.py` | Pixelkiller | Own work | 2026-12-13 |
-| `leo-burnett.glb`, `leo-burnett.lo.glb` | Leo Burnett | turntable, trainer, car, wheel fl/fr/rl/rr | `scripts/models/freecad/era_leo_burnett.py` | Pixelkiller | Own work | 2026-12-13 |
-| `pkage.glb`, `pkage.lo.glb` | Pkage | artist 01 to artist 14, player, progress | `scripts/models/freecad/era_pkage.py` | Pixelkiller | Own work | 2026-12-13 |
+| `leo-burnett.glb`, `leo-burnett.lo.glb` | Leo Burnett | turntable, trainer, car, wheel fl/fr/rl/rr | `scripts/models/freecad/era_leo_burnett.py` | Pixelkiller | Own work | 2026-12-15 |
+| `pkage.glb`, `pkage.lo.glb` | Pkage | artist 01 to artist 14 | `scripts/models/freecad/era_pkage.py` | Pixelkiller | Own work | 2026-12-15 |
 | `novabase.glb`, `novabase.lo.glb` | Novabase | frame, monitor, screen, progress, back, next, chart, coins | `scripts/models/freecad/era_novabase.py` | Pixelkiller | Own work | 2026-12-13 |
 
 ## Why nothing was downloaded
@@ -31,6 +31,5 @@ The brief allowed CC0 models from Kenney, Quaternius, Poly Pizza, Poly Haven or 
 - **Hardware wallet.** A rounded slab with a square screen, one round button, two side keys and a cable port. No swivel cover, no stick shape and no real device's proportions.
 - **Creatures.** Five original round critters, built from the site's own style recipe (`src/components/eras/props/critters.ts`).
 - **Artist pyramid.** Fourteen plain cubes. Each front has a blank name plate (no lettering), and each back has an abstract poster portrait built from discs, bars and halftone squares. None shows a real artist, photograph, name, club logo or wordmark.
-- **Music player.** A generic portable player with a handle, one round grille, a level display, a progress strip, a play button and two small buttons. No maker's shape or badge.
 - **Course player.** A generic silver flat-panel monitor showing an invented course screen: a menu, a three-answer quiz, a progress strip, and Back and Next buttons. It has no bank's name or mark. The bar chart and the plain coins carry no currency or national symbol.
 - **Machine shop.** A generic spindle, holder, collet nut and four-flute end mill, a generic vise and a plain stock block. No machine maker's shapes or badges.

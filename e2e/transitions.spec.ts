@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { career } from "../src/content/career";
+import { kill } from "../src/motion/tokens";
 import { allScripts, collectScripts, MARKER, path, project } from "./helpers";
 import { headingIsVisible } from "./occlusion";
 
@@ -71,9 +72,11 @@ async function boot(page: Page, url = "/") {
     loop();
   });
   await page.goto(path(url));
+  // Settled: the css tier's wipe, or the curtain registered (`data-curtain`). Its canvas is in the page a few frames
+  // earlier, and a navigation before the curtain is registered is a cut (transition.ts registerCurtain).
   await page.waitForFunction(() => {
     const kind = document.documentElement.dataset.enhancer;
-    return kind === "css" || (!!kind && !!document.querySelector("canvas.pk-curtain"));
+    return kind === "css" || (!!kind && document.documentElement.dataset.curtain === "ready");
   });
   // A page whose tier was corrected navigates as a document until its next load: start from a settled one.
   const mismatch = () =>
@@ -85,7 +88,7 @@ async function boot(page: Page, url = "/") {
     await page.reload();
     await page.waitForFunction(() => {
       const kind = document.documentElement.dataset.enhancer;
-      return kind === "css" || (!!kind && !!document.querySelector("canvas.pk-curtain"));
+      return kind === "css" || (!!kind && document.documentElement.dataset.curtain === "ready");
     });
   }
   return enhancer(page);
@@ -225,6 +228,50 @@ test.describe("navigation plays the transition", () => {
     await page.goto(path(`/work/${SLUG}`));
     await expect(page.locator("h1[data-panel-heading]")).toBeVisible();
     await expect.poll(() => headingIsVisible(page)).toBe(true);
+  });
+});
+
+test.describe("an early tap", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("a plan cell tapped 300 ms after load plays the transition, or cuts by the hold's cap", async ({ page }) => {
+    test.skip(project() === "css", "the css tier's wipe needs no stage");
+    const errors = watchErrors(page);
+    // The tap comes long before the curtain is built (curtain.ts holdCurtainAfterScene): its pointerdown starts the mount, and
+    // the click waits for it, up to kill.curtainWait. Recorded: the click, the kill the controller announces when it decides
+    // (`pk:kill`, mode "curtain" or "cut"), and every transition phase.
+    await page.addInitScript(() => {
+      sessionStorage.setItem("pk-intro", "1");
+      const log = { click: 0, kill: 0, mode: "", phases: [] as string[] };
+      (window as unknown as { __tap: typeof log }).__tap = log;
+      addEventListener("click", () => (log.click ||= performance.now()), { capture: true });
+      addEventListener("pk:kill", (e) => {
+        log.kill ||= performance.now();
+        log.mode ||= (e as CustomEvent<{ mode: string }>).detail.mode;
+      });
+      new MutationObserver(() => log.phases.push(document.documentElement.dataset.transition ?? "-")).observe(document, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["data-transition"],
+      });
+    });
+    await page.goto(path("/"));
+    // A page whose tier was corrected navigates as a document until its next load (chrome-no-hic): start from a settled one.
+    await page.waitForFunction(() => !!document.documentElement.dataset.nextTier);
+    if (await page.evaluate(() => document.documentElement.dataset.nextTier !== document.documentElement.dataset.tier)) await page.reload();
+    await page.waitForTimeout(300);
+    await plan(page).tap();
+    await expect(page).toHaveURL(new RegExp(`/work/${SLUG}`));
+    await expect(page.locator("h1[data-panel-heading]")).toBeFocused({ timeout: 8000 });
+    await idle(page);
+    const log = await page.evaluate(() => (window as unknown as { __tap: { click: number; kill: number; mode: string; phases: string[] } }).__tap);
+    expect(log.click).toBeGreaterThan(0);
+    // The stage came up in the hold and the kill played, or the hold ran out and it was a cut: decided by the cap, plus a frame
+    // or two of a busy test browser.
+    expect(["curtain", "cut"]).toContain(log.mode);
+    expect(log.kill - log.click).toBeLessThan(kill.curtainWait + 150);
+    if (log.mode === "curtain") expect(log.phases).toContain("cover");
+    expect(errors).toEqual([]);
   });
 });
 

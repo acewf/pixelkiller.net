@@ -9,6 +9,7 @@ import {
   hSpan,
   inFlight,
   landAt,
+  landRise,
   letGoAt,
   present,
   PRESENCE_GLSL,
@@ -20,11 +21,13 @@ import {
 /**
  * Work laid out as shipped: each era at its shortest (its first screen, a screen tall, plus one row), and a corridor
  * after it of 85 svh, or 115 beside a light era (20 and 40 below 720 px). The bends the spec allows for its eras
- * (Gamesys tail 0.8, Nutri-Ventures lead 0.9) are included: they are the worst case.
+ * (Gamesys tail 0.8, Nutri-Ventures lead 0.9, and below 900 px Leo Burnett's rise, landing as its slot, 64 svh, is
+ * wholly on screen) are included: they are the worst case.
  */
 function layout(vh: number, narrow: boolean): Extent[] {
   const { chapters } = career;
-  const bends: Record<string, Partial<Extent>> = { gamesys: { tail: 0.8 }, "nutri-ventures": { lead: 0.9 } };
+  const leo = { rise: landRise({ top: 0, bot: 0 }, Math.min(640, Math.max(300, 0.64 * vh)) - vh / 2, vh) };
+  const bends: Record<string, Partial<Extent>> = { gamesys: { tail: 0.8 }, "nutri-ventures": { lead: 0.9 }, ...(narrow ? { "leo-burnett": leo } : {}) };
   let y = 2 * vh;
   return chapters.map((ch, i) => {
     const top = y;
@@ -57,6 +60,24 @@ describe("an era's build", () => {
     expect(wAt(e, (e.top + e.bot) / 2, vh)).toBe(1);
     expect(wAt(e, e.bot + 0.28 * vh, vh)).toBeCloseTo(0.5, 5);
     expect(wAt(e, e.bot + 0.7 * vh, vh)).toBe(0);
+  });
+
+  it("lands where a section asks (landRise): at ALIVE with the centre that far past its top, only ever sooner", () => {
+    for (const [at, lead] of [
+      [118, 0.55],
+      [50, 0.55],
+      [-40, 0.55],
+      [20, 0.9],
+    ]) {
+      const bent: Extent = { ...e, lead, rise: landRise({ ...e, lead }, at, vh) };
+      expect(wAt(bent, e.top + at, vh), `${at} px, lead ${lead}`).toBeCloseTo(ALIVE, 9);
+      expect(hSpan({ top: 0, bot: 500 }, bent, vh)[1]).toBeCloseTo(e.top + at, 6);
+      // The fall is the section's own.
+      expect(wAt(bent, e.bot + 0.28 * vh, vh)).toBeCloseTo(0.5, 5);
+    }
+    // Never later than the shipped rise, never before the top.
+    expect(landRise(e, 0.4 * vh, vh)).toBe(0.45);
+    expect(landRise(e, -0.6 * vh, vh)).toBe(0);
   });
 
   it("is a pure function of scroll: the same at the same position, whichever way it was reached", () => {

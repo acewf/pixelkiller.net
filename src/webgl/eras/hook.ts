@@ -36,6 +36,8 @@ declare global {
       state(id: ChapterId): unknown;
       /** Below 900 px, the slot the last frame drew in (CSS px on screen); null where the stage draws on the whole canvas. */
       anchor: SlotRect | null;
+      /** Below 900 px, where a hand-over's cubes stood as they rose from under the screen (CSS px on screen); null otherwise. */
+      cloud: SlotRect | null;
       /** The box on screen (CSS px) of the object the last frame stood in its place (its pieces at rest), or null. */
       bounds(): { left: number; top: number; right: number; bottom: number } | null;
     };
@@ -57,6 +59,7 @@ export interface HookSource {
   loaded(): ChapterId[];
   state(id: ChapterId): unknown;
   anchor(): SlotRect | null;
+  cloud(): SlotRect | null;
   bounds(): { left: number; top: number; right: number; bottom: number } | null;
   gl: WebGL2RenderingContext;
   /** A frame at the current position, for drawing on demand. */
@@ -109,6 +112,9 @@ export function installHook(src: HookSource): void {
     state: (id) => src.state(id),
     get anchor() {
       return src.anchor();
+    },
+    get cloud() {
+      return src.cloud();
     },
     bounds: () => src.bounds(),
     async gpu(n = 30) {

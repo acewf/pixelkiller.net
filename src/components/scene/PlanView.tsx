@@ -43,6 +43,7 @@ export function PlanView() {
                           href={`/work/${project.slug}`}
                           slug={project.slug}
                           ret="plan"
+                          prefetchOnIntent
                           data-plan-cell={index}
                           aria-label={fill(hero.plan.cellLabel, {
                             title: project.title,

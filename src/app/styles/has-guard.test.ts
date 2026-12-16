@@ -128,7 +128,7 @@ describe(":has() rules", () => {
   it("lets narrowed subjects and non-root anchors through", () => {
     const fine = `
       html:has([data-not-found]) .pk-hud { display: none; }
-      html:has(.pk-header details[open]) .pk-snd::after { opacity: 0; }
+      html:has(.pk-header details[open]) .pk-hud::before { opacity: 0; }
       html:not([data-tier="css"]) :is(#top, section:has(> .css-hero)) { background: none; }
       html[data-x]:has(canvas.pk-curtain) :is(.pk-hero-line, .fade-in) { animation-play-state: paused; }
       .a:has(> .b[data-shown]) > span { color: red; }`;

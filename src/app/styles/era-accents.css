@@ -267,7 +267,7 @@
   font-size: 15px;
 }
 
-/* 07 Leo Burnett: a billboard (spec #28, 4.10; ground #ffe600): giant black capitals with a faux slant, the accent word on a pink sticker; a black strip of ad-speak in yellow runs under the title as the page scrolls. */
+/* 07 Leo Burnett: a billboard (spec #28, 4.10; ground #d9a400, a deep gold): giant black capitals with a faux slant, the accent word on a pink sticker; a black strip of ad-speak in yellow runs under the title as the page scrolls. */
 .pk-era[data-era="leo-burnett"] .pk-era__title {
   text-transform: uppercase;
   font-weight: 900;
@@ -297,10 +297,19 @@
   -webkit-box-decoration-break: clone;
 }
 
-/* Its tracking stays here: it opens label-mono's, which as two utilities would be left to Tailwind's order. */
+/* Its tracking stays here: it opens label-mono's, which as two utilities would be left to Tailwind's order. The strip
+   is cut, never faded (a half-opaque black strip on yellow reads olive): it opens left to right with the build, its ends
+   slanted as the title's band is (skewX(--w * -9deg), so the cut is the band's over the strip's height, 1lh and its
+   padding), and its run starts a slant's width in, so the cut never shaves the first letter. That padding stays here,
+   beside the cut it matches (the cut's width at --w 1, and 2px): a utility could only spell tan() of the strip's lh as
+   an escaped calc, which would drift from --cut unseen. It clips its run with `overflow-clip` (EraHeader), not
+   `hidden`: a scroll container's own scrollport is what the run's view() timeline would read, and the run would stand
+   still mid-word. */
 .pk-adstrip {
+  --cut: calc(tan(calc(var(--w) * 9deg)) * (1lh + 0.75rem));
   letter-spacing: 0.12em;
-  opacity: var(--w);
+  padding-left: calc(tan(9deg) * (1lh + 0.75rem) + 2px);
+  clip-path: polygon(var(--cut) 0, calc(var(--w) * 100%) 0, calc(var(--w) * 100% - var(--cut)) 100%, 0 100%);
 }
 
 .pk-adstrip::before {
@@ -312,23 +321,10 @@
   --on-acc: var(--pk-ground);
 }
 
-/* 08 Pkage: the type steps between Archivo's narrowest and widest on the beat, with a neon glow; the player's loop strip. */
+/* 08 Pkage: the type steps between Archivo's narrowest and widest on the beat, with a neon glow. */
 .pk-era[data-era="pkage"] .pk-era__title {
   font-stretch: 125%;
   text-shadow: 0 0 calc(var(--w) * 22px) color-mix(in srgb, var(--acc) 38%, transparent);
-}
-
-.pk-era[data-era="pkage"] .pk-toy {
-  --on-acc: #2a0026;
-}
-
-.pk-preload {
-  color: var(--acc2);
-}
-
-.pk-preload__bar {
-  background: linear-gradient(var(--acc2), var(--acc2)) 0 0 / calc(var(--p, 0) * 100%) 100% no-repeat,
-    color-mix(in srgb, var(--acc2) 18%, transparent);
 }
 
 /* 09 Novabase: a mid-2000s course player: Verdana labels, a bevelled grey button, module ticks, a certificate. */
@@ -399,7 +395,7 @@
       animation-range: entry 60% cover 30%;
     }
 
-    /* Ad-speak runs with the scroll. */
+    /* Ad-speak runs with the scroll (pk-strip: at rest it starts on a word). */
     .pk-adstrip::before {
       animation: pk-strip linear both;
       animation-timeline: view();
@@ -412,6 +408,15 @@
 .pk-era[data-inview="0"] .pk-l,
 .pk-era[data-inview="0"] .pk-era__title .a {
   animation-play-state: paused;
+}
+
+/* Below 900px the beat rests while the page scrolls (EraInView's data-scrolling): each step re-sets the title's type,
+   a re-layout and a re-raster of its glow, on frames the scroll needs. It picks up where it stopped once the page is
+   still. The wobble runs on: it turns and lifts the letters on the compositor, with no layout and no raster. */
+@media (max-width: 899.98px) {
+  .pk-era[data-era="pkage"][data-scrolling] .pk-era__title .a {
+    animation-play-state: paused;
+  }
 }
 
 @keyframes pk-bulbs {
@@ -440,7 +445,10 @@
   from { background-color: transparent; }
 }
 
+/* The run is four phrases of 30 letters (119 with the spaces between). An era's header at rest from 900 px up (its
+   section's top at the screen's) puts the strip about 47% through its cover range: there the run is 30 letters in, one
+   phrase, so it starts on "New." (a travel of 22% round it stays inside the run on the widest strip, 74 letters). */
 @keyframes pk-strip {
-  from { translate: 0 0; }
-  to { translate: -25% 0; }
+  from { translate: -14.87% 0; }
+  to { translate: -36.87% 0; }
 }

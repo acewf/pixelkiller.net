@@ -8,7 +8,8 @@
  * 3. Each part becomes a named node, its positions quantised to int16 and its normals to int8 (KHR_mesh_quantization,
  *    the node's translation and uniform scale carrying the dequantisation), with its pivot and spin axis in `extras`.
  *    No textures, no Draco or meshopt: the site's parser (src/webgl/assets/glb.ts) needs no decoder.
- * 4. Budgets are checked (6k triangles and 80 kB gzipped an era at full quality) and manifest.json is written.
+ * 4. Budgets are checked (9k triangles and 80 kB gzipped an era at full quality) and
+ *    manifest.json is written.
  *
  * Then `npm run models:cuts` bakes each model's pieces (<era>.cuts.json, read by the director instead of cutting the
  * model on the page): `npm test` fails until the baked pieces match the rebuilt models.
@@ -27,7 +28,8 @@ import { KHRMeshQuantization } from "@gltf-transform/extensions";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const outDir = join(root, "public/models/eras");
 const ERAS = ["undrd", "ledger", "square-enix", "gamesys", "nutri-ventures", "mobbit", "leo-burnett", "pkage", "novabase"];
-const BUDGET = { tris: 6000, gzip: 80 * 1024 };
+/** 9k triangles buys the hero objects the owner asked for (Leo Burnett's trainer and car: 8.9k); gzip still binds. */
+const BUDGET = { tris: 9000, gzip: 80 * 1024 };
 const FREECAD = process.env.FREECADCMD ?? "/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd";
 
 /** Where each era's file comes from, for LICENSES.md and the manifest: every model is original, built from its script. */

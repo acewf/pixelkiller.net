@@ -1,19 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ChapterId } from "@/content/career";
 import { site } from "@/content/site";
 import { dur } from "@/motion/tokens";
 import {
   announceToy,
   CREDITS_START,
-  clock,
-  CLOCK_TICK_MS,
   CREDITS_WIN,
   fill,
   group,
   LEDGER_BLOCK,
-  LOOP_SECONDS,
   MODULES,
   MODULES_DONE,
   nextLesson,
@@ -53,7 +50,11 @@ interface ShellProps {
   children?: ReactNode;
 }
 
-/** The toy row: one real button and the status line that announces what it did. */
+/**
+ * The toy row: one real button and the status line that announces what it did. Below 900 px the status takes its own
+ * line under the button: beside it, a short status sat on the button's line and a longer one wrapped beneath, so a
+ * press moved everything under the row.
+ */
 function Shell({ era, label, status, onPress, state, children }: ShellProps) {
   const ready = useHydrated();
   const name = site.career.chapters.find((c) => c.id === era)?.name;
@@ -72,7 +73,7 @@ function Shell({ era, label, status, onPress, state, children }: ShellProps) {
         <i aria-hidden="true" />
         <span>{label}</span>
       </button>
-      <p className="pk-toy__status label-mono min-h-[1.5em] text-muted" role="status" aria-live="polite" aria-atomic="true" id={`toy-${era}-status`}>
+      <p className="pk-toy__status label-mono min-h-[1.5em] text-muted max-wide:basis-full" role="status" aria-live="polite" aria-atomic="true" id={`toy-${era}-status`}>
         <span className="sr-only">{name}: </span>
         {status}
       </p>
@@ -173,14 +174,24 @@ function Mobbit() {
   };
   return (
     <Shell era="mobbit" label={c.label} status={status} onPress={press}>
-      <ol className="flex items-end" aria-hidden="true">
-        {pile.map((t) => (
-          <li key={t.n} className="pk-ticket -ml-1.5 grid gap-1 bg-[#f4f1e8] px-2.5 pt-2 pb-2.5 tracking-[0.06em] text-[#1d2426] first:ml-0">
-            <b>{fill(c.ticket, { n: ticketNumber(t.n) })}</b>
-            <span>{t.time}</span>
-          </li>
-        ))}
-      </ol>
+      {/* The pile has its own line, a ticket tall before the first is taken (an unseen ticket beside the empty list
+          holds it), so taking a ticket moves nothing under the row. */}
+      <div className="flex basis-full items-end" aria-hidden="true">
+        <ol className="flex items-end">
+          {pile.map((t) => (
+            <li key={t.n} className="pk-ticket -ml-1.5 grid gap-1 bg-[#f4f1e8] px-2.5 pt-2 pb-2.5 tracking-[0.06em] text-[#1d2426] first:ml-0">
+              <b>{fill(c.ticket, { n: ticketNumber(t.n) })}</b>
+              <span>{t.time}</span>
+            </li>
+          ))}
+        </ol>
+        {!pile.length && (
+          <span className="pk-ticket invisible grid gap-1 px-2.5 pt-2 pb-2.5 tracking-[0.06em]">
+            <b>{fill(c.ticket, { n: ticketNumber(SERVING) })}</b>
+            <span>00:00</span>
+          </span>
+        )}
+      </div>
     </Shell>
   );
 }
@@ -197,33 +208,6 @@ function LeoBurnett() {
   return <Shell era="leo-burnett" label={c.label} status={car ? c.car : pressed ? c.trainer : c.idle} state={car ? "car" : "trainer"} onPress={press} />;
 }
 
-function Pkage() {
-  const c = copy.pkage;
-  const [playing, setPlaying] = useState(false);
-  const [pressed, setPressed] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
-  // The loop's clock, a second at a time on the wall clock, while it plays (its text is aria-hidden: no announcements).
-  useEffect(() => {
-    if (!playing) return;
-    const id = setInterval(() => setElapsed((s) => (s + 1) % LOOP_SECONDS), CLOCK_TICK_MS);
-    return () => clearInterval(id);
-  }, [playing]);
-  const press = () => {
-    setPlaying(!playing);
-    setPressed(true);
-    announceToy({ era: "pkage", action: playing ? "pause" : "play" });
-  };
-  const status = playing ? c.playing : pressed ? c.paused : c.idle;
-  return (
-    <Shell era="pkage" label={playing ? c.alt : c.label} status={status} state={playing ? "playing" : undefined} onPress={press}>
-      <span className="pk-preload label-mono inline-grid w-40 gap-1.5" aria-hidden="true" style={{ "--p": elapsed / LOOP_SECONDS } as CSSProperties}>
-        <span className="pk-preload__bar h-1 motion-safe:transition-[background-size] motion-safe:duration-(--pk-dur-3) motion-safe:ease-(--pk-ease-out)" />
-        <span className="pk-preload__text">{fill(c.track, { time: clock(elapsed), total: clock(LOOP_SECONDS) })}</span>
-      </span>
-    </Shell>
-  );
-}
-
 function Novabase() {
   const c = copy.novabase;
   const [done, setDone] = useState(MODULES_DONE);
@@ -238,21 +222,32 @@ function Novabase() {
   const status = done === MODULES ? fill(c.complete, values) : restarted ? fill(c.restarted, values) : fill(c.progress, values);
   return (
     <Shell era="novabase" label={done === MODULES ? c.alt : c.label} status={status} state={done === MODULES ? "complete" : undefined} onPress={press}>
-      <span className="pk-course inline-flex gap-[3px]" aria-hidden="true">
-        {Array.from({ length: MODULES }, (_, i) => (
-          <i key={i} data-on={i < done ? "" : undefined} />
-        ))}
-      </span>
-      {done === MODULES && (
-        <span className="pk-cert label-mono rotate-[-6deg] border-2 border-accent px-2.5 py-1.5 text-accent" aria-hidden="true">
+      {/* The course and its certificate have their own line, the certificate's room kept (unseen) until the course is
+          complete, so completing it moves nothing under the row; it mounts again as it shows, for its stamp. */}
+      <span className="flex basis-full items-center gap-x-5" aria-hidden="true">
+        <span className="pk-course inline-flex gap-[3px]">
+          {Array.from({ length: MODULES }, (_, i) => (
+            <i key={i} data-on={i < done ? "" : undefined} />
+          ))}
+        </span>
+        <span
+          key={done === MODULES ? "on" : "off"}
+          className="pk-cert label-mono rotate-[-6deg] border-2 border-accent px-2.5 py-1.5 text-accent data-[none]:invisible"
+          data-none={done === MODULES ? undefined : ""}
+        >
           {c.certificate}
         </span>
-      )}
+      </span>
     </Shell>
   );
 }
 
-const TOYS: Record<ChapterId, () => ReactNode> = {
+/**
+ * The eras with a toy: one per era in the toys' copy (`site.work.eras.toys`), and only those; Pkage has none. EraHeader
+ * decides from that copy whether an era has a toy (a server component cannot read this client map): the type keeps the
+ * two lists the same.
+ */
+const TOYS: Record<keyof typeof copy, () => ReactNode> = {
   undrd: Undrd,
   ledger: Ledger,
   "square-enix": SquareEnix,
@@ -260,7 +255,6 @@ const TOYS: Record<ChapterId, () => ReactNode> = {
   "nutri-ventures": NutriVentures,
   mobbit: Mobbit,
   "leo-burnett": LeoBurnett,
-  pkage: Pkage,
   novabase: Novabase,
 };
 
@@ -268,9 +262,9 @@ const TOYS: Record<ChapterId, () => ReactNode> = {
  * One era's toy: a real button, disabled in the server's markup and enabled on hydration (same box, so
  * nothing moves), and a `role="status"` line that says what it did. Its DOM result works in every tier
  * with no stage; each press also fires `pk:era-toy` for the era stage. Timers run on the wall clock, and
- * under reduced motion the result shows at once.
+ * under reduced motion the result shows at once. An era with no toy renders nothing.
  */
 export function EraToy({ era }: { era: ChapterId }) {
-  const Toy = TOYS[era];
-  return <Toy />;
+  const Toy = era in TOYS ? TOYS[era as keyof typeof TOYS] : null;
+  return Toy ? <Toy /> : null;
 }

@@ -160,6 +160,16 @@ export interface EraFrame {
   cursor: readonly [number, number];
   /** Below 900 px. */
   narrow: boolean;
+  /**
+   * The page's scroll position (CSS px), as the director has it for this frame. Read it here, not from `window`: a read
+   * of the page in the frame, after a write, makes the browser restyle it before it can draw.
+   */
+  y: number;
+  /**
+   * Below 900 px, where the screen's top stands in the canvas (CSS px): the canvas is part of the page there, a little
+   * taller than the screen, so a screen position is this much lower in the view. 0 elsewhere.
+   */
+  top: number;
 }
 
 /** What stands on the floor, as DOM in the props layer, placed from the era's own camera. */
@@ -178,6 +188,11 @@ export interface EraModule {
   /** Its own lead and tail (0.4 to 0.95), where it bends the build. */
   lead?: number;
   tail?: number;
+  /**
+   * Below 900 px, whether its hand-over in lands as its slot comes wholly on screen (its build's rise bent to it,
+   * build.ts `landRise`): an era whose toy, right under the slot, must never be pressed while its pieces are in the air.
+   */
+  landsInSlot?: boolean;
   glsl: EraGlsl;
   /** The uniforms its `head` declares, read with `uniformLocations`. */
   uniforms: readonly string[];

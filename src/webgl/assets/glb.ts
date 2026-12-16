@@ -154,9 +154,12 @@ export function toEraMesh(parts: readonly GlbPart[]): { mesh: EraMesh; parts: st
   return { mesh: { positions, normals, colors, parts: index }, parts: parts.map((p) => p.name) };
 }
 
-/** Fetches and parses an era's model (`/models/eras/<era>.glb`, or `.lo.glb` for the lower LOD). */
-export async function loadGlb(url: string): Promise<GlbPart[]> {
-  const res = await fetch(url);
+/**
+ * Fetches an era's model's bytes (`/models/eras/<era>.glb`, or `.lo.glb` for the lower LOD), for `parseGlb`. The caller
+ * picks the priority: low for a model fetched ahead of its era, the default for one needed now.
+ */
+export async function fetchGlb(url: string, priority?: RequestPriority): Promise<ArrayBuffer> {
+  const res = await fetch(url, priority && { priority });
   if (!res.ok) fail(`${url}: ${res.status}`);
-  return parseGlb(await res.arrayBuffer());
+  return res.arrayBuffer();
 }

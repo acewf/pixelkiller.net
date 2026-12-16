@@ -22,6 +22,7 @@
  */
 import { career, type ChapterId } from "@/content/career";
 import { chromeState } from "@/components/chrome/chromeState";
+import { frameScrollY } from "@/motion/frame";
 import { backClock, KILL_EVENT, type KillDetail } from "@/motion/kill";
 import { eraCrossfade, kill as killTokens } from "@/motion/tokens";
 import { RAMP_INSET, type Rgb } from "@/theme/eras";
@@ -32,14 +33,14 @@ import type { createStage, Stage, StageFrame } from "../core/stage";
 import type { QualityLevel, SceneRenderer } from "../core/types";
 import { backAt, killAt } from "../scene/killFx";
 import { MOBILE_DPR, MOBILE_SAMPLES } from "../scene/handoff";
-import { clamp01, FLOOR_FALL, FLOOR_RISE, hAt, hSpan, ss, STAGGER, stages, wAt, type Extent } from "./build";
+import { clamp01, FLOOR_FALL, FLOOR_RISE, hAt, hSpan, landRise, ss, STAGGER, stages, wAt, type Extent } from "./build";
 import { BASE_POSE, blendPoses, clipFeather, dockView, floorAt, lerpSlot, makeCamera, NARROW, NO_CLIP, POINTER_PITCH, POINTER_YAW, project, scissorTo, slotPixels, slotRect, slotView, viewFor, type Camera, type Pose, type SlotRect, type View } from "./camera";
 import { FLOOR_UNIFORMS, FLOOR_VERTEX, floorFragment, type FloorUniform } from "./floor";
 import { LIGHT_ERAS, NO_BAND } from "./ramps";
 import { ERA_MODULES, eraColours, eraTint } from "./registry";
 import type { GlbPart } from "../assets/glb";
 import type { MeshPass, MeshSet } from "./meshes";
-import type { EraColours, EraFrame, EraGlsl, EraModule, EraPiece, EraProps, EraVoxels, Vox } from "./types";
+import type { EraColours, EraFrame, EraGlsl, EraModel, EraModule, EraPiece, EraProps, EraVoxels, Vox } from "./types";
 import { datumVoxels, fillPair, pairUp, poolSeeds, poolSize, STRIDE } from "./voxels";
 
 /** The chunk's marker: the css tier must never download it (e2e/tiers and e2e/eras check). */
@@ -75,7 +76,9 @@ const SAMPLES_AT: Record<QualityLevel, number> = { 2: 4, 1: 0, 0: 0 };
  * Below 900 px the scene is a slot of the page, not a backdrop: it is drawn at the phone's own resolution (up to 2.5),
  * multisampled at Q2 and Q1, with the models' full detail until Q0 (scene/handoff `MOBILE_DPR`, `MOBILE_SAMPLES`).
  */
-const phone = () => window.innerWidth < NARROW;
+/** Below 900 px, from a media query the browser keeps current: `innerWidth`, read on every frame, forced a style recalc. */
+let narrowQuery: MediaQueryList | null = null;
+const phone = () => (narrowQuery ??= window.matchMedia(`(width < ${NARROW}px)`)).matches;
 const dprAt = (q: QualityLevel) => (phone() ? MOBILE_DPR : DPR_AT)[q];
 const samplesAt = (q: QualityLevel) => (phone() ? MOBILE_SAMPLES : SAMPLES_AT)[q];
 /** The models' level of detail at a quality: the low one below Q2, or on a phone at Q0 only. */
@@ -88,13 +91,35 @@ const FOLLOW = 0.07;
 const POINTER_FOLLOW = 0.12;
 /** An era module is fetched once its section is this many viewports from the screen. */
 const NEAR = 1.5;
+/** Below 900 px, the stage's margin leans ahead of the scroll until it has been still this long (ms), then centres. */
+const GLUE_SETTLE = 250;
 /** Builds are reported to the chrome to this step. */
 const BUILD_STEP = 100;
+/**
+ * The elements of an era's header that take its build as `--w` (eras.css, at `@property --w`): scrubbed from 900 px up;
+ * below it they take the header's state (`data-built` on `.pk-era__head`), which eras.css lists the same way.
+ */
+export const W_MARKS = ".pk-era__title, .pk-era__chip, .pk-adstrip, .pk-toy";
+/** The build from which an era's rows show their accents (`data-built`): half way, where its object starts to land. */
+const BUILT_AT = 0.5;
 /** A docked light era's band: the whole canvas lies past its dawn and before its dusk, on its own ground. */
 const FULL_BAND = [-2, -1, 1e6, 1e6 + 1] as const;
 
 /** The quality this session has settled at: the ladder only steps down. */
 let sessionQuality: QualityLevel = 2;
+/**
+ * Whether eras may be built yet. At load the first era is within `NEAR` of the hero, so its programs would link and its
+ * model upload while the hero's cube starts (the stage mounts first), competing with it for the GPU and the main thread.
+ * The build waits for the cube's first frame and an idle moment (`ERA_DEFER` if the cube never draws), or for the
+ * visitor's first move (a scroll, a wheel, a touch, a key), whichever comes first. Its module and its model's bytes are
+ * fetched on approach as before (at low priority), so a visitor who scrolls straight to it waits a few frames, not the
+ * network: the era is whole before its hand-over shows it. A page opened down the page (a fragment, a restored scroll) or
+ * docked builds at once. Open for the document.
+ */
+let erasOpen = false;
+/** How long the eras' builds wait for the cube's first frame (ms), then for an idle moment. */
+const ERA_DEFER = 3000;
+const INTENT = ["scroll", "wheel", "touchstart", "keydown"] as const;
 
 /** What the director needs from the page. */
 export interface EraEnv {
@@ -140,8 +165,17 @@ interface Slot {
   props: EraProps | null;
   /** Its model, for an era that has one. */
   model: ModelState | null;
-  /** The last `--w` written on the section. */
+  /** The era's header (`.pk-era__head`), and its document extent. */
+  head: HTMLElement | null;
+  headExt: Extent;
+  /** The header's elements that take the build as `--w` (eras.css): the title, the chip, the ad strip, the toy. */
+  marks: HTMLElement[];
+  /** The last `--w` written on them. */
   written: string;
+  /** The rows' state as last written (`data-built`), null before the first frame. */
+  built: boolean | null;
+  /** The header's state as last written (`data-built` on `.pk-era__head`, below 900 px), null before it is. */
+  headBuilt: boolean | null;
 }
 
 type Lod = "hi" | "lo";
@@ -193,7 +227,14 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       performance.mark(MARKER);
       const pinned = options.quality !== undefined;
       let quality: QualityLevel = options.quality ?? sessionQuality;
-      const created = env.createStage(canvas, { attributes: eraAttributes(), maxDpr: dprAt(quality) });
+      // Drawn while Work or the hero is on screen, not while the canvas is: below 900 px the canvas is part of the page and
+      // follows the screen only as frames are drawn (`glue`), so after a jump it stands where the last frame left it.
+      const top = env.fixed ? null : document.getElementById("top");
+      const created = env.createStage(canvas, {
+        attributes: eraAttributes(),
+        maxDpr: dprAt(quality),
+        watch: env.fixed ? undefined : [env.work, ...(top ? [top] : [])],
+      });
       if (!created) return false;
       stage = created;
       const gl = created.gl;
@@ -237,7 +278,12 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         seep: null,
         props: null,
         model: null,
+        head: env.sections[i]?.querySelector<HTMLElement>(".pk-era__head") ?? null,
+        headExt: { top: 0, bot: 0 },
+        marks: [...(env.sections[i]?.querySelectorAll<HTMLElement>(W_MARKS) ?? [])],
         written: "",
+        built: null,
+        headBuilt: null,
       }));
       const datumColours = eraColours(null);
       /** The docked era, and its place among the light eras (-1 for a dark one). */
@@ -259,6 +305,11 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const els = [env.sections[slots.findIndex((s) => s.id === id)], corridor("dawn"), corridor("dusk")].filter((el): el is HTMLElement => !!el);
         return { index, els, band: [0, 0, 0, 0], top: 0, bot: 0 };
       });
+      /** Below 900 px, an era that lands in its slot (`landsInSlot`) has its rise bent to land as the slot is wholly on screen. */
+      const bend = (s: Slot) => {
+        const box = s.module?.landsInSlot && !fixed && phone() ? s.box?.getBoundingClientRect() : undefined;
+        s.ext.rise = box?.height ? landRise(s.ext, box.bottom + window.scrollY - s.ext.top - vh / 2, vh) : undefined;
+      };
       const measure = () => {
         const sy = window.scrollY;
         vh = window.innerHeight;
@@ -274,6 +325,10 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           const r = s.el.getBoundingClientRect();
           s.ext.top = r.top + sy;
           s.ext.bot = r.bottom + sy;
+          const h = s.head?.getBoundingClientRect() ?? r;
+          s.headExt.top = h.top + sy;
+          s.headExt.bot = h.bottom + sy;
+          bend(s);
         }
         const column = env.sections[0]?.querySelector(".pk-era__col")?.getBoundingClientRect();
         safeX = column ? column.right + 30 : 0;
@@ -395,14 +450,56 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       if (!workVisible) env.onDrawn();
 
       // ---------------------------------------------------------------- era modules
+      // An era is fetched as it comes near (its module, and its model's bytes), and built (its programs linked, its model
+      // uploaded) once the gate is open (`erasOpen`): the cube up and the page idle, or the visitor's first move.
+      if (fixed || window.scrollY > 0) erasOpen = true;
+      let letIn = () => {};
+      const gate = erasOpen ? Promise.resolve() : new Promise<void>((resolve) => (letIn = resolve));
+      let deferTimer = 0;
+      let deferIdle = 0;
+      // The hero's cube: once it has drawn its first frame, what a build would compete with is done.
+      const cube = document.querySelector<HTMLElement>("canvas.pk-stage");
+      const cubeDrawn = new MutationObserver(() => cube?.dataset.drawn !== undefined && settle());
+      const closeGate = () => {
+        for (const type of INTENT) window.removeEventListener(type, openGate, { capture: true });
+        cubeDrawn.disconnect();
+        window.clearTimeout(deferTimer);
+        if (deferIdle && window.cancelIdleCallback) window.cancelIdleCallback(deferIdle);
+      };
+      function openGate() {
+        closeGate();
+        erasOpen = true;
+        letIn();
+      }
+      /** The page has settled: the gate opens at the next idle moment. */
+      function settle() {
+        if (deferIdle || erasOpen) return;
+        cubeDrawn.disconnect();
+        window.clearTimeout(deferTimer);
+        if (window.requestIdleCallback) deferIdle = window.requestIdleCallback(openGate, { timeout: 1500 });
+        else openGate();
+      }
+      if (!erasOpen) {
+        for (const type of INTENT) window.addEventListener(type, openGate, { capture: true, passive: true });
+        if (cube?.dataset.drawn !== undefined) settle();
+        else {
+          if (cube) cubeDrawn.observe(cube, { attributes: true, attributeFilter: ["data-drawn"] });
+          deferTimer = window.setTimeout(settle, ERA_DEFER);
+        }
+      }
       const request = (slot: Slot) => {
         slot.requested = true;
         const load = ERA_MODULES[slot.id];
         if (!load) return;
+        void models(); // the model reader, fetched beside the module
         load()
           .then(async (factory) => {
             if (disposed) return;
             const mod = factory();
+            if (mod.model) prefetchModel(mod.model, lodAt(quality));
+            await gate;
+            if (disposed) return;
+            if (mod.model) void meshPass(); // links beside the era's own programs, so the model is in with them
             const [full, seep] = await Promise.all([
               floorProgram(gl, mod.glsl, true, mod.uniforms, `era ${mod.id}`, signal),
               floorProgram(gl, mod.glsl, false, mod.uniforms, `era ${mod.id}`, signal),
@@ -417,6 +514,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             quietUntil = performance.now() + LOAD_QUIET_MS;
             slot.ext.lead = mod.lead;
             slot.ext.tail = mod.tail;
+            bend(slot);
             slot.props = mod.props?.(env.props) ?? null;
             // Its model, fetched now (on approach, with the module) at the level of detail the ladder is at.
             if (mod.model) {
@@ -437,6 +535,20 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       let meshing: Promise<MeshPass | null> | null = null;
       let meshes: MeshPass | null = null;
       const meshPass = () => (meshing ??= models().then((m) => m.createMeshPass(gl, signal)).then((p) => (meshes = p)));
+      const modelUrl = (spec: EraModel, lod: Lod) => `/models/eras/${spec.name}${lod === "lo" ? ".lo" : ""}.glb`;
+      /**
+       * An era's model's bytes and baked cuts, fetched with its module (meshes.ts keeps them), not after its programs and
+       * the mesh pass have linked; reading them waits for `loadModel`, after the gate. Low priority on approach, the
+       * default for a docked stage, which needs its model now.
+       */
+      const prefetchModel = (spec: EraModel, lod: Lod) =>
+        void models()
+          .then((m) => {
+            const priority = fixed ? undefined : "low";
+            m.prefetchGlb(modelUrl(spec, lod), priority);
+            m.prefetchCuts(spec, priority);
+          })
+          .catch(() => {}); // loadModel fetches what is missing, and reports what fails
       const soon = (run: () => void) => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 600 }) : window.setTimeout(run));
       // Where an era's baked pieces cannot be fetched, its model is cut here, off the frame (`loadModel`).
       // A docked stage (a project page) is mounted mid-kill, and cutting its model is one long task (about 400 ms): forced in
@@ -482,7 +594,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         void Promise.all([models(), meshPass()])
           .then(async ([m, pass]) => {
             const [parts, baked] = await Promise.all([
-              m.loadGlb(`/models/eras/${spec.name}${lod === "lo" ? ".lo" : ""}.glb`),
+              m.loadGlb(modelUrl(spec, lod)),
               m.loadCuts(spec).catch((error: unknown) => {
                 console.warn(`[webgl] era ${slot.id} cuts: cutting the model here`, error);
                 return null;
@@ -581,10 +693,56 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const slotBox = (o: number): SlotRect | null => {
         const el = o < 1 ? heroBox : o > slots.length ? closeBox : slots[o - 1].box;
         const r = el?.getBoundingClientRect();
-        return r && r.width > 0 && r.height > 0 ? slotRect(r, o < 1 || o > slots.length ? "cube" : "era", vh) : null;
+        if (!r || r.width <= 0 || r.height <= 0) return null;
+        // In the canvas's own coordinates, clamped to its edges, not the screen's: below 900 px it reaches past the screen,
+        // and a slot in that margin is drawn where it is (a fast swipe shows the margin before the next frame).
+        const kind = o < 1 || o > slots.length ? "cube" : "era";
+        return lift ? slotRect({ left: r.left, top: r.top + lift, width: r.width, height: r.height }, kind, canvasH) : slotRect(r, kind, vh);
+      };
+      /** Whether object o's slot (as `slotBox` numbers them) has any of itself on screen. */
+      const slotShown = (o: number): boolean => {
+        const el = o < 1 ? heroBox : o > slots.length ? closeBox : slots[o - 1].box;
+        const r = el?.getBoundingClientRect();
+        return !!r && r.height > 0 && r.bottom > 0 && r.top < vh;
+      };
+      /**
+       * Where hand-over `pair`'s cloud flies from, below 900 px: the slot it leaves, while that slot is on screen as the
+       * hand-over starts (centre `c` at its span's start); else from just under the screen, where the arriving section's
+       * ground comes in. On a phone an era's text and projects stand between two slots, so the slot left is a screen or
+       * more above by then: flown from there, the cloud came down from the top against the scroll; now it rises into its
+       * slot with the page. Decided from the layout, not the frame, so a scroll never flips it mid-flight; but a slot on
+       * screen now is always where the cloud comes from, so after a jump back onto it (Back, a link) its object lands
+       * there as the hand-over eases home, not under the screen while its slot stands empty.
+       */
+      const origin = (pair: number, from: SlotRect, to: SlotRect, c: number): SlotRect => {
+        const r = (pair < 1 ? heroBox : slots[pair - 1].box)?.getBoundingClientRect();
+        if (!r || (r.bottom > 0 && r.top < vh)) return from;
+        const [start] = hSpan(pair > 0 ? slots[pair - 1].ext : null, pair < slots.length ? slots[pair].ext : null, vh);
+        return r.bottom + (c - start) < 0 ? { ...to, top: lift + vh + 8 } : from;
+      };
+      /** Below 900 px (not docked) the canvas and the props layer are part of the page (render: `lift`). */
+      const glued = () => !fixed && phone();
+      /** How far the canvas's top stands above the screen's this frame (CSS px), and its offset in Work (`--pk-glue-y`). */
+      let lift = 0;
+      let glueY = 0;
+      /** The scroll at the last frame drawn, and which way it last moved (1 down, -1 up, 0 not yet). */
+      let glueSy = 0;
+      let glueDir = 0;
+      /** When the scroll last moved (ms), and the canvas's CSS height (render). */
+      let glueAt = 0;
+      let canvasH = 0;
+      let gluedAt = Number.NaN;
+      /** Moves the canvas and the props layer to the frame just drawn into them, and never without one. */
+      const glue = () => {
+        if (glueY === gluedAt) return;
+        gluedAt = glueY;
+        canvas.style.setProperty("--pk-glue-y", String(glueY));
+        env.props.style.setProperty("--pk-glue-y", String(glueY));
       };
       /** The slot this frame draws in (null: the whole canvas), its box in device px, and how far in its edge fades. */
       let anchor: SlotRect | null = null;
+      /** Below 900 px, a hand-over's cubes' own anchor while they rise from under the screen (`rise`); null otherwise. */
+      let cloud: SlotRect | null = null;
       let clipBox: readonly [number, number, number, number] = NO_CLIP;
       let feather = 1;
       const anchorTo = (slot: SlotRect | null, view: View, f: StageFrame): View => {
@@ -606,6 +764,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       // ---------------------------------------------------------------- drawing
       let lastTime = 0;
       let lastReal = performance.now();
+      /** The scroll position the last frame was drawn at. */
+      let lastY = 0;
       let lastNarrow: boolean | null = null;
       let frames = 0;
       /** The ratio the hero's cube is drawn at, while it is (0: the quality's own). */
@@ -684,9 +844,10 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       const clearOf = (narrow: boolean, box: SlotRect | null) => (y: number) => {
         if (!narrow) return 1;
         if (box) return ss(box.top - 8, box.top + 28, y) * (1 - ss(box.top + box.height - 28, box.top + box.height + 8, y));
-        const sy = window.scrollY;
+        const sy = lastY;
         let u = 0;
-        for (const [a, b] of runs) u = Math.max(u, ss(a - sy - 56, a - sy + 8, y + 40) * (1 - ss(b - sy - 8, b - sy + 56, y + 40)));
+        const top = sy - lift;
+        for (const [a, b] of runs) u = Math.max(u, ss(a - top - 56, a - top + 8, y + 40) * (1 - ss(b - top - 8, b - top + 56, y + 40)));
         return 1 - u;
       };
 
@@ -707,8 +868,35 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const nowMs = performance.now();
         const real = Math.min(0.25, Math.max(0, (nowMs - lastReal) / 1000));
         lastReal = nowMs;
-        const sy = window.scrollY;
+        // The scroll, read once for the frame and before anything in it is written (motion/frame): every layout read
+        // below (the slots, the modules' rows) comes before this frame's first write, and the chrome's readers that
+        // run after it share the number rather than restyle the page again.
+        const sy = (lastY = frameScrollY());
         const c = sy + vh / 2;
+        // Below 900 px the canvas is part of the page (eras.css, `#work > .pk-era-stage`): placed over the screen as each
+        // frame is drawn, a little taller than it, and scrolled with the page by the browser until the next frame, so the
+        // scene never trails the text it stands among. `lift` is how far the canvas's top stands above the screen's.
+        canvasH = height / dpr;
+        if (glued()) {
+          const over = height / dpr - vh;
+          // Most of the margin ahead of the scroll, where a fast swipe brings the page in before the next frame (a light
+          // era's ground is the canvas's there, so a bare strip would show the dark page); centred once still. Never past
+          // the page's end: a canvas hanging below it would make the page longer.
+          if (sy !== glueSy) {
+            glueDir = Math.sign(sy - glueSy);
+            glueAt = nowMs;
+          } else if (nowMs - glueAt > GLUE_SETTLE) glueDir = 0;
+          glueSy = sy;
+          const ahead = glueDir > 0 ? 0.125 : glueDir < 0 ? 0.875 : 0.5;
+          lift = Math.min(over, Math.max(over * ahead, height / dpr - (document.documentElement.scrollHeight - sy)));
+          // Whole pixels: a canvas on a fractional offset is resampled, and its edges soften.
+          const workTop = env.work.getBoundingClientRect().top;
+          glueY = Math.round(-workTop - lift);
+          lift = -workTop - glueY;
+        } else {
+          lift = 0;
+          glueY = 0;
+        }
         const fs = fold.at(sy, vh, view, still || !!fixed);
         let more = fs.easing;
         heroRatio = 0;
@@ -749,8 +937,8 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           let n = 0;
           for (const [a, b] of runs) {
             if (b - sy > -80 && a - sy < vh + 80 && n < 2) {
-              text[n * 2] = (a - sy) * dpr;
-              text[n * 2 + 1] = (b - sy) * dpr;
+              text[n * 2] = (a - sy + lift) * dpr;
+              text[n * 2 + 1] = (b - sy + lift) * dpr;
               n++;
             }
           }
@@ -766,11 +954,11 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           }
         }
         const band: readonly [number, number, number, number] =
-          fixedLight >= 0 ? FULL_BAND : light ? (light.band.map((y) => (y - sy) * dpr) as [number, number, number, number]) : NO_BAND;
+          fixedLight >= 0 ? FULL_BAND : light ? (light.band.map((y) => (y - sy + lift) * dpr) as [number, number, number, number]) : NO_BAND;
         const ramp = fixedLight >= 0 ? fixedLight : (light?.index ?? 0);
         lit = light?.index ?? -1;
         const cursor = [pointer.x, pointer.y] as const;
-        const base = { time: f.time, dt: still ? 0 : dt, real, still, quality, pointer: [0, 0, 0] as const, cursor, narrow };
+        const base = { time: f.time, dt: still ? 0 : dt, real, still, quality, pointer: [0, 0, 0] as const, cursor, narrow, y: sy, top: lift };
 
         gl.viewport(0, 0, width, height);
         gl.enable(gl.DEPTH_TEST);
@@ -805,7 +993,22 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           for (let j = 0; j < pairs; j++) if (hs[j] > 0) pair = j;
           const h = pair >= 0 ? hs[pair] : 0;
           const flying = h > 0 && h < 1;
-          const cur = pair < 0 ? 0 : h >= 0.5 ? pair + 1 : pair;
+          // Below 900 px, a hand-over whose cloud comes up from under the screen (`origin`: the slot it leaves is a screen
+          // or more above) stands its floor in the slot it lands in from the moment it starts, seen from that era's own
+          // camera: the floor, the plan and what lands on it scroll with the page like any part of it, and only the
+          // cubes rise into it. Not while the hero's cube is folding (it is drawn on the floor's anchor).
+          const rise = (() => {
+            if (!narrow || !flying || fs.h >= 0) return null;
+            const [from, to] = [slotBox(pair), slotBox(pair + 1)];
+            if (!from || !to) return null;
+            const start = origin(pair, from, to, c);
+            return start === from ? null : { start, to };
+          })();
+          let cur = rise ? pair + 1 : pair < 0 ? 0 : h >= 0.5 ? pair + 1 : pair;
+          // Below 900 px, between hand-overs: once the slot of the era on stage has left the screen and the next one's is on
+          // it, the next era's floor stands in its slot (its plan still empty), so the slot never scrolls in bare and its
+          // floor never pops in as its hand-over starts; the same coming back up.
+          if (narrow && !flying && fs.h < 0 && !slotShown(cur) && slotShown(cur + 1)) cur += 1;
           const curSlot = slotOf(cur);
           // The plan is coloured round the cube (fold.ts PLAN): neutral by the time Undrd's build reaches its hand-over,
           // coloured again as the last era's falls past its own, so no piece leaves or lands on a tinted tile.
@@ -814,22 +1017,39 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           // The cube's ratio holds until Undrd's pieces are in the air, so the drop lands on a frame full of them, not on a
           // bare plan.
           if ((pair < 0 || fs.h >= 0 || (pair === 0 && hs[0] < 0.15)) && wNow.slice(1).every((w) => w === 0)) heroRatio = fs.ratio;
-          // Below 900 px the object stands in its slot; a hand-over's anchor moves from the slot it leaves to the one it
-          // lands in, once its last cell has let go and before its first lands, so no piece at rest ever slides.
-          if (narrow) {
+          // Below 900 px the object stands in its slot; a hand-over's anchor moves from where its cloud comes from (`origin`)
+          // to the slot it lands in, once its last cell has let go and before its first lands, so no piece at rest ever
+          // slides.
+          // With `rise` the floor stays in its slot and the cubes alone take the moving anchor (`cubeView`).
+          let cubeView: View | null = null;
+          cloud = null;
+          if (rise) {
+            cloud = lerpSlot(rise.start, rise.to, ss(STAGGER, 1 - STAGGER, h));
+            cubeView = slotView(view.width, view.height, cloud);
+            view = anchorTo(rise.to, view, f);
+          } else if (narrow) {
             const [from, to] = [slotBox(flying ? pair : cur), flying ? slotBox(pair + 1) : null];
-            view = anchorTo(from && to ? lerpSlot(from, to, ss(STAGGER, 1 - STAGGER, h)) : (from ?? to), view, f);
+            view = anchorTo(from && to ? lerpSlot(origin(pair, from, to, c), to, ss(STAGGER, 1 - STAGGER, h)) : (from ?? to), view, f);
           }
           shot = { cam: null!, view, o: cur };
 
-          // The camera leans toward each era's own view, and a little toward the pointer.
-          const pose = blendPoses(slots.map((s) => [poseOf(s, narrow), ss(0, 1, s.w)] as const));
+          // The camera leans toward each era's own view as it builds, and a little toward the pointer. Below 900 px it holds
+          // the era's own view whatever its build, so the scene never slides or zooms in its slot as the page scrolls; it
+          // moves only while a hand-over's cubes are all in the air (as the anchor does), from the era left to the one
+          // arriving, so no piece at rest is ever seen from a moving camera.
+          const turn = rise ? 1 : flying ? ss(STAGGER, 1 - STAGGER, h) : 0;
+          const pose = narrow
+            ? blendPoses([
+                [poseOf(slotOf(flying ? pair : cur), true), 1 - turn],
+                [poseOf(slotOf(pair + 1), true), turn],
+              ])
+            : blendPoses(slots.map((s) => [poseOf(s, narrow), ss(0, 1, s.w)] as const));
           pose.zoom *= fs.zoom;
           pose.yaw += pointer.px * POINTER_YAW * fs.par;
           pose.pitch -= pointer.py * POINTER_PITCH * fs.par;
           const cam = makeCamera(pose, view);
           shot.cam = cam;
-          const fl = pointer.x >= 0 ? floorAt(cam, view, pointer.x, pointer.y) : null;
+          const fl = pointer.x >= 0 ? floorAt(cam, view, pointer.x, pointer.y + lift) : null;
           const ptr: [number, number, number] = fl ? [fl[0], fl[1], pointer.on] : [0, 0, 0];
           const glowOf = (o: number) => (slotOf(o)?.colours ?? datumColours).glow;
           const glow = pair >= 0 ? lerp3(glowOf(pair), glowOf(pair + 1), h) : datumColours.glow;
@@ -868,11 +1088,11 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           // The hero's cube, laid into the plan or folded back before Roles.
           if (fs.h >= 0) {
             scissor(true);
-            fold.draw(fs.h, { cam, view, f, safeX, text, band, ramp, light: shared.light, cover: created.samples > 1, plan });
+            fold.draw(fs.h, { cam, view, f, safeX, text, band, ramp, light: shared.light, cover: created.samples > 1, plan, top: lift });
             scissor(false);
           }
           // 3. The cubes, while a hand-over is in flight, and an era's own while they fly.
-          const voxelsOn = (burst: boolean) => {
+          const voxelsOn = (burst: boolean, handover = false) => {
             const at = voxels.at;
             gl.useProgram(voxels.program);
             gl.depthFunc(gl.LESS);
@@ -880,7 +1100,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             gl.uniform3fv(at.uR, cam.r);
             gl.uniform3fv(at.uU, cam.u);
             gl.uniform3fv(at.uF, cam.f);
-            gl.uniform2f(at.uShift, view.shift[0], view.shift[1]);
+            // A hand-over's cubes on their own anchor when they rise from under the screen (`rise`); an era's own on its floor.
+            const shift = (handover && cubeView ? cubeView : view).shift;
+            gl.uniform2f(at.uShift, shift[0], shift[1]);
             gl.uniform2f(at.uRes, width, height);
             gl.uniform1f(at.uH, h);
             gl.uniform1f(at.uTime, time);
@@ -906,7 +1128,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
               loadedPair = key;
             }
             const n = loaded.pairs.length;
-            voxelsOn(false);
+            voxelsOn(false, true);
             voxels.draw(n);
             cubes = n;
             if (quality > 0) more = true;
@@ -914,6 +1136,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           for (const s of slots) {
             const thrown = s.w > 0.002 ? s.module?.burst?.(modelReady(s, narrow) ? modelCut(s, narrow) : undefined) : undefined;
             if (!thrown?.count) continue;
+            // Below 900 px an era's own cubes are drawn round the slot on stage, so another era's (Leo's morph, scrolled
+            // away from mid-run) would fly in the wrong slot: its own is off screen by then, and so are they.
+            if (narrow && s !== curSlot) continue;
             const pairH = thrown.h;
             voxelsOn(pairH === undefined);
             if (thrown.chips) chipCubes += thrown.count;
@@ -966,7 +1191,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             const cam = makeCamera(pose, view);
             shot = { cam, view, o };
             if (live) {
-              const fl = pointer.x >= 0 ? floorAt(cam, view, pointer.x, pointer.y) : null;
+              const fl = pointer.x >= 0 ? floorAt(cam, view, pointer.x, pointer.y + lift) : null;
               shared.ptr = fl ? [fl[0], fl[1], pointer.on] : [0, 0, 0];
             }
             if (blend) {
@@ -991,26 +1216,58 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
 
         gl.bindVertexArray(null);
 
-        // Props: what stands on the floor, from the era's own picture, seen only in its slot below 900 px.
+        // Props: what stands on the floor, from the era's own picture, seen only in its slot below 900 px. The slots are
+        // read before any prop is written: a read after a write would lay the page out again mid-frame.
+        const boxes = slots.map((s, i) => (narrow && shownProps.some((p) => p.slot === s) ? slotBox(i + 1) : null));
         slots.forEach((s, i) => {
           const shown = shownProps.find((p) => p.slot === s);
-          if (shown) s.props!.place(shown.cam, shown.view, shown.frame, shown.alpha, clearOf(narrow, narrow ? slotBox(i + 1) : null));
+          if (shown) s.props!.place(shown.cam, shown.view, shown.frame, shown.alpha, clearOf(narrow, boxes[i]));
           else s.props?.hide();
         });
         shownProps = [];
 
-        // --w on each section (1 under reduced motion: every type accent in full), and the builds for the readout.
-        // Only on the sections on screen: some accents change a title's width, and a section re-laid out off screen
-        // above would move what the visitor is reading (a deep link lands, and stays, where it landed).
-        // Docked, the page's own `--w` (1) stands, and the chrome reports no builds. To two places: a finer step restyles
-        // the section on nearly every frame of a build for no change that can be seen.
+        // --w for each era's type accents (1 under reduced motion: every accent in full), and the builds for the readout.
+        // Never on the section: an inline style there restyles everything in it, on every frame of a build. The header's
+        // own elements take it scrubbed, to two places (a finer step changes nothing that can be seen), and the rows take
+        // it as a state that changes once (`data-built`, eased in CSS).
+        // The header only while it is on screen itself: some accents change a title's width, and a title re-laid out
+        // off screen above would move what the visitor is reading (a deep link lands, and stays, where it landed); and
+        // a build falls while its header is far above, and on a phone rises while it is still below, frames of layout
+        // nobody sees. Docked, the page's own `--w` (1) stands, and the chrome reports no builds.
+        // Below 900 px the header steps as the rows do: a scrubbed title was restyled, re-laid out and re-rastered on
+        // every frame of a build (its font axes, stroke, shadows and glow), the frames a phone dropped while scrolling.
+        // There the header takes the same state as its rows (`data-built` on `.pk-era__head`; eras.css eases `--w` into
+        // its marks), written while the header is on screen or up to two screens below, where it steps unseen before it
+        // comes in, and never while it is above (a title re-laid out there would move what the visitor is reading).
+        const stepped = phone();
         slots.forEach((s, i) => {
-          if (fixed) return;
+          if (fixed || !s.marks.length) return;
+          const built = wNow[i] >= BUILT_AT;
+          // Only while the section is near the screen: a stage that starts before the page's scroll is restored (Back)
+          // draws a frame at the top, and must not take the rows of the era the visitor returns to through 0 and back.
+          const near = s.ext.bot > sy - 0.1 * vh && s.ext.top < sy + 1.1 * vh;
+          if (near && built !== s.built) {
+            s.built = built;
+            s.el.dataset.built = built ? "1" : "0";
+          }
+          if (stepped) {
+            // A scrub written from 900 px up (a window narrowed, a tablet turned) would hold the marks over the state.
+            if (s.written) {
+              s.written = "";
+              for (const el of s.marks) el.style.removeProperty("--w");
+            }
+            const ahead = s.headExt.bot > sy - 0.1 * vh && s.headExt.top < sy + 2 * vh;
+            if (s.head && ahead && built !== s.headBuilt) {
+              s.headBuilt = built;
+              s.head.dataset.built = built ? "1" : "0";
+            }
+            return;
+          }
           const v = wNow[i].toFixed(2);
-          const onScreen = s.ext.bot > sy - 0.1 * vh && s.ext.top < sy + 1.1 * vh;
+          const onScreen = s.headExt.bot > sy - 0.1 * vh && s.headExt.top < sy + 1.1 * vh;
           if (onScreen && v !== s.written) {
             s.written = v;
-            s.el.style.setProperty("--w", v);
+            for (const el of s.marks) el.style.setProperty("--w", v);
           }
         });
         if (!fixed) chromeState.setBuilds(wNow.map((w) => Math.round(w * BUILD_STEP) / BUILD_STEP));
@@ -1028,6 +1285,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         created.setSamples(px > 4e6 ? Math.min(2, samplesAt(quality)) : samplesAt(quality));
         timer?.begin();
         const more = created.redraw(() => render(f));
+        glue();
         timer?.end();
         frames++;
         // The frame counts (and the canvas shows) once the era on stage is drawn whole, its module and its model in, or the
@@ -1044,20 +1302,27 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         // Quality ladder: judged on what a frame costs, not on how often the browser asked for one.
         const gap = f.time - (lastLadder || f.time);
         lastLadder = f.time;
+        const moved = lastY !== ladderY;
+        ladderY = lastY;
         // Not while the hero's cube is drawn: those frames run at the cube's ratio, which the ladder does not set, and a
         // step down mid-fold would change the resolution under the hand-off.
         // Nor just after a module, a model or a cut has landed: a one-time load's hitch is not what the scene costs.
         // A frame not judged starts the window over, so a late-frame streak never spans a gap the ladder did not see.
         if (performance.now() >= quietUntil && !f.still && !pinned && !heroRatio && (quality > 0 || ladder.trialing) && gap > 0) {
-          const verdict = ladder.push({ interval: gap, cpu: performance.now() - t0, gpu: gpu.latest }, quality > 0);
-          if (verdict === "down" && quality > 0) quality = sessionQuality = (quality - 1) as QualityLevel;
-          else if (verdict === "up" && quality < 2) quality = sessionQuality = (quality + 1) as QualityLevel;
+          const verdict = ladder.push({ interval: gap, cpu: performance.now() - t0, gpu: gpu.latest, moved }, quality > 0);
+          if (verdict === "down" && quality > 0) quality = (quality - 1) as QualityLevel;
+          else if (verdict === "up" && quality < 2) quality = (quality + 1) as QualityLevel;
+          // The session keeps a level only once it is settled: a trial's step is this ladder's to judge, and a stage
+          // made meanwhile (Back, a restored context) starts a fresh ladder that would never put it back.
+          if (!ladder.trialing) sessionQuality = quality;
         } else ladder.reset();
         // Under reduced motion the stage draws only when asked: keep asking while the cross-fade runs.
         if (f.still && more) created.invalidate();
         return more ? undefined : false;
       };
       let lastLadder = 0;
+      /** The scroll position at the last frame the ladder saw: a frame it moved in is scroll activity. */
+      let ladderY = 0;
       let quietUntil = 0;
 
       // The test hook (`?perf` only) is its own chunk: no page without the flag downloads it.
@@ -1079,8 +1344,13 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
             state: (id) => slots.find((s) => s.id === id && s.full)?.module?.debug?.() ?? null,
             gl,
             frame: (): StageFrame => ({ time: lastTime, shaderTime: lastTime, width: gl.drawingBufferWidth, height: gl.drawingBufferHeight, dpr: gl.drawingBufferWidth / Math.max(1, canvas.clientWidth), still: false }),
-            render: (f) => created.redraw(() => void render(f)),
-            anchor: () => anchor,
+            render: (f) => {
+              created.redraw(() => void render(f));
+              glue();
+            },
+            // On screen, as the tests read the page: the canvas's own coordinates less its lift.
+            anchor: () => anchor && { ...anchor, top: anchor.top - lift },
+            cloud: () => cloud && { ...cloud, top: cloud.top - lift },
             bounds: () => {
               if (!shot?.cam) return null;
               const { cam, view, o } = shot;
@@ -1090,7 +1360,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
                   const q = project(cam, view, v.p[0] + v.s[0] * k, v.p[1] + v.s[1] * k, v.p[2] + v.s[2] * k);
                   [x0, y0, x1, y1] = [Math.min(x0, q.x), Math.min(y0, q.y), Math.max(x1, q.x), Math.max(y1, q.y)];
                 }
-              return Number.isFinite(x0) ? { left: x0, top: y0, right: x1, bottom: y1 } : null;
+              return Number.isFinite(x0) ? { left: x0, top: y0 - lift, right: x1, bottom: y1 - lift } : null;
             },
             pause: (on) => {
               paused = on;
@@ -1101,6 +1371,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       }
 
       teardown = () => {
+        closeGate();
         visibility.disconnect();
         resized.disconnect();
         window.removeEventListener("scroll", onScroll);
@@ -1113,7 +1384,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         window.clearTimeout(settled);
         for (const s of slots) {
           s.props?.dispose();
-          s.el.style.removeProperty("--w");
+          for (const el of s.marks) el.style.removeProperty("--w");
+          if (s.built !== null) delete s.el.dataset.built;
+          if (s.headBuilt !== null && s.head) delete s.head.dataset.built;
         }
         markLight(-1);
         chromeState.setBuilds(null);

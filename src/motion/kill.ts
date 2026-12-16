@@ -5,7 +5,7 @@
  */
 import { kill as killTokens } from "./tokens";
 
-/** Dispatched on `window` at t = 0 of a fresh kill. The sound hook (#26) and the scene listen to it. */
+/** Dispatched on `window` at t = 0 of a fresh kill. The scene listens to it. */
 export const KILL_EVENT = "pk:kill";
 
 export interface KillDetail {

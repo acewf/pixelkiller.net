@@ -342,7 +342,7 @@ export const createEra: EraFactory = () => {
       narrow = f.narrow;
       burstOn = f.quality === 2 && !f.still;
       // The scroll's speed (px/s), eased: a quick scroll inside the era nudges the reels.
-      const y = window.scrollY;
+      const y = f.y;
       const v = f.dt > 0 ? (y - lastY) / f.dt : 0;
       lastY = y;
       speed = Math.abs(v) > 12000 ? 0 : speed + (v - speed) * 0.35;

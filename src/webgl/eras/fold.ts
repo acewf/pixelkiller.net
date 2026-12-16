@@ -235,6 +235,8 @@ export interface FoldFrame {
   cover: boolean;
   /** How much of its era's colour the plan keeps (`PLAN`'s `uPlan`, the bare floor's): a landed strip matches its tile. */
   plan: number;
+  /** Below 900 px, how far the canvas's top stands above the screen's (director `lift`): screen y is this much lower in it. */
+  top: number;
 }
 
 export interface Fold {
@@ -334,7 +336,7 @@ export async function createFold(gl: WebGL2RenderingContext, signal?: AbortSigna
       const easing = (Object.keys(now) as (keyof typeof now)[]).some((k) => now[k] !== end[k]);
       return { ...now, easing, ratio };
     },
-    draw(h, { cam, view, f, safeX, text, band, ramp, light, cover, plan }) {
+    draw(h, { cam, view, f, safeX, text, band, ramp, light, cover, plan, top }) {
       const narrow = f.width / f.dpr < 900;
       const killed = chromeState.get().killed;
       const key = `${narrow}:${[...killed].join(",")}`;
@@ -369,7 +371,7 @@ export async function createFold(gl: WebGL2RenderingContext, signal?: AbortSigna
       gl.uniform4f(at.uBand, ...band);
       gl.uniform1f(at.uRamp, ramp);
       gl.uniform1f(at.uH, h);
-      gl.uniform2f(at.uHero, (heroText[0] - scrolled) * dpr, (heroText[1] - scrolled) * dpr);
+      gl.uniform2f(at.uHero, (heroText[0] - scrolled + top) * dpr, (heroText[1] - scrolled + top) * dpr);
       gl.uniform1f(at.uLight, light);
       gl.uniform1f(at.uFogStart, distance + 1);
       // The cube's canvas measures its edges in its own device pixels.

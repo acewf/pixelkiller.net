@@ -1,4 +1,4 @@
-import { holdCurtain } from "@/components/nav/curtain";
+import { holdCurtainAfterScene } from "@/components/nav/curtain";
 
 /**
  * The overlay tier's module, loaded only by pages that run it. The literal below is
@@ -9,7 +9,7 @@ import { holdCurtain } from "@/components/nav/curtain";
 export function activate(): () => void {
   performance.mark("pk-tier-module:overlay");
   document.documentElement.dataset.enhancer = "overlay";
-  const release = holdCurtain(() => import("@/webgl/core/overlayStage").then((m) => m.mountOverlayStage()));
+  const release = holdCurtainAfterScene(() => import("@/webgl/core/overlayStage").then((m) => m.mountOverlayStage()));
   return () => {
     release();
     delete document.documentElement.dataset.enhancer;

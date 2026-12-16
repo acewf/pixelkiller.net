@@ -18,7 +18,7 @@ import { PRESENCE_GLSL } from "./build";
 import { CAMERA_GLSL, makeCamera, project, type Pose, type View } from "./camera";
 import { SAFETY_GLSL } from "./floor";
 import { RAMP_GLSL } from "./ramps";
-import { loadGlb as readGlb, type GlbPart } from "../assets/glb";
+import { fetchGlb, parseGlb, type GlbPart } from "../assets/glb";
 import { voxelize } from "../assets/voxelize";
 import type { EraMesh, EraModel, EraPiece, VoxShape } from "./types";
 
@@ -30,12 +30,26 @@ export { toEraMesh } from "../assets/glb";
  */
 const glbs = new Map<string, Promise<GlbPart[]>>();
 const cuts = new WeakMap<readonly GlbPart[], Map<string, EraPiece[][]>>();
+/** Models' bytes fetched ahead of their era's build (`prefetchGlb`), not read yet: `loadGlb` takes them. */
+const bytes = new Map<string, Promise<ArrayBuffer>>();
 
-/** An era's model, fetched and read once a session (a failed read is tried again next time). */
+/**
+ * Fetches an era's model's bytes ahead of its build, without reading them: the read (`parseGlb`) is main-thread work,
+ * and waits for `loadGlb`. Low priority for a model fetched on approach, the default for one needed now (docked).
+ */
+export function prefetchGlb(url: string, priority?: RequestPriority): void {
+  if (glbs.has(url) || bytes.has(url)) return;
+  const got = fetchGlb(url, priority);
+  bytes.set(url, got);
+  got.catch(() => bytes.get(url) === got && bytes.delete(url));
+}
+
+/** An era's model, fetched (or taken from `prefetchGlb`) and read once a session (a failed read is tried again next time). */
 export function loadGlb(url: string): Promise<GlbPart[]> {
   let read = glbs.get(url);
   if (!read) {
-    read = readGlb(url);
+    read = (bytes.get(url) ?? fetchGlb(url)).then(parseGlb);
+    bytes.delete(url);
     glbs.set(url, read);
     read.catch(() => glbs.delete(url));
   }
@@ -105,18 +119,32 @@ export function decodeCuts(baked: BakedCuts, spec: EraModel): [EraPiece[][], Era
 }
 
 const baked = new Map<string, Promise<[EraPiece[][], EraPiece[][]]>>();
+/** Baked cuts fetched ahead of their era's build (`prefetchCuts`), not decoded yet: `loadCuts` takes them. */
+const bakedRaw = new Map<string, Promise<BakedCuts>>();
+
+const fetchCuts = (spec: EraModel, priority?: RequestPriority): Promise<BakedCuts> =>
+  fetch(`/models/eras/${spec.name}.cuts.json`, priority && { priority }).then((r) =>
+    r.ok ? (r.json() as Promise<BakedCuts>) : Promise.reject(new Error(`cuts: ${spec.name} ${r.status}`)),
+  );
+
+/** Fetches an era's model's baked cuts ahead of its build, as `prefetchGlb` its bytes: decoding them waits for `loadCuts`. */
+export function prefetchCuts(spec: EraModel, priority?: RequestPriority): void {
+  if (!spec.cut.length || baked.has(spec.name) || bakedRaw.has(spec.name)) return;
+  const got = fetchCuts(spec, priority);
+  bakedRaw.set(spec.name, got);
+  got.catch(() => bakedRaw.get(spec.name) === got && bakedRaw.delete(spec.name));
+}
 
 /**
- * An era's model's baked cuts, fetched and read once a session (a failed fetch is tried again next time; the director
- * then cuts the model itself). A model with no `cut` groups has nothing to fetch.
+ * An era's model's baked cuts, fetched (or taken from `prefetchCuts`) and decoded once a session (a failed fetch is tried
+ * again next time; the director then cuts the model itself). A model with no `cut` groups has nothing to fetch.
  */
 export function loadCuts(spec: EraModel): Promise<[EraPiece[][], EraPiece[][]]> {
   if (!spec.cut.length) return Promise.resolve([[], []]);
   let read = baked.get(spec.name);
   if (!read) {
-    read = fetch(`/models/eras/${spec.name}.cuts.json`)
-      .then((r) => (r.ok ? (r.json() as Promise<BakedCuts>) : Promise.reject(new Error(`cuts: ${spec.name} ${r.status}`))))
-      .then((b) => decodeCuts(b, spec));
+    read = (bakedRaw.get(spec.name) ?? fetchCuts(spec)).then((b) => decodeCuts(b, spec));
+    bakedRaw.delete(spec.name);
     baked.set(spec.name, read);
     read.catch(() => baked.delete(spec.name));
   }
