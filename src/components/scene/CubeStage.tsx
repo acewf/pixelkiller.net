@@ -10,6 +10,9 @@ import { transition } from "@/components/nav/transition";
 import type { CellEvent, IntroOptions, NdcRect, SceneRenderer } from "@/webgl/core/types";
 import { startCssHero } from "./cssHero";
 import { onSkip, rememberIntro } from "./introSession";
+
+/** A box on screen, as a canvas's is measured (CSS px). */
+type CanvasBox = Pick<DOMRect, "left" | "top" | "width" | "height">;
 import type { SceneController } from "./mountScene";
 
 /** Links, buttons and fields keep their clicks: the cube is never picked through them. */
@@ -143,9 +146,9 @@ export function CubeStage() {
 
       // Below 900 px the canvas is the hero's box and moves with the page (scene.css), so a pointer is read against where it
       // stands now; a fixed canvas keeps the box measured on resize.
-      const ndc = (x: number, y: number): [number, number] => {
+      const ndc = (x: number, y: number, within?: CanvasBox): [number, number] => {
         // 900: the site's `wide:` breakpoint (eras/camera NARROW, not imported here: the css tier ships no WebGL code).
-        const b = window.innerWidth < 900 ? canvas.getBoundingClientRect() : box;
+        const b = within ?? (window.innerWidth < 900 ? canvas.getBoundingClientRect() : box);
         return [((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2];
       };
 
@@ -190,11 +193,13 @@ export function CubeStage() {
       };
       window.addEventListener(KILL_EVENT, onKill);
 
-      const toRect = (e: Pick<DOMRect, "left" | "top" | "right" | "bottom">, offsetY: number): NdcRect => {
-        const [x0, y1] = ndc(e.left, e.top + offsetY);
-        const [x1, y0] = ndc(e.right, e.bottom + offsetY);
+      const toRect = (e: Pick<DOMRect, "left" | "top" | "right" | "bottom">, offsetY: number, within?: CanvasBox): NdcRect => {
+        const [x0, y1] = ndc(e.left, e.top + offsetY, within);
+        const [x1, y0] = ndc(e.right, e.bottom + offsetY, within);
         return { x0, y0, x1, y1 };
       };
+      /** The screen, as a fixed canvas's box: inset 0, so the viewport without its scrollbar. */
+      const screenBox = (): CanvasBox => ({ left: 0, top: 0, width: document.documentElement.clientWidth, height: document.documentElement.clientHeight });
       // The hero's boxes (where they sit with the page at the top) and its height are measured when one of them, the hero or
       // the canvas resizes, and when a scene arrives: never on a scroll, where a read forces whatever style and layout the
       // frame has pending (the #roles spike of round 2).
@@ -234,7 +239,9 @@ export function CubeStage() {
         live?.setScroll?.(progress, height);
         updateSafeZone(progress >= 1);
         const r = finaleOn && finaleBox ? finaleBox.getBoundingClientRect() : null;
-        live?.setFinale?.(r && r.width > 0 && r.height > 0 ? toRect(r, 0) : null);
+        // The finale is drawn on a fixed canvas, the screen: below 900 px the canvas is the hero's box until the finale
+        // turns it fixed (data-finale), so its rect is read against the screen, not the box the canvas has now.
+        live?.setFinale?.(r && r.width > 0 && r.height > 0 ? toRect(r, 0, window.innerWidth < 900 ? screenBox() : undefined) : null);
       };
       /** The scroll response again after something it reads has changed: a size, the hero or Contact in or out, a scene. */
       const refresh = () => {

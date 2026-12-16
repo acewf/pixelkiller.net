@@ -91,6 +91,8 @@ const FOLLOW = 0.07;
 const POINTER_FOLLOW = 0.12;
 /** An era module is fetched once its section is this many viewports from the screen. */
 const NEAR = 1.5;
+/** Below 900 px, the stage's margin leans ahead of the scroll until it has been still this long (ms), then centres. */
+const GLUE_SETTLE = 250;
 /** Builds are reported to the chrome to this step. */
 const BUILD_STEP = 100;
 /**
@@ -692,8 +694,10 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         const el = o < 1 ? heroBox : o > slots.length ? closeBox : slots[o - 1].box;
         const r = el?.getBoundingClientRect();
         if (!r || r.width <= 0 || r.height <= 0) return null;
-        const s = slotRect(r, o < 1 || o > slots.length ? "cube" : "era", vh);
-        return lift ? { ...s, top: s.top + lift } : s;
+        // In the canvas's own coordinates, clamped to its edges, not the screen's: below 900 px it reaches past the screen,
+        // and a slot in that margin is drawn where it is (a fast swipe shows the margin before the next frame).
+        const kind = o < 1 || o > slots.length ? "cube" : "era";
+        return lift ? slotRect({ left: r.left, top: r.top + lift, width: r.width, height: r.height }, kind, canvasH) : slotRect(r, kind, vh);
       };
       /** Whether object o's slot (as `slotBox` numbers them) has any of itself on screen. */
       const slotShown = (o: number): boolean => {
@@ -724,6 +728,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       /** The scroll at the last frame drawn, and which way it last moved (1 down, -1 up, 0 not yet). */
       let glueSy = 0;
       let glueDir = 0;
+      /** When the scroll last moved (ms), and the canvas's CSS height (render). */
+      let glueAt = 0;
+      let canvasH = 0;
       let gluedAt = Number.NaN;
       /** Moves the canvas and the props layer to the frame just drawn into them, and never without one. */
       const glue = () => {
@@ -869,12 +876,16 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         // Below 900 px the canvas is part of the page (eras.css, `#work > .pk-era-stage`): placed over the screen as each
         // frame is drawn, a little taller than it, and scrolled with the page by the browser until the next frame, so the
         // scene never trails the text it stands among. `lift` is how far the canvas's top stands above the screen's.
+        canvasH = height / dpr;
         if (glued()) {
           const over = height / dpr - vh;
           // Most of the margin ahead of the scroll, where a fast swipe brings the page in before the next frame (a light
           // era's ground is the canvas's there, so a bare strip would show the dark page); centred once still. Never past
           // the page's end: a canvas hanging below it would make the page longer.
-          if (sy !== glueSy) glueDir = Math.sign(sy - glueSy);
+          if (sy !== glueSy) {
+            glueDir = Math.sign(sy - glueSy);
+            glueAt = nowMs;
+          } else if (nowMs - glueAt > GLUE_SETTLE) glueDir = 0;
           glueSy = sy;
           const ahead = glueDir > 0 ? 0.125 : glueDir < 0 ? 0.875 : 0.5;
           lift = Math.min(over, Math.max(over * ahead, height / dpr - (document.documentElement.scrollHeight - sy)));
@@ -1077,7 +1088,7 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           // The hero's cube, laid into the plan or folded back before Roles.
           if (fs.h >= 0) {
             scissor(true);
-            fold.draw(fs.h, { cam, view, f, safeX, text, band, ramp, light: shared.light, cover: created.samples > 1, plan });
+            fold.draw(fs.h, { cam, view, f, safeX, text, band, ramp, light: shared.light, cover: created.samples > 1, plan, top: lift });
             scissor(false);
           }
           // 3. The cubes, while a hand-over is in flight, and an era's own while they fly.
@@ -1125,6 +1136,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
           for (const s of slots) {
             const thrown = s.w > 0.002 ? s.module?.burst?.(modelReady(s, narrow) ? modelCut(s, narrow) : undefined) : undefined;
             if (!thrown?.count) continue;
+            // Below 900 px an era's own cubes are drawn round the slot on stage, so another era's (Leo's morph, scrolled
+            // away from mid-run) would fly in the wrong slot: its own is off screen by then, and so are they.
+            if (narrow && s !== curSlot) continue;
             const pairH = thrown.h;
             voxelsOn(pairH === undefined);
             if (thrown.chips) chipCubes += thrown.count;

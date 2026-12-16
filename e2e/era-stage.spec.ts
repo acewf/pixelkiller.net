@@ -1234,7 +1234,7 @@ test.describe("phones: each scene stands in its slot and scrolls with it (#28 m1
     for (let j = 1; j < MODULES.length; j++) {
       const id = MODULES[j];
       const top = await page.locator(`#era-${id} > [data-slot]`).evaluate((el) => el.getBoundingClientRect().top + scrollY);
-      const seen: { h: number; anchor: number; cloud: number; slot: number }[] = [];
+      const seen: { h: number; anchor: number; cloud: number; slot: number; edge: number }[] = [];
       const ahead: { anchor: number; slot: number }[] = [];
       for (let y = top - 1.5 * vh; y < top + vh; y += 40) {
         await scrollTo(page, y);
@@ -1243,7 +1243,9 @@ test.describe("phones: each scene stands in its slot and scrolls with it (#28 m1
             const e = (window as unknown as { __pkEra: { h: number[]; anchor: { top: number } | null; cloud: { top: number } | null } }).__pkEra;
             const slot = document.querySelector(`#era-${era} > [data-slot]`)!.getBoundingClientRect().top;
             const gone = document.querySelector(`#era-${before} > [data-slot]`)!.getBoundingClientRect().bottom < 0;
-            return { h: e.h[pair], anchor: e.anchor?.top ?? NaN, cloud: e.cloud?.top ?? NaN, slot, gone };
+            // The canvas's foot on screen: a slot below it stands just past it, one in its margin where it is.
+            const edge = document.querySelector("canvas.pk-era-stage")!.getBoundingClientRect().bottom + 8;
+            return { h: e.h[pair], anchor: e.anchor?.top ?? NaN, cloud: e.cloud?.top ?? NaN, slot, gone, edge };
           },
           [j, id, MODULES[j - 1]] as const,
         );
@@ -1257,8 +1259,9 @@ test.describe("phones: each scene stands in its slot and scrolls with it (#28 m1
       expect(seen.length, `${id}: frames in flight`).toBeGreaterThan(2);
       for (const s of seen) {
         const at = `${id} at h ${s.h.toFixed(2)}`;
-        // The floor stands in the slot it lands in (held just under the screen while the slot is below it), never sliding.
-        expect(Math.abs(s.anchor - Math.min(s.slot, vh + 8)), `${at}: floor`).toBeLessThanOrEqual(1);
+        // The floor stands in the slot it lands in, in the canvas's margin too (held just past the canvas while the slot is
+        // below it), never sliding.
+        expect(Math.abs(s.anchor - Math.min(s.slot, s.edge)), `${at}: floor`).toBeLessThanOrEqual(1);
         // The cubes: never above that slot (they came down from the top once), and from under the screen at the start.
         expect(s.cloud, `${at}: cubes`).toBeGreaterThanOrEqual(Math.min(s.slot, vh + 8) - 1);
         if (s.h < 0.28) expect(s.cloud, `${at}: cubes`).toBeGreaterThanOrEqual(vh);
