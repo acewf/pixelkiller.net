@@ -54,7 +54,8 @@ export function TransitionLink({ href, slug, back, ret, prefetchOnIntent, ...res
       href={target}
       {...rest}
       {...(prefetchOnIntent && {
-        prefetch: false,
+        // On intent instead of in view, unless the caller asked for a prefetch of its own.
+        prefetch: rest.prefetch ?? false,
         onPointerEnter: andPrefetch(rest.onPointerEnter, intent),
         onTouchStart: andPrefetch(rest.onTouchStart, intent),
         onFocus: andPrefetch(rest.onFocus, intent),

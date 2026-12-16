@@ -146,7 +146,7 @@ export function registerCurtain(next: CurtainDriver | null): void {
  */
 let mounting = false;
 /** The navigation waiting for it: its timer, and what runs it. */
-let waiting: { timer: number; run: () => void } | null = null;
+let waiting: { timer: number; run: () => void; input: TransitionRequest } | null = null;
 
 /** curtain.ts reports a stage mounting (true), and its end (false), after registering the driver if it came up. */
 export function curtainMounting(on: boolean): void {
@@ -470,15 +470,25 @@ function curtainPending(): boolean {
 export function transition(input: TransitionRequest, { native = false, wait = true } = {}): Outcome {
   const request = { ...input, href: keepTier(input.href) };
   const target = pathOf(request.href);
-  if (waiting) return "ignored"; // one navigation already waits for the stage
   if (active && !slow) return "ignored"; // input is held while pixels fly; a second click is dropped
-  if (target === location.pathname) return "native";
+  if (target === location.pathname) {
+    dropWaiting(); // a link on this page, pressed while another waits for the stage: this one is the visitor's choice
+    return "native";
+  }
+  if (waiting) {
+    // One navigation already waits for the stage: the newer request takes its place (the visitor changed their mind).
+    waiting.input = input;
+    return "started";
+  }
   if (wait && !active && curtainPending()) {
-    const run = () => {
+    const entry = { input, timer: 0, run: () => {} };
+    entry.run = () => {
+      const next = entry.input;
       dropWaiting();
-      transition(input, { wait: false });
+      transition(next, { wait: false });
     };
-    waiting = { timer: window.setTimeout(run, killTokens.curtainWait), run };
+    entry.timer = window.setTimeout(entry.run, killTokens.curtainWait);
+    waiting = entry;
     return "started";
   }
   if (active) cancel(); // the route is slow and the visitor asked for another: the newer wins

@@ -522,6 +522,8 @@ export function createCubeSceneRenderer(): SceneRenderer {
   return {
     async mount(canvas, options) {
       host = canvas;
+      // A remount (a context restored) starts with no finale: never with the last renderer's mark on the canvas.
+      canvas.removeAttribute("data-finale");
       const { palette } = options;
       onCell = options.onCell;
       intro = options.intro;
@@ -1150,6 +1152,7 @@ export function createCubeSceneRenderer(): SceneRenderer {
     },
 
     dispose() {
+      host?.removeAttribute("data-finale");
       abort.abort(stage?.contextLost ? "context-lost" : "disposed");
       delete (window as unknown as { __pkScene?: unknown }).__pkScene;
       sampler?.dispose();

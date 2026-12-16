@@ -721,6 +721,9 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
       /** How far the canvas's top stands above the screen's this frame (CSS px), and its offset in Work (`--pk-glue-y`). */
       let lift = 0;
       let glueY = 0;
+      /** The scroll at the last frame drawn, and which way it last moved (1 down, -1 up, 0 not yet). */
+      let glueSy = 0;
+      let glueDir = 0;
       let gluedAt = Number.NaN;
       /** Moves the canvas and the props layer to the frame just drawn into them, and never without one. */
       const glue = () => {
@@ -868,8 +871,13 @@ export function createEraRenderer(env: EraEnv): SceneRenderer {
         // scene never trails the text it stands among. `lift` is how far the canvas's top stands above the screen's.
         if (glued()) {
           const over = height / dpr - vh;
-          // Centred on the screen, but never past the page's end: a canvas hanging below it would make the page longer.
-          lift = Math.min(over, Math.max(over / 2, height / dpr - (document.documentElement.scrollHeight - sy)));
+          // Most of the margin ahead of the scroll, where a fast swipe brings the page in before the next frame (a light
+          // era's ground is the canvas's there, so a bare strip would show the dark page); centred once still. Never past
+          // the page's end: a canvas hanging below it would make the page longer.
+          if (sy !== glueSy) glueDir = Math.sign(sy - glueSy);
+          glueSy = sy;
+          const ahead = glueDir > 0 ? 0.125 : glueDir < 0 ? 0.875 : 0.5;
+          lift = Math.min(over, Math.max(over * ahead, height / dpr - (document.documentElement.scrollHeight - sy)));
           // Whole pixels: a canvas on a fractional offset is resampled, and its edges soften.
           const workTop = env.work.getBoundingClientRect().top;
           glueY = Math.round(-workTop - lift);

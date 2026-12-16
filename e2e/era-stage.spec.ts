@@ -780,10 +780,17 @@ test.describe("era stage", () => {
       await boot(page, "/?perf#era-ledger");
       const press = async (id: string, how: "Enter" | "Space" | "click" | "tap") => {
         const b = page.locator(`#toy-${id}`);
-        await b.scrollIntoViewIfNeeded();
+        // On a phone the toy takes a tap only with its scene on screen: bring the slot in, as a visitor's scroll would.
+        if (page.viewportSize()!.width < 900) await showToy(page, id);
+        else await b.scrollIntoViewIfNeeded();
         await expect(b).toBeEnabled();
         if (how === "click") await b.click();
-        else if (how === "tap") await b.tap();
+        else if (how === "tap") {
+          // A finger's tap where the button is: Playwright's tap() first scrolls the button into view again, and in
+          // Firefox that left the slot partly off screen, where the toy takes no tap (eras.css), so it waited for ever.
+          const box = (await b.boundingBox())!;
+          await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+        }
         else {
           await b.focus();
           await page.keyboard.press(how === "Space" ? " " : "Enter");
@@ -1245,6 +1252,7 @@ test.describe("phones: each scene stands in its slot and scrolls with it (#28 m1
         if (s.h >= 1) break;
       }
       // Before its hand-over, once the era before has gone and this slot is on screen, its floor already stands in it.
+      expect(ahead.length, `${id}: frames with its slot on screen ahead of its hand-over`).toBeGreaterThan(0);
       for (const s of ahead) expect(Math.abs(s.anchor - s.slot), `${id} ahead of its hand-over: floor`).toBeLessThanOrEqual(1);
       expect(seen.length, `${id}: frames in flight`).toBeGreaterThan(2);
       for (const s of seen) {

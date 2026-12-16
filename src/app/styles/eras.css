@@ -201,7 +201,8 @@ html[data-tier="css"] {
     pointer-events: none;
   }
 
-  .pk-era__toy .pk-toy {
+  /* Keyboard focus only: a tap focuses the button too, and with the margin a tap near the slot's edge scrolled the page. */
+  .pk-era__toy .pk-toy:focus-visible {
     scroll-margin-top: calc(var(--pk-era-slot) + 112px);
   }
 }
@@ -582,9 +583,9 @@ main {
 
 /* Below 900px the stage is part of the page, not fixed over it: a fixed canvas is drawn where the page was when the
    frame began, and a phone scrolls the page on without it until the next frame, so the scene trailed and wobbled behind
-   the text it stands among. Here the canvas and the props layer sit in Work, taller than the screen by --pk-glue-over at
-   each end; the director moves them over the screen with each frame it draws into them (`--pk-glue-y`, their offset in
-   Work), and between frames the browser scrolls them with the text. Still in main's stacking context, under its content,
+   the text it stands among. Here the canvas and the props layer sit in Work, taller than the screen by twice
+   --pk-glue-over; the director moves them over the screen with each frame it draws into them (`--pk-glue-y`, their
+   offset in Work), most of that margin ahead of the scroll, and between frames the browser scrolls them with the text. Still in main's stacking context, under its content,
    as the fixed canvas was. Registered and not inherited, so the move restyles the two layers, never the props in them. */
 @property --pk-glue-y {
   syntax: "<number>";
